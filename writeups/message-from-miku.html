@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Message from miku · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A button's data-morse attribute decodes through Morse then ROT13 to the flag, past two planted decoy flags that a naive grep finds first." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>message-from-miku</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Message from miku <span class="page-sub">Morse in a data attribute</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{M1KU_G0T_C4UGHT_US1NG_0P1UM_4ND_M3T4M3T4PH1N3}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{M1KU_G0T_C4UGHT_US1NG_0P1UM_4ND_M3T4M3T4PH1N3}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The target is a single static page — a Hatsune Miku one-screen fan stage served by nginx
+1.31.8. The hidden payload is a <strong>Morse transmission stashed in a <code>data-morse</code> attribute
+on the &quot;Tune in&quot; button</strong>; the page&#39;s own JS only renders those tokens as a 700 Hz audio
+&quot;broadcast&quot;, so the message is recoverable straight from the HTML. Decoding is two layers:
+<strong>Morse</strong> (using <code>..--.-</code> = underscore) yields a leetspeak string, then <strong>ROT13</strong> (digits
+are leet and untouched) yields the real message. Two flag-shaped strings are planted on the
+page as decoys; a naive <code>grep d4rk</code> finds the wrong one.</p>
+<p>Live target: <code>http://&lt;target&gt;/</code> (event mirror of
+<code>https://&lt;target&gt;</code>).</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-fingerprint-and-scrub-the-page"><a class="wu-anchor" href="#1-fingerprint-and-scrub-the-page" aria-hidden="true">#</a>1. Fingerprint and scrub the page</h3>
+<p>The root serves a <strong>29,880-byte <code>index.html</code></strong> with ETag <code>6af9661a-74b8</code> and
+Last-Modified <code>07:58</code>. Everything on the surface is a normal Miku fan page.</p>
+<p>Scrubbing the delivered HTML found <strong>nothing</strong> in the usual stego channels:</p>
+<ul>
+<li>no leftover HTML comments,</li>
+<li>no zero-width characters,</li>
+<li>no trailing-whitespace / tab stego,</li>
+<li>no extra files on the web root — <code>robots.txt</code>, <code>.git/*</code>, <code>.env</code>, backups, source maps
+and archives all return the stock nginx 404, and only the stock <code>/50x.html</code> exists.</li>
+</ul>
+<h3 id="2-the-hidden-payload-a-data-morse-attribute"><a class="wu-anchor" href="#2-the-hidden-payload-a-data-morse-attribute" aria-hidden="true">#</a>2. The hidden payload — a <code>data-morse</code> attribute</h3>
+<p>The message is carried on the <strong>&quot;Tune in&quot; button</strong>:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">&lt;button ... data-morse=&quot;--.. .---- -..- .... ..--.- - ----- --. ..--.-
+  .--. ....- .... - ..- --. ..--.- .... ..-. .---- .- - ..--.-
+  ----- -.-. .---- .... --.. ..--.- ....- .- --.- ..--.-
+  --.. ...-- --. ....- --.. ...-- --. ....- -.-. ..- .---- .- ...--&quot;&gt;</code></pre>
+      
+    </figure><p>The JS behind the button just plays those tokens back as 700 Hz audio (the &quot;broadcast&quot;),
+so there is no need to listen — the transmission is read directly from the attribute.</p>
+<h3 id="3-layer-1-morse"><a class="wu-anchor" href="#3-layer-1-morse" aria-hidden="true">#</a>3. Layer 1 — Morse</h3>
+<p><code>..--.-</code> is the underscore in the ITU/Morse-with-punctuation set. Decoding the tokens
+gives:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">Z1XH_T0G_P4HTUG_HF1AT_0C1HZ_4AQ_Z3G4Z3G4CU1A3</code></pre>
+      
+    </figure><p>That is still leetspeak gibberish, so a second layer is needed.</p>
+<h3 id="4-layer-2-rot13"><a class="wu-anchor" href="#4-layer-2-rot13" aria-hidden="true">#</a>4. Layer 2 — ROT13</h3>
+<p>The decoded string is ROT13-encoded (digits are leet and unchanged). <code>Z1XH</code> → <code>M1KU</code>
+confirms the shift:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">M1KU_G0T_C4UGHT_US1NG_0P1UM_4ND_M3T4M3T4PH1N3</code></pre>
+      
+    </figure><p>Wrapped in the given <code>d4rk{...}</code> template, that is the flag.</p>
+<h3 id="5-reproduce-with-solvepy"><a class="wu-anchor" href="#5-reproduce-with-solvepy" aria-hidden="true">#</a>5. Reproduce with <code>solve.py</code></h3>
+<p><code>solve.py</code> reproduces both layers from the token string:</p>
+<figure class="wu-code is-collapsible" data-lines="38">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;Message from miku (h4ckc0n 2026, Forensics 200).</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-string"></span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-string">Static site at http://&lt;target&gt;/ (mirror of</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-string">https://&lt;target&gt;).</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-string"></span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-string">Only one hidden payload survives scrubbing (no comments, no zero-width,</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-string">no trailing-whitespace stego, no extra files on the nginx root): the</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-string">&quot;Tune in&quot; button carries the transmission in data-morse=&quot;...&quot;.</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-string"></span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"><span class="hljs-string">Layer 1: Morse (with ..--.- = underscore)</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-string">Layer 2: ROT13 over the decoded letters (digits are leet and unchanged)</span></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"><span class="hljs-keyword">import</span> codecs</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">MORSE = {</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">    <span class="hljs-string">&#x27;.-&#x27;</span>: <span class="hljs-string">&#x27;A&#x27;</span>, <span class="hljs-string">&#x27;-...&#x27;</span>: <span class="hljs-string">&#x27;B&#x27;</span>, <span class="hljs-string">&#x27;-.-.&#x27;</span>: <span class="hljs-string">&#x27;C&#x27;</span>, <span class="hljs-string">&#x27;-..&#x27;</span>: <span class="hljs-string">&#x27;D&#x27;</span>, <span class="hljs-string">&#x27;.&#x27;</span>: <span class="hljs-string">&#x27;E&#x27;</span>, <span class="hljs-string">&#x27;..-.&#x27;</span>: <span class="hljs-string">&#x27;F&#x27;</span>,</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">    <span class="hljs-string">&#x27;--.&#x27;</span>: <span class="hljs-string">&#x27;G&#x27;</span>, <span class="hljs-string">&#x27;....&#x27;</span>: <span class="hljs-string">&#x27;H&#x27;</span>, <span class="hljs-string">&#x27;..&#x27;</span>: <span class="hljs-string">&#x27;I&#x27;</span>, <span class="hljs-string">&#x27;.---&#x27;</span>: <span class="hljs-string">&#x27;J&#x27;</span>, <span class="hljs-string">&#x27;-.-&#x27;</span>: <span class="hljs-string">&#x27;K&#x27;</span>, <span class="hljs-string">&#x27;.-..&#x27;</span>: <span class="hljs-string">&#x27;L&#x27;</span>,</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">    <span class="hljs-string">&#x27;--&#x27;</span>: <span class="hljs-string">&#x27;M&#x27;</span>, <span class="hljs-string">&#x27;-.&#x27;</span>: <span class="hljs-string">&#x27;N&#x27;</span>, <span class="hljs-string">&#x27;---&#x27;</span>: <span class="hljs-string">&#x27;O&#x27;</span>, <span class="hljs-string">&#x27;.--.&#x27;</span>: <span class="hljs-string">&#x27;P&#x27;</span>, <span class="hljs-string">&#x27;--.-&#x27;</span>: <span class="hljs-string">&#x27;Q&#x27;</span>, <span class="hljs-string">&#x27;.-.&#x27;</span>: <span class="hljs-string">&#x27;R&#x27;</span>,</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">    <span class="hljs-string">&#x27;...&#x27;</span>: <span class="hljs-string">&#x27;S&#x27;</span>, <span class="hljs-string">&#x27;-&#x27;</span>: <span class="hljs-string">&#x27;T&#x27;</span>, <span class="hljs-string">&#x27;..-&#x27;</span>: <span class="hljs-string">&#x27;U&#x27;</span>, <span class="hljs-string">&#x27;...-&#x27;</span>: <span class="hljs-string">&#x27;V&#x27;</span>, <span class="hljs-string">&#x27;.--&#x27;</span>: <span class="hljs-string">&#x27;W&#x27;</span>, <span class="hljs-string">&#x27;-..-&#x27;</span>: <span class="hljs-string">&#x27;X&#x27;</span>,</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">    <span class="hljs-string">&#x27;-.--&#x27;</span>: <span class="hljs-string">&#x27;Y&#x27;</span>, <span class="hljs-string">&#x27;--..&#x27;</span>: <span class="hljs-string">&#x27;Z&#x27;</span>,</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    <span class="hljs-string">&#x27;-----&#x27;</span>: <span class="hljs-string">&#x27;0&#x27;</span>, <span class="hljs-string">&#x27;.----&#x27;</span>: <span class="hljs-string">&#x27;1&#x27;</span>, <span class="hljs-string">&#x27;..---&#x27;</span>: <span class="hljs-string">&#x27;2&#x27;</span>, <span class="hljs-string">&#x27;...--&#x27;</span>: <span class="hljs-string">&#x27;3&#x27;</span>, <span class="hljs-string">&#x27;....-&#x27;</span>: <span class="hljs-string">&#x27;4&#x27;</span>,</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">    <span class="hljs-string">&#x27;.....&#x27;</span>: <span class="hljs-string">&#x27;5&#x27;</span>, <span class="hljs-string">&#x27;-....&#x27;</span>: <span class="hljs-string">&#x27;6&#x27;</span>, <span class="hljs-string">&#x27;--...&#x27;</span>: <span class="hljs-string">&#x27;7&#x27;</span>, <span class="hljs-string">&#x27;---..&#x27;</span>: <span class="hljs-string">&#x27;8&#x27;</span>, <span class="hljs-string">&#x27;----.&#x27;</span>: <span class="hljs-string">&#x27;9&#x27;</span>,</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    <span class="hljs-string">&#x27;..--.-&#x27;</span>: <span class="hljs-string">&#x27;_&#x27;</span>,</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">}</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">TOKENS = (</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">    <span class="hljs-string">&quot;--.. .---- -..- .... ..--.- - ----- --. ..--.- .--. ....- .... - ..- --.&quot;</span></span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">    <span class="hljs-string">&quot; ..--.- .... ..-. .---- .- - ..--.- ----- -.-. .---- .... --.. ..--.- &quot;</span></span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">    <span class="hljs-string">&quot;....- .- --.- ..--.- --.. ...-- --. ....- --.. ...-- --. ....- -.-. ..-&quot;</span></span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">    <span class="hljs-string">&quot; .---- .- ...--&quot;</span></span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">)</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">raw = <span class="hljs-string">&#x27;&#x27;</span>.join(MORSE[t] <span class="hljs-keyword">for</span> t <span class="hljs-keyword">in</span> TOKENS.split())</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">msg = codecs.decode(raw, <span class="hljs-string">&#x27;rot13&#x27;</span>)</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;morse -&gt;&#x27;</span>, raw)</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;rot13 -&gt;&#x27;</span>, msg)</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;flag  -&gt; d4rk{%s}&#x27;</span> % msg)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+26 lines" data-less="show less">+26 lines</button>
+    </figure><h3 id="6-decoys-organisers-confirmed-one-exists"><a class="wu-anchor" href="#6-decoys-organisers-confirmed-one-exists" aria-hidden="true">#</a>6. Decoys (organisers confirmed one exists)</h3>
+<p>Two flag-shaped strings are planted on the page and are <strong>not</strong> the answer:</p>
+<ol>
+<li><p><code>&lt;b class=&quot;tx-id&quot;&gt;d4rk{TX_0039_A}&lt;/b&gt;</code> inside the <code>aria-hidden</code> &quot;readout&quot; block — a
+transmission ID, not a message.</p>
+</li>
+<li><p>The JSON script block at the bottom of the page:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">json</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-json"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;archive_reference&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;d4rk{d0nt_t3ll_th3_p0l1c3_p75}&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;site&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;M3554G3 FR0M M1KU&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;2.0&quot;</span><span class="hljs-punctuation">}</span></span></span></code></pre>
+      
+    </figure><p>This is the planted decoy flag (the &quot;don&#39;t tell the police&quot; joke). It is exactly what a
+naive <code>grep d4rk</code> finds; the actual message is only revealed by decoding the broadcast.</p>
+</li>
+</ol>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">d4rk{M1KU_G0T_C4UGHT_US1NG_0P1UM_4ND_M3T4M3T4PH1N3}</code></pre>
+      
+    </figure><p>Alternates (flag-shaped strings that appear on the page, listed by the deliverable README
+but <strong>planted decoys</strong>, not the answer):</p>
+<ul>
+<li><code>d4rk{TX_0039_A}</code> — the <code>aria-hidden</code> &quot;readout&quot; transmission ID, not a message.</li>
+<li><code>d4rk{d0nt_t3ll_th3_p0l1c3_p75}</code> — the site-metadata <code>archive_reference</code> JSON value, the
+planted &quot;don&#39;t tell the police&quot; decoy.</li>
+</ul>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong><code>grep d4rk</code> gives you the decoy.</strong> The obvious flag-looking strings are bait; the real
+message only appears after decoding the <code>data-morse</code> attribute. The organisers confirmed
+a decoy exists.</li>
+<li><strong><code>M3T4M3T4PH1N3</code> is intentional.</strong> It decodes literally to &quot;METAMETAPHINE&quot; (the author&#39;s
+spelling) — the flag must be submitted <strong>exactly as decoded</strong>, not corrected to
+&quot;methamphetamine&quot;.</li>
+<li><strong><code>..--.-</code> = underscore.</strong> Decoding Morse with a table that lacks the punctuation
+entries leaves the separators as garbage; the underscore codepoint is what makes the
+string split into readable words.</li>
+<li><strong>Digits are leet, not ROT13&#39;d.</strong> ROT13 only touches A-Z, so the leet digits (<code>1</code>, <code>0</code>,
+<code>4</code>, <code>3</code>) pass through unchanged and <code>Z1XH</code> → <code>M1KU</code> is the confirmation the shift is 13.</li>
+<li><strong>No offline artifact needed.</strong> Unlike a forensics disk/memory challenge, everything is
+in the served HTML — the audio &quot;broadcast&quot; is a red herring since the tokens are right
+there in the markup.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-fingerprint-and-scrub-the-page">1. Fingerprint and scrub the page</a></li><li><a href="#2-the-hidden-payload-a-data-morse-attribute">2. The hidden payload — a data-morse attribute</a></li><li><a href="#3-layer-1-morse">3. Layer 1 — Morse</a></li><li><a href="#4-layer-2-rot13">4. Layer 2 — ROT13</a></li><li><a href="#5-reproduce-with-solvepy">5. Reproduce with solve.py</a></li><li><a href="#6-decoys-organisers-confirmed-one-exists">6. Decoys (organisers confirmed one exists)</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="lsd2.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">lsd2</span></a>
+    <a class="wu-pager-link wu-pager-next" href="neural-nets.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Neural Nets</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

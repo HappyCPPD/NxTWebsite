@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FAA · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="Six Shamir shares hidden across JPEG metadata rebuild a prime; ROT13 of the photo id opens a steghide payload that unwinds XZ, JSFuck and obfuscated JS keyed by that prime." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>faa</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>FAA <span class="page-sub">Shamir shares to a JSFuck key</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{JsFAaAaA_0bfu5c4710n_&lt;3}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{JsFAaAaA_0bfu5c4710n_&lt;3}</code></p>
+</blockquote>
+<p><em>A 500-point forensics challenge — h4ckc0n&#39;s top tier — and a true nesting doll: Shamir shares, steghide, XZ, JSFuck and a custom byte cipher, each gating the next.</em></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A single 18 MB Unsplash JPEG carries <strong>six Shamir shares</strong> in its metadata
+(threshold 3, over <code>GF(2^521-1)</code>) plus a genuine <strong>steghide</strong> payload. The shares
+reconstruct a 264-bit prime; the steghide password is the <strong>ROT13</strong> of the photo id
+in the filename. Inside the steghide payload is a four-layer stack — XZ → base64 →
+<strong>JSFuck</strong> → obfuscated JavaScript — ending in a custom byte cipher whose key is
+the reconstructed prime, supplied in <strong>decimal</strong>. Decrypting the 43-byte
+ciphertext yields the flag.</p>
+<p>Author <code>paramveer504</code>. Description: <em>&quot;Many may not know that not everything is
+needed to make up something&quot;</em>. Hints:</p>
+<ul>
+<li><strong>H1:</strong> <em>&quot;A name turned halfway round the alphabet opens the room hidden inside
+the picture.&quot;</em></li>
+<li><strong>H2:</strong> <em>&quot;Strip the coats one by one, but never strike the match; the last door
+wants a key before it speaks, the key is spoken by portions across the town.&quot;</em></li>
+</ul>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-recover-the-prime-from-the-metadata-shares"><a class="wu-anchor" href="#1-recover-the-prime-from-the-metadata-shares" aria-hidden="true">#</a>1. Recover the prime from the metadata shares</h3>
+<p>Seven 69-byte blobs are hidden across the JPEG&#39;s metadata, each behind a different
+encoding. Six of them are Shamir shares (index byte + 66-byte value + 2-byte
+<code>sha256(idx || value)[:2]</code> checksum, all validating); the 7th (APP15, index byte
+<code>0x46</code> = <code>&#39;F&#39;</code>) is not a share.</p>
+<table>
+<thead>
+<tr>
+<th>segment</th>
+<th>encoding</th>
+<th>index</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>APP1 XMP <code>xmp:Label</code></td>
+<td>base64</td>
+<td>1</td>
+</tr>
+<tr>
+<td>APP1 Exif UserComment (0x9286)</td>
+<td>base85</td>
+<td>2</td>
+</tr>
+<tr>
+<td>APP12 (<code>SHR\0</code>)</td>
+<td>base32</td>
+<td>3</td>
+</tr>
+<tr>
+<td>APP11 (<code>SHR\0</code>)</td>
+<td>base36</td>
+<td>5</td>
+</tr>
+<tr>
+<td>APP0/JFIF extra 69 bytes</td>
+<td>raw</td>
+<td>6</td>
+</tr>
+<tr>
+<td>bytes after <code>FFD9</code></td>
+<td>ascii85</td>
+<td>7</td>
+</tr>
+<tr>
+<td>APP15 (<code>SHR\0</code>)</td>
+<td>hex</td>
+<td><code>0x46</code> = <code>&#39;F&#39;</code> (not a share)</td>
+</tr>
+</tbody></table>
+<p>All seven decode to exactly 69 bytes — that shared length is the tell that they
+belong together. Index 4 is deliberately absent (&quot;not everything is needed&quot;). The
+<code>COM</code> segment at 0x59 (len 41) says <em>&quot;The Three Musketeers may find the prime&quot;</em> →
+threshold <strong>3</strong>. Lagrange interpolation at <code>x=0</code> over <code>Q = 2^521 - 1</code> from <strong>any</strong>
+3 valid shares gives the same 264-bit prime:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">dec: 21388077551557335503598707706588121040060001228422848505354972680588693352330213
+hex: b8b606e6b8290b478f06ba56d316d3933b3dd6a369885c76975c6b622d8b59b3e5</code></pre>
+      
+    </figure><p>The field modulus was <strong>proven</strong>, not assumed, by the gcd-of-consistency method:
+the gcd of the Vandermonde/determinant consistency integers over 4+ shares is
+exactly <code>2^521 - 1</code> (521 bits, prime) at threshold 3 and 4. Re-verification of the
+blob decode reproduces:</p>
+<figure class="wu-code wu-code-output" data-lines="12">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">idx1 XMP base64        len=69 idx=1   crc_ok=True
+idx2 UserComment b85   len=69 idx=2   crc_ok=True
+idx3 APP12 base32      len=69 idx=3   crc_ok=True
+idx5 APP11 base36      len=69 idx=5   crc_ok=True
+idx6 APP0 jfif raw     len=69 idx=6   crc_ok=True
+idx7 post-EOI a85      len=69 idx=7   crc_ok=True
+idx70 APP15 hex        len=69 idx=70  crc_ok=False      &lt;-- not a share
+
+Lagrange f(0) over GF(2^521-1) for every 3-subset:
+  distinct secrets: 1
+  secret(hex) = b8b606e6b8290b478f06ba56d316d3933b3dd6a369885c76975c6b622d8b59b3e5
+  is prime?   = True   bits = 264</code></pre>
+      
+    </figure><p>The 264-bit value sits in the <strong>low</strong> 66-byte window (the high bytes of the 66-byte
+pad are zero), consistent with a 521-bit field element.</p>
+<h3 id="2-open-the-steghide-payload-h1"><a class="wu-anchor" href="#2-open-the-steghide-payload-h1" aria-hidden="true">#</a>2. Open the steghide payload (H1)</h3>
+<p>The image contains a genuine steghide payload (stegseek seed <code>c6adb5de</code>, ~389.3 KB
+compressed, AES-128-CBC / <code>rijndael-128</code>). H1 says <em>&quot;a name turned halfway round
+the alphabet&quot;</em> → <strong>ROT13</strong> of the photo id in the filename
+<code>WAWyV76C3t8</code> → password <strong><code>JNJlI76P3g8</code></strong> (the seed <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> confirms
+<code>seed(&quot;JNJlI76P3g8&quot;) == c6adb5de</code>):</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">stegseek -q chall.jpg &lt;(<span class="hljs-built_in">printf</span> <span class="hljs-string">&#x27;JNJlI76P3g8\n&#x27;</span>) out.bin</span></span></code></pre>
+      
+    </figure><p>The payload is real, not noise: re-encoding the JPEG (which destroys steghide data)
+and re-running <code>--seed</code> finds <strong>no seed across 4,294,855,000 seeds</strong> — the control.</p>
+<h3 id="3-strip-the-remaining-layers-h2-strip-the-coats-one-by-one-"><a class="wu-anchor" href="#3-strip-the-remaining-layers-h2-strip-the-coats-one-by-one-" aria-hidden="true">#</a>3. Strip the remaining layers (H2: &quot;strip the coats one by one&quot;)</h3>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">xz -dc out.bin &gt; payload.bin                 <span class="hljs-comment"># 398852 B  -&gt; 21,238,623 B ASCII</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-comment"># payload.bin = base64 (76-char lines) of a 15,722,097-byte JSFuck program (charset []()!+)</span></span></span></code></pre>
+      
+    </figure><p>The JSFuck is <code>Function(&quot;return eval&quot;)()( &lt;inner&gt; )</code>; evaluating the inner
+expression (with <code>node</code>, without running the slow full program) yields a 393 KB
+<code>javascript-obfuscator</code>-style program. Deobfuscate it with <code>npx webcrack</code>. The
+payload is a <strong>custom byte cipher</strong>: a splitmix64 keystream seeded by
+xxhash64/<button type="button" class="wu-gloss" data-def="A simple, fast non-cryptographic hash: XOR each input byte into a running value, then multiply by a fixed prime.">FNV-1a</button> of the key, a Fisher-Yates S-box, per-byte round keys picking one
+of {xor, add, rotate} in one of 6 orders, plus a 4-byte checksum.</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">js</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-js"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">const</span> cipherBytes = [<span class="hljs-number">126</span>,<span class="hljs-number">120</span>,<span class="hljs-number">134</span>,<span class="hljs-number">76</span>,<span class="hljs-number">92</span>,<span class="hljs-number">84</span>,<span class="hljs-number">146</span>,<span class="hljs-number">16</span>,<span class="hljs-number">121</span>,<span class="hljs-number">17</span>,<span class="hljs-number">151</span>,<span class="hljs-number">240</span>,<span class="hljs-number">230</span>,<span class="hljs-number">181</span>,<span class="hljs-number">137</span>,<span class="hljs-number">153</span>,<span class="hljs-number">166</span>,<span class="hljs-number">146</span>,<span class="hljs-number">210</span>,<span class="hljs-number">58</span>,</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">  <span class="hljs-number">239</span>,<span class="hljs-number">48</span>,<span class="hljs-number">109</span>,<span class="hljs-number">117</span>,<span class="hljs-number">183</span>,<span class="hljs-number">117</span>,<span class="hljs-number">157</span>,<span class="hljs-number">123</span>,<span class="hljs-number">57</span>,<span class="hljs-number">12</span>,<span class="hljs-number">59</span>,<span class="hljs-number">78</span>,<span class="hljs-number">2</span>,<span class="hljs-number">117</span>,<span class="hljs-number">197</span>,<span class="hljs-number">212</span>,<span class="hljs-number">90</span>,<span class="hljs-number">79</span>,<span class="hljs-number">49</span>,<span class="hljs-number">169</span>,<span class="hljs-number">79</span>,<span class="hljs-number">23</span>,<span class="hljs-number">119</span>];</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">const</span> playerKey = process.<span class="hljs-property">argv</span>[<span class="hljs-number">2</span>];</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">const</span> result = playerKey ? <span class="hljs-title function_">decryptPayload</span>(cipherBytes, playerKey) : <span class="hljs-literal">null</span>;</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">if</span> (result === <span class="hljs-literal">null</span>) { <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">error</span>(<span class="hljs-string">&quot;wrong key&quot;</span>); process.<span class="hljs-title function_">exit</span>(<span class="hljs-number">1</span>); }</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(result);</span></span></code></pre>
+      
+    </figure><h3 id="4-the-last-door39s-key-h2"><a class="wu-anchor" href="#4-the-last-door39s-key-h2" aria-hidden="true">#</a>4. The last door&#39;s key (H2)</h3>
+<p><em>&quot;the key is spoken by portions across the town&quot;</em> → the key is the prime
+reconstructed from the shares, and it must be supplied in <strong>decimal</strong> (hex /
+<code>0x…</code> / uppercase / the <code>&#39;F&#39;</code> blob / the rot13 ids all fail the checksum):</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">node payload_run.js 21388077551557335503598707706588121040060001228422848505354972680588693352330213</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">FLAG = <span class="hljs-string">&quot;d4rk{JsFAaAaA_0bfu5c4710n_&lt;3}&quot;</span></span></span></code></pre>
+      
+    </figure><h3 id="complete-solve-script"><a class="wu-anchor" href="#complete-solve-script" aria-hidden="true">#</a>Complete solve script</h3>
+<p><code>faa_work</code>-relative <code>solve.py</code> runs the whole chain (challenge JPEG → flag) in
+~13 s. It parses the JPEG segments and validates share checksums, reconstructs the
+prime by Lagrange interpolation mod <code>2^521-1</code>, shells out to <code>stegseek</code> with the
+ROT13 password, unwraps XZ → base64 → JSFuck (using <code>node</code> to evaluate the inner
+expression), and re-implements the custom cipher in pure Python to decrypt the
+43-byte ciphertext.</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">python3 solve.py faa_work/chall-image/benjamin-chambon-WAWyV76C3t8-unsplash.jpg</span></span></code></pre>
+      
+    </figure><p>The core of the script:</p>
+<figure class="wu-code is-collapsible" data-lines="47">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">Q = (<span class="hljs-number">1</span> &lt;&lt; <span class="hljs-number">521</span>) - <span class="hljs-number">1</span>                      <span class="hljs-comment"># Mersenne prime 2^521-1 (proven by gcd-of-consistency)</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">THRESHOLD = <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">recover_prime</span>(<span class="hljs-params">jpg</span>):</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    data = <span class="hljs-built_in">open</span>(jpg, <span class="hljs-string">&quot;rb&quot;</span>).read()</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    segs = parse_segments(data)</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    shares = {}</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    <span class="hljs-keyword">for</span> m, pl <span class="hljs-keyword">in</span> segs:</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        <span class="hljs-keyword">try</span>:</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">            <span class="hljs-keyword">if</span> m == <span class="hljs-number">0xEB</span>:   v = _b32(pl[<span class="hljs-number">4</span>:].decode())                       <span class="hljs-comment"># APP12 base32</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> m == <span class="hljs-number">0xEC</span>: v = _b36(pl[<span class="hljs-number">4</span>:].decode())                       <span class="hljs-comment"># APP11 base36</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> m == <span class="hljs-number">0xEF</span>: <span class="hljs-keyword">continue</span>                                        <span class="hljs-comment"># APP15 = &#x27;F&#x27; blob, not a share</span></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> m == <span class="hljs-number">0xE0</span>: v = pl[<span class="hljs-number">14</span>:]                                     <span class="hljs-comment"># JFIF extra 69 bytes (raw)</span></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> m == <span class="hljs-number">0xE1</span> <span class="hljs-keyword">and</span> pl.startswith(<span class="hljs-string">b&quot;Exif&quot;</span>):</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">                v = base64.b85decode(pl[pl.find(<span class="hljs-string">b&quot;ASCII\x00\x00\x00&quot;</span>) + <span class="hljs-number">8</span>:])  <span class="hljs-comment"># UserComment base85</span></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> m == <span class="hljs-number">0xE1</span>:</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">                v = base64.b64decode(re.search(<span class="hljs-string">rb&quot;xmp:Label=\&quot;([^\&quot;]+)\&quot;&quot;</span>, pl).group(<span class="hljs-number">1</span>))  <span class="hljs-comment"># XMP base64</span></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">            <span class="hljs-keyword">else</span>: <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">        <span class="hljs-keyword">except</span> Exception: <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(v) == <span class="hljs-number">69</span> <span class="hljs-keyword">and</span> hashlib.sha256(v[:<span class="hljs-number">67</span>]).digest()[:<span class="hljs-number">2</span>] == v[<span class="hljs-number">67</span>:<span class="hljs-number">69</span>]:</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">            shares[v[<span class="hljs-number">0</span>]] = <span class="hljs-built_in">int</span>.from_bytes(v[<span class="hljs-number">1</span>:<span class="hljs-number">67</span>], <span class="hljs-string">&quot;big&quot;</span>)                   <span class="hljs-comment"># checksum validated</span></span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    tail = data[data.rfind(<span class="hljs-string">b&quot;\xff\xd9&quot;</span>) + <span class="hljs-number">2</span>:]</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">    v = base64.a85decode(tail)</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(v) == <span class="hljs-number">69</span> <span class="hljs-keyword">and</span> hashlib.sha256(v[:<span class="hljs-number">67</span>]).digest()[:<span class="hljs-number">2</span>] == v[<span class="hljs-number">67</span>:<span class="hljs-number">69</span>]:</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">        shares[v[<span class="hljs-number">0</span>]] = <span class="hljs-built_in">int</span>.from_bytes(v[<span class="hljs-number">1</span>:<span class="hljs-number">67</span>], <span class="hljs-string">&quot;big&quot;</span>)</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">    idx = <span class="hljs-built_in">sorted</span>(shares)[:THRESHOLD]</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">    secret = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i, xi <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(idx):</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">        num = den = <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">        <span class="hljs-keyword">for</span> xj <span class="hljs-keyword">in</span> idx:</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">            <span class="hljs-keyword">if</span> xj == xi: <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">            num = num * (-xj) % Q</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">            den = den * (xi - xj) % Q</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">        secret = (secret + shares[xi] * num * <span class="hljs-built_in">pow</span>(den, -<span class="hljs-number">1</span>, Q)) % Q</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">    <span class="hljs-keyword">return</span> secret</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">extract_steg</span>(<span class="hljs-params">jpg, out_xz</span>):</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">    password = <span class="hljs-string">&quot;JNJlI76P3g8&quot;</span>            <span class="hljs-comment"># = ROT13(&quot;WAWyV76C3t8&quot;)</span></span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">    ...</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">    subprocess.run([<span class="hljs-string">&quot;stegseek&quot;</span>, <span class="hljs-string">&quot;-q&quot;</span>, jpg, wl, out_xz], check=<span class="hljs-literal">True</span>)</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">jsfuck_to_obfuscated</span>(<span class="hljs-params">jsfuck_path</span>):</span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">    <span class="hljs-comment"># JSFuck is:  &lt;Array.proto.at.constructor&gt;(&quot;return eval&quot;)()( &lt;INNER&gt; )</span></span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc">    <span class="hljs-comment"># The last top-level call argument (INNER) evaluates to the obfuscated JS source.</span></span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc">    ...</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">    js = (<span class="hljs-string">&quot;process.stdout.write(eval(require(&#x27;fs&#x27;).readFileSync(%r,&#x27;utf8&#x27;)));&quot;</span> % tmp)</span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">    <span class="hljs-keyword">return</span> subprocess.run([<span class="hljs-string">&quot;node&quot;</span>, <span class="hljs-string">&quot;-e&quot;</span>, js], capture_output=<span class="hljs-literal">True</span>, check=<span class="hljs-literal">True</span>).stdout</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+35 lines" data-less="show less">+35 lines</button>
+    </figure><p>Actual output:</p>
+<figure class="wu-code wu-code-output" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">[1] prime (dec) = 21388077551557335503598707706588121040060001228422848505354972680588693352330213
+[1] prime (hex) = b8b606e6b8290b478f06ba56d316d3933b3dd6a369885c76975c6b622d8b59b3e5
+[2] steghide payload: 398852 bytes (XZ)
+[3] xz -&gt; base64 text: 21238623 bytes
+[3] base64 -&gt; JSFuck: 15722097 bytes
+[3] JSFuck -&gt; obfuscated JS: 393688 bytes
+[4] flag: FLAG = &quot;d4rk{JsFAaAaA_0bfu5c4710n_&lt;3}&quot;</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-text">d4rk{JsFAaAaA_0bfu5c4710n_&lt;3}</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>The prime is not the flag and not the steghide password.</strong> Confirmed with a
+real <code>steghide extract</code>. It is the key for the <em>final</em> cipher only, and only in
+<strong>decimal</strong> (hex / <code>0x…</code> / upper / the <code>0x46</code> blob / the rot13 ids all return
+&quot;wrong key&quot;).</li>
+<li><strong><code>stegseek --seed</code> does not extract the payload</strong> — it only detects the seed.
+With steghide&#39;s default AES the password is still required (steghide derives the
+AES key from the passphrase), so seed ≠ key.</li>
+<li><strong>Validate the seed oracle against a long password.</strong> The whole password search
+rested on <code>seed(pw) = XOR of the four little-endian uint32 of md5(pw)</code>. It was
+only trusted after an end-to-end embed test with a long hex password (steghide
+reported <code>ab2e5048</code>, matching <code>seed(&quot;&lt;prime hex&gt;&quot;)</code>). <code>seed(&#39;%x&#39; % secret) == ab2e5048 != c6adb5de</code>, i.e. the prime&#39;s hex form is <em>not</em> the password.</li>
+<li><strong>Never run the whole JSFuck.</strong> Executing the full program <code>eval</code>s the obfuscated
+JS and hangs for many minutes; extract and evaluate only the inner call argument.</li>
+<li><strong>The obfuscated payload is padded with ~370 KB of Lorem-ipsum</strong> as a decoy.</li>
+<li><strong>The <code>0x46</code> (<code>&#39;F&#39;</code>) blob is not a share.</strong> Its index byte is <code>&#39;F&#39;</code> (0x46) and
+its checksum (<code>1040</code> vs expected <code>886f</code>) does not fit the share scheme. It is the
+one thing that does not fit the Shamir set — but it is <strong>not</strong> the final key (the
+decimal prime is).</li>
+<li><strong>Do not assume the field.</strong> The modulus <code>2^521-1</code> was established by
+gcd-of-consistency, not guessed.</li>
+</ul>
+<h3 id="dead-ends-recorded-in-the-source-do-not-re-run"><a class="wu-anchor" href="#dead-ends-recorded-in-the-source-do-not-re-run" aria-hidden="true">#</a>Dead ends recorded in the source (do not re-run)</h3>
+<p>The notes document the long search before the two hints resolved it — recorded
+so nobody repeats it:</p>
+<ul>
+<li><strong>Prime as the flag</strong> (<code>d4rk{21388077551557335503598707706588121040060001228422848505354972680588693352330213}</code>
+and the hex form) — tried, wrong.</li>
+<li><strong>Prime as the steghide password</strong> in ~every representation: decimal, hex
+(lower/upper/0x/zfill), base 2-62, base32/58/64/85/86, raw 33/32-byte big- and
+<button type="button" class="wu-gloss" data-def="A byte order where the least-significant byte is stored first.">little-endian</button>, reversed, md5/sha1/sha224/sha256/sha384/sha512 of each, all
+substrings, all ± affixes (FAA / <code>d4rk{}</code> / <code>prime</code> / <code>key=</code> / newline / NUL).</li>
+<li><strong>Wordlists:</strong> rockyou (14 M), darkc0de (1.47 M), Pwdb_top-1000000, rockyou-75,
+and themed musketeer lists (Athos/Porthos/Aramis/d&#39;Artagnan, French forms, leet).</li>
+<li><strong>Prime-keyed decryption of the <code>0x46</code> blob:</strong> AES-CBC/ECB/CTR/CFB/OFB (128 &amp;
+256-bit), ChaCha20/Salsa20, a full AEAD authentication sweep (ChaCha20-Poly1305 +
+AES-GCM), RC4, repeating-XOR, OTP vs <code>f(70)</code>, RSA mod q, GF(2^521-1) mul/div,
+degree-6 interpolation over all 7 points, PRNG keystreams — nothing
+authenticated.</li>
+<li><strong>Two-stage Shamir</strong> (reconstruct the prime, then interpolate again mod that
+prime) — the same shares are not consistent mod q (<code>3-subsets mod q all equal? False</code>). The recovered secret does not decode to ASCII directly, so there is a
+<em>transform</em>, not a <code>long_to_bytes</code>.</li>
+<li>The earlier attempt&#39;s correction: the krb5 keytab Brainfuck needs kvno-ascending
+concatenation.</li>
+</ul>
+<h2 id="tools"><a class="wu-anchor" href="#tools" aria-hidden="true">#</a>Tools</h2>
+<p><code>python3</code> (stdlib: base64/hashlib/lzma/re/struct), <code>stegseek 0.6</code>, <code>node v22</code>,
+<code>npx webcrack</code>.</p>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-recover-the-prime-from-the-metadata-shares">1. Recover the prime from the metadata shares</a></li><li><a href="#2-open-the-steghide-payload-h1">2. Open the steghide payload (H1)</a></li><li><a href="#3-strip-the-remaining-layers-h2-strip-the-coats-one-by-one-">3. Strip the remaining layers (H2: &quot;strip the coats one by one&quot;)</a></li><li><a href="#4-the-last-door39s-key-h2">4. The last door&#39;s key (H2)</a></li><li><a href="#complete-solve-script">Complete solve script</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a><ol class="wu-toc-sub"><li><a href="#dead-ends-recorded-in-the-source-do-not-re-run">Dead ends recorded in the source (do not re-run)</a></li></ol></li><li><a href="#tools">Tools</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="drop-dead.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Drop Dead</span></a>
+    <a class="wu-pager-link wu-pager-next" href="feedback-form.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Feedback Form</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

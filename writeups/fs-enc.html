@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FS Enc · platypwnies 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A sound Argon2 + ChaCha20-Poly1305 CLI writes the derived key and nonce in plaintext into the output file, so the flag decrypts with no password at all." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/platypwnies-2026.html">platypwnies-2026</a> <span aria-hidden="true">/</span> <span>fs-enc</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>FS Enc <span class="page-sub">Argon2 + ChaCha20 key stored in the file</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">PP{f1l3_3ncrypt10n_1s_h4rd::knrpLH1NobCZ}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>PP{f1l3_3ncrypt10n_1s_h4rd::knrpLH1NobCZ}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A Rust CLI (<code>fs-enc</code>) that &quot;uses strong authenticated encryption to store your secrets&quot;:
+it derives a key with <strong>Argon2</strong> and then encrypts with <strong>ChaCha20-Poly1305</strong> — a genuinely
+sound construction. The bug is that the program <strong>stores the Argon2-derived key material in
+plaintext inside the output file</strong>. The file layout (verified with gdb on
+<code>&lt;argon2::Argon2&gt;::hash_password_into</code> plus controlled files created with a known password)
+is:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">magic(12) || key(32) || nonce(12) || ciphertext || tag(16)</code></pre>
+      
+    </figure><p>Bytes 12..56 of the file are <em>exactly</em> the Argon2 output (<code>out_len = 44</code> = 32-byte
+ChaCha20 key ‖ 12-byte Poly1305 nonce), and the Argon2 salt is <code>magic(12) || magic[0:4]</code>
+(not a stored random value). Therefore <strong>no password is required at all</strong>: read the stored
+key and nonce and decrypt directly.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="recon-the-binary"><a class="wu-anchor" href="#recon-the-binary" aria-hidden="true">#</a>Recon the binary</h3>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">$ file fs-enc
+fs-enc: ELF 64-bit LSB executable, x86-64, ... with debug_info, not stripped</code></pre>
+      
+    </figure><p>It is <strong>not stripped</strong> and carries Rust crate paths, which is the whole game:</p>
+<figure class="wu-code wu-code-output" data-lines="11">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">$ strings -n6 fs-enc | grep -iE 'argon|chacha|poly|nonce|salt|password'
+.../argon2-0.5.3/src/lib.rs
+.../argon2-0.5.3/src/params.rs
+.../argon2-0.5.3/src/blake2b_long.rs
+.../poly1305-0.8.0/src/backend/avx2.rs
+Enter Password:
+Printing content of encrypted file:
+Modifying content of encrypted file:
+Creating encrypted file:
+This is your super secret vault
+Use strong authenticated encryption to store your secrets</code></pre>
+      
+    </figure><p>CLI:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">$ ./fs-enc --help
+Use strong authenticated encryption to store your secrets
+Usage: fs-enc [OPTIONS] &lt;COMMAND&gt;
+Commands: create, print, modify, set, help
+Options: -p, --password &lt;PASSWORD&gt;   The password to use, if '-' use stdin</code></pre>
+      
+    </figure><h3 id="determine-the-on-disk-format"><a class="wu-anchor" href="#determine-the-on-disk-format" aria-hidden="true">#</a>Determine the on-disk format</h3>
+<p>With a controlled vault (known password <code>testpass</code>), break on the Argon2 key-derivation
+entry point and inspect its arguments:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">(gdb) break &lt;argon2::Argon2&gt;::hash_password_into
+...
+salt    = 16 bytes  = magic(12) || magic[0:4]     # NOT stored-random
+out_len = 44        = 32-byte ChaCha20 key || 12-byte Poly1305 nonce</code></pre>
+      
+    </figure><p>And bytes <code>12..56</code> of the output file are byte-for-byte that <code>out_len=44</code> Argon2 output.
+So the header is <code>magic(12) || key(32) || nonce(12)</code>, followed by the AEAD
+<code>ciphertext || tag(16)</code>.</p>
+<h3 id="decrypt-with-the-stored-key"><a class="wu-anchor" href="#decrypt-with-the-stored-key" aria-hidden="true">#</a>Decrypt with the stored key</h3>
+<p><code>fsenc_solve.py</code>:</p>
+<figure class="wu-code" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">from</span> cryptography.hazmat.primitives.ciphers.aead <span class="hljs-keyword">import</span> ChaCha20Poly1305</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">decrypt</span>(<span class="hljs-params">path</span>):</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    d = <span class="hljs-built_in">open</span>(path, <span class="hljs-string">&#x27;rb&#x27;</span>).read()</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    magic = d[:<span class="hljs-number">12</span>]</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    key, nonce = d[<span class="hljs-number">12</span>:<span class="hljs-number">44</span>], d[<span class="hljs-number">44</span>:<span class="hljs-number">56</span>]</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    ct, tag = d[<span class="hljs-number">56</span>:-<span class="hljs-number">16</span>], d[-<span class="hljs-number">16</span>:]</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    pt = ChaCha20Poly1305(key).decrypt(nonce, ct + tag, <span class="hljs-literal">None</span>)</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    <span class="hljs-keyword">return</span> magic, key, nonce, pt</span></span></code></pre>
+      
+    </figure><p>Run against the challenge&#39;s <code>flag.bin</code> (114 bytes = 12+32+12 header + 42-byte ciphertext +
+16-byte tag):</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">$ python3 fsenc_solve.py flag.bin
+[*] magic = 565fe6937919ad6a113d0240   (also the Argon2 salt prefix)
+[*] stored key   = c15801a3333008dcfb930fdb9fc805ffaad5452a7c2915f945a131629cc7cae3
+[*] stored nonce = 5b364948dd29a7b60e22cc42
+[+] plaintext    = b'PP{f1l3_3ncrypt10n_1s_h4rd::knrpLH1NobCZ}\n'</code></pre>
+      
+    </figure><p>Header layout of <code>flag.bin</code> (hexdump):</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">00000000: 565f e693 7919 ad6a 113d 0240 | c158 01a3 3330 08dc fb93 0fdb 9fc8 05ff  V_..y..j.=.@.....
+                        magic (12)      |            stored key (32) ...
+00000030: dd29 a7b6 0e22 cc42             | ... nonce (12) | ciphertext ...</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">PP{f1l3_3ncrypt10n_1s_h4rd::knrpLH1NobCZ}</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>The crypto is fine; the storage is not.</strong> Argon2 + ChaCha20-Poly1305 would be correct if
+the derived key never left memory. The &quot;small must be secure&quot; premise in the description
+is the misdirection — the flaw is a format leak, not a broken primitive.</li>
+<li><strong>Debug info is the shortcut.</strong> <code>fs-enc</code> ships <strong>with <code>debug_info</code>, not stripped</strong>, so the
+Argon2 symbol names and the crate registry paths are readable end-to-end. Always run
+<code>file</code> + <code>strings</code> before attacking the math.</li>
+<li><strong>No password / no brute force.</strong> Because the key and nonce are in the file, the password
+is irrelevant. Don&#39;t waste time brute-forcing Argon2 params.</li>
+<li><strong>Salt is not random.</strong> The salt is <code>magic(12) || magic[0:4]</code> (a 16-byte slice of the
+fixed magic), another reason the derivation is not protecting anything.</li>
+<li><strong>AEAD tag handling.</strong> The 16-byte Poly1305 tag is the <em>last</em> 16 bytes; concatenate it
+after the ciphertext when calling the AEAD <code>decrypt</code> (as the solver does). The decrypt
+succeeds with AAD = <code>None</code>, confirming no associated data is used.</li>
+<li><strong>Flag spelling.</strong> The flag has a lowercase-L (<code>f1l3</code>) after <code>PP{</code> — <code>PP{f1l3_...}</code>,
+not <code>f1f3</code>.</li>
+<li><strong>Instance note.</strong> The challenge is flagged &quot;requires a live instance&quot; but the artifact is
+fully self-contained: <code>flag.bin</code> (the encrypted flag) and the binary both ship, so the
+whole solve is offline. <code>flag.bin</code>, <code>fs-enc</code> and the solver are bundled here.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#recon-the-binary">Recon the binary</a></li><li><a href="#determine-the-on-disk-format">Determine the on-disk format</a></li><li><a href="#decrypt-with-the-stored-key">Decrypt with the stored key</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="flack-safety.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Flack Safety</span></a>
+    <a class="wu-pager-link wu-pager-next" href="glass-vault.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Glass Vault</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

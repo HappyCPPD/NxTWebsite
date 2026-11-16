@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>bandswidth · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A download endpoint advertises a 1 TiB body throttled to a crawl; the flag sits in the final 1 MiB window, fetched with a single ranged request." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>bandswidth</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>bandswidth <span class="page-sub">range requests on a 1 TiB file</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-web">web</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{4kb_isn't_all_that_bad_tbh_1t's_much_b3tter_th4n_n0thing...}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{4kb_isn&#39;t_all_that_bad_tbh_1t&#39;s_much_b3tter_th4n_n0thing...}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The challenge is a single endpoint, <code>https://&lt;target&gt;</code>,
+advertising a <code>Content-Length</code> of <code>1099511627776</code> bytes — exactly 1 TiB (<code>2^40</code>). The
+point of the name is that you must <em>not</em> download it: the server throttles to roughly
+200-250 KB/s, so a full GET would take months. Instead the server sets
+<code>Accept-Ranges: bytes</code>, so the 1 TiB body can be sampled with <code>Range</code> requests. The
+flag sits in a tiny cluster of non-zero bytes near the end of the file, reachable with
+one ranged GET once the useful window is located. A 1 MiB cap on a single range (larger
+ranges get HTTP 416) forces a little care about how the window is chosen.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-fingerprint-the-endpoint"><a class="wu-anchor" href="#1-fingerprint-the-endpoint" aria-hidden="true">#</a>1. Fingerprint the endpoint</h3>
+<figure class="wu-code" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">$ curl -sI https://&lt;target&gt;</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">HTTP/1.1 200 OK</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">Content-Type: application/octet-stream</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">Content-Length: 1099511627776</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">Accept-Ranges: bytes</span></span></code></pre>
+      
+    </figure><p><code>1099511627776 = 2^40</code>. The root path confirms the fiction:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">$ curl -s https://&lt;target&gt;</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">{<span class="hljs-string">&quot;challenge&quot;</span>:<span class="hljs-string">&quot;BANDSWIDTH&quot;</span>,<span class="hljs-string">&quot;download_size&quot;</span>:1099511627776,<span class="hljs-string">&quot;unit&quot;</span>:<span class="hljs-string">&quot;bytes&quot;</span>}</span></span></code></pre>
+      
+    </figure><p>Server is gunicorn, and a fresh <code>bw_session</code> cookie is issued on every request (there is
+no per-session state to abuse). Endpoint/parameter enumeration (<code>/health</code>, <code>/api</code>,
+<code>/hint</code>, <code>/source</code>, ...) is a dead end — only <code>/health</code> answers, and it says nothing.</p>
+<h3 id="2-confirm-ranges-work-and-probe-the-ends"><a class="wu-anchor" href="#2-confirm-ranges-work-and-probe-the-ends" aria-hidden="true">#</a>2. Confirm ranges work and probe the ends</h3>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">$ curl -s -r 0-4095 --max-time 60 \</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    https://&lt;target&gt; -o work/bw_head.bin     <span class="hljs-comment"># 4096 x 0x00</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">$ curl -s -r -4096 --max-time 60 \</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    https://&lt;target&gt; -o work/bw_tail.bin     <span class="hljs-comment"># 4096 x 0x00</span></span></span></code></pre>
+      
+    </figure><p>Both the first 4 KiB and the last 4 KiB are all zeros. A full GET was started and
+aborted after ~4.5 MiB (<code>work/bw_full_head.bin</code>), also all zeros — so the needle is
+neither at the start nor inside the final few KB.</p>
+<h3 id="3-find-the-range-cap-bisection"><a class="wu-anchor" href="#3-find-the-range-cap-bisection" aria-hidden="true">#</a>3. Find the range cap (bisection)</h3>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">$ curl -s -o /dev/null -w <span class="hljs-string">&#x27;%{http_code}\n&#x27;</span> -r 0-1048575 .../download   <span class="hljs-comment"># 206</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">$ curl -s -o /dev/null -w <span class="hljs-string">&#x27;%{http_code}\n&#x27;</span> -r 0-1048576 .../download   <span class="hljs-comment"># 416</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">$ curl -s -r 0-1048576 .../download</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">Requested range too large</span></span></code></pre>
+      
+    </figure><p>The maximum single range is <code>0x100000</code> = 1 MiB. Multi-range requests
+(<code>bytes=0-1,5-6</code>) and open-ended ranges return <code>416 Invalid or unsatisfiable range</code>.</p>
+<h3 id="4-fetch-the-last-1-mib-and-look-for-non-zero-bytes"><a class="wu-anchor" href="#4-fetch-the-last-1-mib-and-look-for-non-zero-bytes" aria-hidden="true">#</a>4. Fetch the last 1 MiB and look for non-zero bytes</h3>
+<p>Because the tail did not match, the natural place to look next is the last full 1 MiB
+window:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">$ curl -s -r 1099510579200-1099511627775 --max-time 60 \</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    https://&lt;target&gt; -o work/bw_last1MiB.bin</span></span></code></pre>
+      
+    </figure><p>Scanning that window:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">len 1048576 nonzero 65
+first 1046528 last 1046592
+bytes: b&quot;d4rk{4kb_isn't_all_that_bad_tbh_1t's_much_b3tter_th4n_n0thing...}&quot;</code></pre>
+      
+    </figure><p>65 non-zero bytes, clustered at window index <code>1046528..1046592</code> (absolute file offsets
+<code>1099511625728..1099511625792</code>), i.e. ending about 183 bytes before EOF.</p>
+<h3 id="5-minimal-proof"><a class="wu-anchor" href="#5-minimal-proof" aria-hidden="true">#</a>5. Minimal proof</h3>
+<p>An exact range returns the flag verbatim:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">$ curl -s -r 1099511625728-1099511625792 --max-time 60 \</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    https://&lt;target&gt;</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">d4rk{4kb_isn<span class="hljs-string">&#x27;t_all_that_bad_tbh_1t&#x27;</span>s_much_b3tter_th4n_n0thing...}</span></span></code></pre>
+      
+    </figure><p>The flag itself is 65 bytes and sits entirely inside the final 1 MiB region.</p>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">d4rk{4kb_isn't_all_that_bad_tbh_1t's_much_b3tter_th4n_n0thing...}</code></pre>
+      
+    </figure><p>(The flag keeps its trailing <code>...</code> exactly as the server emits it.)</p>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>Do not download the whole file.</strong> 1 TiB at the server&#39;s ~200-250 KB/s throttle is
+not a plan. Every step above is a ranged GET of at most 1 MiB.</li>
+<li><strong>The flag is <em>above</em> the last 4 KiB.</strong> <code>curl -r -4096</code> misses it, which is the trap:
+the instinct after &quot;not at the start&quot; is to grab the final 4 KiB, and that window is
+all zeros. Fetch the full 1 MiB suffix (<code>-r 1099510579200-1099511627775</code>) instead.</li>
+<li><strong>Max single range is 1 MiB.</strong> Anything larger (<code>-r 0-1048576</code>) returns
+<code>416 Requested range too large</code>; multi-range and open-ended ranges return
+<code>416 Invalid or unsatisfiable range</code>.</li>
+<li><strong>Params/endpoints are a decoy.</strong> A discovery wordlist (<code>work/bw_wl.txt</code>) of the usual
+names (<code>/source</code>, <code>/flag.txt</code>, <code>/hint</code>, <code>.env</code>, <code>robots.txt</code>, ...) turns up nothing but
+<code>/health</code>.</li>
+<li>No outbound callbacks, no scoring-platform contact — only gentle ranged GETs against
+the challenge host.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-fingerprint-the-endpoint">1. Fingerprint the endpoint</a></li><li><a href="#2-confirm-ranges-work-and-probe-the-ends">2. Confirm ranges work and probe the ends</a></li><li><a href="#3-find-the-range-cap-bisection">3. Find the range cap (bisection)</a></li><li><a href="#4-fetch-the-last-1-mib-and-look-for-non-zero-bytes">4. Fetch the last 1 MiB and look for non-zero bytes</a></li><li><a href="#5-minimal-proof">5. Minimal proof</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="back2basics.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Back2Basics</span></a>
+    <a class="wu-pager-link wu-pager-next" href="boxdletter.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">boxdletter</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

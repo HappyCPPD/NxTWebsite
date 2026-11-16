@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Unholy Trinity · platypwnies 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A 'hash' that is raw RSA exponentiation collides on x and x+N with no domain separation, and a 19-byte admin secret has no modular wrap so an integer 17th root recovers it." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/platypwnies-2026.html">platypwnies-2026</a> <span aria-hidden="true">/</span> <span>unholy-trinity</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Unholy Trinity <span class="page-sub">RSA-as-hash misuse, two flags</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">PP{modulo_hashing_is_not_collision_resistant::fGWQMe7UvDiF}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>PP{modulo_hashing_is_not_collision_resistant::fGWQMe7UvDiF}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>&quot;Commitments are basically hashes, signatures are essentially hashes, and hashes are
+fundamentally encryption&quot; — so the challenge <em>is</em> the hash. <code>hash_pw(pw) = b2l(pw)^e mod N</code>
+with <code>e = 17</code> and a per-connection 1337-bit-prime RSA modulus <code>N</code>. Two bugs, both classic
+RSA misuse:</p>
+<ul>
+<li><p><strong>flag0 — no domain separation ⇒ trivial collision.</strong> The &quot;hash&quot; is just modular
+exponentiation of the raw password integer with no salt/padding/domain tag. Two distinct
+<code>NLEN</code>-byte passwords <code>x</code> and <code>x + N</code> satisfy <code>x ≡ x+N (mod N)</code>, hence
+<code>hash(x) == hash(x+N)</code>. The register routine treats a hash collision as an &quot;unexpected
+database storage optimization&quot; and prints flag0.</p>
+</li>
+<li><p><strong>flag1 — small message, no modular wrap ⇒ integer root.</strong> <code>admin_secret</code> is only <strong>19
+bytes</strong> (≤ 152 bits), so <code>admin_secret^17 &lt; 2^2584</code> while <code>N ≥ 2^2672</code> (two 1337-bit
+primes). The modular reduction never happens: <code>pw_hash = admin_secret^17</code> <strong>as an exact
+integer</strong>. The login banner leaks <code>admin</code>&#39;s <code>pw_hash</code>, so we take the plain integer 17th
+root to recover the admin password, then answer the challenge/response.</p>
+</li>
+</ul>
+<p>Both flags live in <strong>one connection</strong> — <code>N</code> and <code>admin_secret</code> are fresh per TCP connection
+(<code>socat fork EXEC:python server.py</code>), so flag0 (register) and flag1 (login as admin) must
+be done in the same session.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<p>Exploit: <code>unholytrinity_exploit.py</code></p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">python3 unholytrinity_exploit.py --host HOST --port PORT</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">python3 unholytrinity_exploit.py --<span class="hljs-built_in">local</span>      <span class="hljs-comment"># spawns server.py with dummy flags</span></span></span></code></pre>
+      
+    </figure><h3 id="the-primitive"><a class="wu-anchor" href="#the-primitive" aria-hidden="true">#</a>The primitive</h3>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">hash_pw</span>(<span class="hljs-params">pw: <span class="hljs-built_in">bytes</span></span>) -&gt; <span class="hljs-built_in">int</span>:</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">pow</span>(b2l(pw), e, N)          <span class="hljs-comment"># e = 17, N = p*q (2 x 1337-bit primes)</span></span></span></code></pre>
+      
+    </figure><p>Server banner gives <code>N</code> and <code>e</code>; <code>NLEN = (N.bit_length()+7)//8</code> = 335 bytes.</p>
+<h3 id="flag0-collision-via-x-and-x-n"><a class="wu-anchor" href="#flag0-collision-via-x-and-x-n" aria-hidden="true">#</a>flag0 — collision via <code>x</code> and <code>x + N</code></h3>
+<figure class="wu-code" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">pw1  = make_password(NLEN)              <span class="hljs-comment"># NLEN bytes, satisfies password policy</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">v1   = <span class="hljs-built_in">int</span>.from_bytes(pw1, <span class="hljs-string">&quot;big&quot;</span>)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">v2   = v1 + N                           <span class="hljs-comment"># fits in 8*NLEN bits -&gt; still NLEN bytes</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">pw2  = v2.to_bytes(NLEN, <span class="hljs-string">&quot;big&quot;</span>)</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-comment"># hash_pw(pw1) == pow(v1, e, N) == pow(v1+N, e, N) == hash_pw(pw2)</span></span></span></code></pre>
+      
+    </figure><p>Register <code>pw1</code> as <code>alice</code>, then <code>pw2</code> as <code>bob</code>. The <code>audit_log</code> collision check fires:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">ERROR: Something happened. It was probably a pentest. Have this for now:
+PP{modulo_hashing_is_not_collision_resistant::fGWQMe7UvDiF}</code></pre>
+      
+    </figure><p>Notes on the password policy (it is enforced <em>before</em> the hash): <code>str(password)</code> is checked
+for one lowercase, one uppercase, one digit and one special char, and <code>len == NLEN</code>. The
+solver builds <code>head = b&quot;A9!&quot;</code> and pads with random bytes; both <code>pw1</code> and <code>pw2</code> must be
+distinct and pass the policy, so a few random attempts may be needed.</p>
+<h3 id="flag1-integer-17th-root-of-the-leaked-hash"><a class="wu-anchor" href="#flag1-integer-17th-root-of-the-leaked-hash" aria-hidden="true">#</a>flag1 — integer 17th root of the leaked hash</h3>
+<p>The login path prints the committed hash before the challenge/response:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">Authenticating 'admin' with committed pw_hash &lt;int&gt;...</code></pre>
+      
+    </figure><p>Because <code>admin_secret &lt; 2^152</code> and <code>e = 17</code>, <code>pw_hash = admin_secret^17</code> with <strong>no</strong>
+modular reduction. Take the exact integer root:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">iroot</span>(<span class="hljs-params">x, n</span>):                        <span class="hljs-comment"># exact integer n-th root, raises if not perfect</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    ...</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">secret = iroot(h, e)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">assert</span> <span class="hljs-built_in">pow</span>(secret, e) == h              <span class="hljs-comment"># verified</span></span></span></code></pre>
+      
+    </figure><p>Now login as <code>admin</code>. The server runs a Fiat–Shamir-style protocol for
+<code>ROUNDS = 256 // e.bit_length() + 1 = 65</code> rounds:</p>
+<ol>
+<li>We send <code>announcement = k^e mod N</code> for a random <code>k</code> (with <code>gcd</code>, <code>≠0</code> checks).</li>
+<li>Server replies <code>Challenge: c</code> with <code>c</code> a random hash mod <code>e</code>.</li>
+<li>We reply <code>response = k · secret^c mod N</code>, which satisfies
+<code>response^e ≡ announcement · pw_hash^c (mod N)</code>.</li>
+</ol>
+<p>Knowing <code>secret</code> we answer every round correctly, and the server prints the flag:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">Welcome, admin!
+Here is your flag: PP{rsa_messages_need_to_be_sufficiently_large::89gDoeIsXkoC}</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flags</h2>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">PP{modulo_hashing_is_not_collision_resistant::fGWQMe7UvDiF}   # flag0 (collision)
+PP{rsa_messages_need_to_be_sufficiently_large::89gDoeIsXkoC}  # flag1 (integer root)</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>One connection only.</strong> <code>N</code>, <code>d</code> and <code>admin_secret</code> are regenerated in a fresh process
+per TCP connection. Get flag0 and flag1 in the same socket.</li>
+<li><strong>A failed login kills the server.</strong> <code>main()</code> exits with
+<code>MITM detected. Shutting down server for security reasons.</code> on any failed round — so once
+you start the admin login you must answer every one of the 65 rounds correctly. Recovery
+first, then login.</li>
+<li><strong>The <code>e = 17</code> root is only valid because the message is small.</strong> This is the whole
+point: if <code>admin_secret</code> were large enough that <code>secret^17 ≥ N</code>, the reduction would
+apply and the root would fail (the exploit&#39;s <code>assert pow(secret, e) == h</code> catches this).</li>
+<li><strong>Collision needs <code>v1 + N</code> to still fit in <code>NLEN</code> bytes</strong>, i.e. <code>v1</code> must be small enough.
+The solver retries random <code>v1</code> until both passwords satisfy the policy and the byte length.</li>
+<li><strong><code>d = pow(e, -1, (p-1)(q-1))</code></strong> is computed at startup; if <code>gcd(e, (p-1)(q-1)) != 1</code> the
+loop retries. Irrelevant to the attack but explains the banner delay.</li>
+<li>The contrived &quot;zero-knowledge server authentication&quot; is just textbook RSA
+challenge/response; there is no zero-knowledge here, and no signature forgery is needed —
+the leaked hash is the only break.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#the-primitive">The primitive</a></li><li><a href="#flag0-collision-via-x-and-x-n">flag0 — collision via x and x + N</a></li><li><a href="#flag1-integer-17th-root-of-the-leaked-hash">flag1 — integer 17th root of the leaked hash</a></li></ol></li><li><a href="#flags">Flags</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="signpost.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Signpost</span></a>
+    <a class="wu-pager-link wu-pager-next" href="youre-not-my-type.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">You're not my type</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

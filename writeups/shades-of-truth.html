@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Shades of Truth · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="The low two bits of R and G fold into a 13x144 bitmap of text enciphered with Caesar +3; shifting back gives the flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>shades-of-truth</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Shades of Truth <span class="page-sub">low-bit fold, Caesar text</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{asc11_l0v3}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{asc11_l0v3}</code></p>
+</blockquote>
+<p><img src="../images/writeups/shades-of-truth.png" alt="chall.png: the brightness-ramp image hiding the text" width="900" height="250" loading="lazy"></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p><code>chall.png</code> (900x250 RGB) hides its payload in the <strong>low 2 bits of the R and G
+channels, folded together</strong> into a 16-level image <code>M = (G % 4) * 4 + (R % 4)</code>. The
+payload band is an exact <strong>5x NEAREST upscale</strong> of a 13x144 bitmap that renders
+<strong>ASCII-art text</strong> — matching the hint &quot;read between the lines&quot; and the PNG&#39;s
+<code>tEXt</code> chunk <code>Charset = &quot; .:-=+*#%@&quot;</code>. The rendered text is the flag enciphered
+with a <strong>Caesar +3</strong> (letters only). Reading the 17 glyphs gives the rendered
+string <code>g4un{dvf1l_o0y3}</code>, which shifted back by 3 is <code>d4rk{asc11_l0v3}</code>.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-find-the-folded-payload-channel"><a class="wu-anchor" href="#1-find-the-folded-payload-channel" aria-hidden="true">#</a>1. Find the folded payload channel</h3>
+<p>The hidden payload is the low 2 bits of R and G, folded:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">M = (G % 4) * 4 + (R % 4)          -&gt; 16-level image</code></pre>
+      
+    </figure><ul>
+<li>The B channel&#39;s low bits are pure noise (uniform).</li>
+<li><code>R % 4</code> is in {0,1,2} and never 3.</li>
+<li><code>M</code> is 0 everywhere except the payload band.</li>
+</ul>
+<h3 id="2-the-payload-band-is-a-5x-upscale-of-a-13x144-bitmap"><a class="wu-anchor" href="#2-the-payload-band-is-a-5x-upscale-of-a-13x144-bitmap" aria-hidden="true">#</a>2. The payload band is a 5x upscale of a 13x144 bitmap</h3>
+<p>The payload band (native coords) is rows 90..154, cols 10..729 -&gt; a 65x720 crop.
+This crop is an <strong>exact 5x NEAREST upscale</strong>:</p>
+<ul>
+<li>every 5 columns identical, every 5 rows identical (verified periodicity <code>True</code>)</li>
+<li>the true hidden bitmap is 13x144 (<code>M[::5, ::5]</code>)</li>
+</ul>
+<p>So the payload is a 144x13 bitmap picture of text (an &quot;ASCII-art&quot; style render),
+matching the hint &quot;read between the lines&quot; and the <code>Charset</code> ramp.</p>
+<h3 id="3-the-text-is-a-caesar-3"><a class="wu-anchor" href="#3-the-text-is-a-caesar-3" aria-hidden="true">#</a>3. The text is a Caesar +3</h3>
+<p>The rendered text is the flag enciphered with <strong>Caesar +3</strong> (letters only; digits,
+<code>_</code>, <code>{</code>, <code>}</code> unchanged). Decode = shift letters by -3. Anchors:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">rendered  g4un{  -&gt;  d4rk{      (g-&gt;d, u-&gt;r, n-&gt;k, 4/{} unchanged)
+rendered  d v f  -&gt;  a s c</code></pre>
+      
+    </figure><h3 id="4-read-the-glyphs"><a class="wu-anchor" href="#4-read-the-glyphs" aria-hidden="true">#</a>4. Read the glyphs</h3>
+<p>Connected-component segmentation of the 13x144 bitmap gives <strong>17 components</strong>:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">g 4 u n { d v f 1 l _ o 0 y 3 }</code></pre>
+      
+    </figure><p>so the rendered string is <code>g4un{dvf1l_o0y3}</code>. Shift -3 -&gt; <code>d4rk{asc11_l0v3}</code>.</p>
+<p>Per-glyph verification highlights (from <code>shadesX_pg3.py</code>):</p>
+<ul>
+<li><code>g</code>, <code>4</code>, <code>u</code>, <code>n</code>, <code>{</code>, <code>d</code>, <code>v</code>, <code>f</code>, <code>_</code>, <code>}</code> read unambiguously.</li>
+<li>glyph at cols 70-75 has a left flag + stem + base serif -&gt; <code>1</code> (digit).</li>
+<li>glyph at cols 81-86 is the matching tall thin letter -&gt; <code>l</code>
+(shape-match: <code>1</code> score 0.497 vs <code>l</code> 0.398 for cols 70-75; cols 81-86 <code>1</code> .426
+/ <code>l</code> .415).</li>
+<li>glyph A (cols 101-109) x-height, closed -&gt; <code>o</code> (<code>o</code> 0.627 best, vs <code>u</code> 0.517).</li>
+<li>glyph B (cols 110-119) cap-height closed oval -&gt; <code>0</code> (digit, taller than A).</li>
+<li>glyph C (cols 122-129) x-height top + 3-row descender (rows 5..12, baseline
+~r10) -&gt; a descender letter with converging diagonals -&gt; <code>y</code> (NOT <code>x</code>: <code>x</code> never
+descends).</li>
+<li>glyph D (cols 129-136) top bar + right side + bottom bar -&gt; <code>3</code>.</li>
+</ul>
+<h3 id="5-word-check"><a class="wu-anchor" href="#5-word-check" aria-hidden="true">#</a>5. Word check</h3>
+<p>The rendered tail <code>o 0 y 3</code> shifts -3 to <code>l 0 v 3</code> = leet &quot;love&quot;. This is the
+unique vowel/consonant-consistent reading (<code>o</code>-&gt;<code>l</code>, <code>0</code>-&gt;<code>0</code>, <code>y</code>-&gt;<code>v</code>, <code>3</code>-&gt;<code>3</code>).
+Rendered <code>oOx3</code> (a raw visual read) would decode to nonsense <code>lLu3</code>; the second
+tail glyph is a digit-height <code>0</code> and the third has a descender, so <code>0</code>/<code>y</code> is
+correct.</p>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">d4rk{asc11_l0v3}</code></pre>
+      
+    </figure><p><strong>Alternates.</strong> The only genuinely uncertain sub-decisions are (a) <code>l</code> vs <code>i</code> at
+rendered cols 81-86 (letter <code>l</code> 0.415 vs digit <code>1</code> 0.426 — near tie), and (b) <code>y</code>
+vs <code>x</code> for glyph C (shape-only match favours <code>x</code> 0.508; the vertical 3-row
+descender favours <code>y</code>). Both alternatives give valid-looking flags:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">2nd:  d4rk{ascii_l0v3}    (if cols 70-75 is 'l' not '1')
+3rd:  d4rk{asc1i_l0s3}    (if glyph C is 'v' not 'y' -&gt; 'l0s3' = &quot;lose&quot;)</code></pre>
+      
+    </figure><p>All three share the proven <code>d4rk{..._l0?3}</code> skeleton produced by the +3 Caesar.
+The blocks in (a)/(b) are only 1-2 pixels tall at native resolution, which is the
+resolution floor of this stego; the mechanism itself is exact and reproducible.</p>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong><code>M</code> folds R and G, not a single channel.</strong> The low bits of B are uniform noise
+and R alone never reaches 3 — the 16-level fold <code>(G%4)*4 + (R%4)</code> is what
+isolates the payload.</li>
+<li><strong>The payload is a 5x upscale.</strong> Reading it at native scale shows 5px-wide
+blocks; the real bitmap is <code>M[::5, ::5]</code> (13x144).</li>
+<li><strong>Caesar +3, letters only.</strong> Digits, <code>_</code>, <code>{</code>, <code>}</code> are unchanged, which is why
+<code>g4un{</code> -&gt; <code>d4rk{</code> while <code>4</code> and <code>{</code> survive.</li>
+<li><strong>Two near-tie glyphs.</strong> <code>l</code>/<code>i</code> and <code>y</code>/<code>x</code> are at the resolution floor; the
+chosen reading (<code>asc11_l0v3</code>) is the one that forms coherent leet words.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-find-the-folded-payload-channel">1. Find the folded payload channel</a></li><li><a href="#2-the-payload-band-is-a-5x-upscale-of-a-13x144-bitmap">2. The payload band is a 5x upscale of a 13x144 bitmap</a></li><li><a href="#3-the-text-is-a-caesar-3">3. The text is a Caesar +3</a></li><li><a href="#4-read-the-glyphs">4. Read the glyphs</a></li><li><a href="#5-word-check">5. Word check</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="sanity-check.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Sanity Check</span></a>
+    <a class="wu-pager-link wu-pager-next" href="simple-maze.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Simple Maze</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

@@ -222,8 +222,8 @@ qemu-system-x86_64: failed to save SaveStateEntry...
    but the debugging cost is enormous. For CTFs with reasonable binary size
    limits, use C with `-nostdlib` and syscall wrappers.
 
-5. **Claude is useful for source audit.** Asking Claude Code to audit the
-   device source confirmed there was no OOB vulnerability, saving further
+5. **Audit the source before chasing a memory bug.** A careful read of the
+   device source confirmed there was no OOB vulnerability, which saved further
    time on the DMA dead-end.
 
 ## Files

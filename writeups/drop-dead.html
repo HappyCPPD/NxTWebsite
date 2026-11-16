@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Drop Dead · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A base36 steghide payload unpacks to an ext4 image whose final URL is split across five esolang and stego channels (Brainfuck, Piet, Deadfish, G-code), each with a decoy." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>drop-dead</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Drop Dead <span class="page-sub">JPEG to ext4 to esolangs</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{f0r31gn_s1x?}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{f0r31gn_s1x?}</code></p>
+</blockquote>
+<p><img src="../images/writeups/drop-dead-final.png" alt="The final screenshot that the recovered URL resolves to" width="1354" height="325" loading="lazy"></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A JPG hides a base36 blob behind a steghide passphrase derived from the
+description (&quot;a foreign six, travelers call it 6^2&quot; -&gt; base <strong>36</strong>). The base36
+blob is really an XZ stream that decompresses to a 32 MiB ext4 filesystem. The
+filesystem&#39;s <code>/home/agent/README</code> pins the <code>sha256</code> of a &quot;final URL&quot; that is split
+into <strong>five numbered fragments</strong>, each hidden in a different esolang/stego channel
+(a Brainfuck keytab, a reversed font string, a Piet program in an HDF5 &quot;calcium
+imaging&quot; dataset, and fractional digits of a deleted G-code file) — and each real
+channel has a decoy twin. Concatenating parts 1-5 and hashing gives the pinned
+value, which is the definitive check.</p>
+<p>The flag <code>d4rk{f0r31gn_s1x?}</code> is the answer (a play on &quot;foreign six&quot; / base 36 and
+the <code>?</code> &quot;travelers&quot; motif).</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-jpg-stego-base36-xz-ext4"><a class="wu-anchor" href="#1-jpg-stego-base36-xz-ext4" aria-hidden="true">#</a>1. JPG stego -&gt; base36 -&gt; XZ -&gt; ext4</h3>
+<p>The description &quot;a foreign six, travelers call it 6^2&quot; points at base <strong>36</strong>
+(6^2 = 36). The steghide passphrase is the literal string <code>36</code>:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">steghide extract -sf dead_drop.jpg -p 36</span></span></code></pre>
+      
+    </figure><p>This yields a 213,426-character <strong>base36</strong> text. Interpreted as a big integer and
+written as bytes it is an XZ stream (<code>\xfd7zXZ</code>):</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-built_in">int</span>(txt, <span class="hljs-number">36</span>).to_bytes()      <span class="hljs-comment"># -&gt; XZ (\xfd7zXZ)</span></span></span></code></pre>
+      
+    </figure><figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">xz -d                        <span class="hljs-comment"># -&gt; 33554432-byte (32 MiB) ext4 image</span></span></span></code></pre>
+      
+    </figure><p>Recover the whole tree:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">debugfs -R <span class="hljs-string">&quot;rdump / .&quot;</span> &lt;ext4-image&gt;</span></span></code></pre>
+      
+    </figure><h3 id="2-the-five-url-fragments"><a class="wu-anchor" href="#2-the-five-url-fragments" aria-hidden="true">#</a>2. The five URL fragments</h3>
+<p>The recovered <code>README</code> pins <code>sha256(final url)</code>. The URL is split into numbered
+parts <code>1:</code> .. <code>5:</code>; each real channel has a decoy twin.</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Where</th>
+<th>Encoding</th>
+<th>Decodes to</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>etc/krb5.keytab</code> (realm <strong>D4RKC0DE.LOCAL</strong>)</td>
+<td>key blobs concatenated in <strong>kvno ASCENDING</strong> order = Brainfuck (<code>+ - .</code>)</td>
+<td><code>1:https://hljuqfqgsdycotnhdndt</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>(none needed)</td>
+<td>fixed Supabase domain suffix</td>
+<td><code>.supabase.co</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>usr/share/fonts/misc/vga8.fon</code></td>
+<td>hidden string, <strong>reversed</strong> (file order = reversed ASCII)</td>
+<td><code>/storage/v1/object/public/</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>home/agent/research/session_0427.nwb</code></td>
+<td>HDF5 &quot;calcium imaging&quot; frame is a <strong>Piet</strong> program (<code>codel_size=8</code> attr; 18 Piet colours). Block push-values = pixels / 8^2</td>
+<td><code>4:image/</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>deleted <code>home/agent/prints/bracket.gcode</code> (inode 26)</td>
+<td>each <code>G1 ... E&lt;n&gt;.&lt;frac&gt;</code> fractional part is an ASCII byte; data channel (every 3rd value, between <code>`</code> <code>.</code> separators), <strong>reversed</strong></td>
+<td><code>5:Screenshot%20from%202026-11-09%2017-32-54.png</code></td>
+</tr>
+</tbody></table>
+<p>Assemble 1 + 2 + 3 + 4 + 5:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">https://hljuqfqgsdycotnhdndt.supabase.co/storage/v1/object/public/image/Screenshot%20from%202026-11-09%2017-32-54.png</code></pre>
+      
+    </figure><p>Verified:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">sha256(url) == 9f2bce0edb56e82e2e5ecf5e9585f9fb19495c6767f1dd1920742986119ca0f8</code></pre>
+      
+    </figure><p>This matches the exact hash pinned in <code>/home/agent/README</code> — a definitive check.
+The <code>bash_history</code> template
+<code>print(&#39;https://example.com/storage/v1/object/public/image/test.png&#39;)</code> confirms
+bucket=<code>image</code>, path=<code>public</code>.</p>
+<h3 id="3-part-1-in-detail-the-keytab-brainfuck"><a class="wu-anchor" href="#3-part-1-in-detail-the-keytab-brainfuck" aria-hidden="true">#</a>3. Part 1 in detail — the keytab Brainfuck</h3>
+<p>The keytab is parsed as Kerberos keytab entries (16-bit version, then length-prefixed
+entries: realm, components, name type, timestamp, kvno, key type, key). The key
+blobs, concatenated in <strong>ascending kvno</strong> order, are a Brainfuck program:</p>
+<figure class="wu-code is-collapsible" data-lines="30">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> struct, sys</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">parse_keytab</span>(<span class="hljs-params">path</span>):</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    d=<span class="hljs-built_in">open</span>(path,<span class="hljs-string">&#x27;rb&#x27;</span>).read()</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    off=<span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    ver=struct.unpack(<span class="hljs-string">&#x27;&gt;H&#x27;</span>, d[<span class="hljs-number">0</span>:<span class="hljs-number">2</span>])[<span class="hljs-number">0</span>]; off=<span class="hljs-number">2</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    entries=[]</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    <span class="hljs-keyword">while</span> off &lt; <span class="hljs-built_in">len</span>(d):</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        <span class="hljs-keyword">if</span> off+<span class="hljs-number">4</span>&gt;<span class="hljs-built_in">len</span>(d): <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">        size=struct.unpack(<span class="hljs-string">&#x27;&gt;I&#x27;</span>, d[off:off+<span class="hljs-number">4</span>])[<span class="hljs-number">0</span>]; off+=<span class="hljs-number">4</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">        <span class="hljs-keyword">if</span> size==<span class="hljs-number">0</span>: <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">        end=off+size</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">        p=off</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">        ncomp=struct.unpack(<span class="hljs-string">&#x27;&gt;H&#x27;</span>, d[p:p+<span class="hljs-number">2</span>])[<span class="hljs-number">0</span>]; p+=<span class="hljs-number">2</span></span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">        rl=struct.unpack(<span class="hljs-string">&#x27;&gt;H&#x27;</span>, d[p:p+<span class="hljs-number">2</span>])[<span class="hljs-number">0</span>]; p+=<span class="hljs-number">2</span></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">        realm=d[p:p+rl].decode(<span class="hljs-string">&#x27;latin1&#x27;</span>); p+=rl</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">        comps=[]</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">        <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(ncomp):</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">            cl=struct.unpack(<span class="hljs-string">&#x27;&gt;H&#x27;</span>, d[p:p+<span class="hljs-number">2</span>])[<span class="hljs-number">0</span>]; p+=<span class="hljs-number">2</span></span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">            comps.append(d[p:p+cl].decode(<span class="hljs-string">&#x27;latin1&#x27;</span>)); p+=cl</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">        nametype=struct.unpack(<span class="hljs-string">&#x27;&gt;I&#x27;</span>, d[p:p+<span class="hljs-number">4</span>])[<span class="hljs-number">0</span>]; p+=<span class="hljs-number">4</span></span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">        ts=struct.unpack(<span class="hljs-string">&#x27;&gt;I&#x27;</span>, d[p:p+<span class="hljs-number">4</span>])[<span class="hljs-number">0</span>]; p+=<span class="hljs-number">4</span></span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">        kvno=d[p]; p+=<span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">        ktype=struct.unpack(<span class="hljs-string">&#x27;&gt;H&#x27;</span>, d[p:p+<span class="hljs-number">2</span>])[<span class="hljs-number">0</span>]; p+=<span class="hljs-number">2</span></span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">        klen=struct.unpack(<span class="hljs-string">&#x27;&gt;H&#x27;</span>, d[p:p+<span class="hljs-number">2</span>])[<span class="hljs-number">0</span>]; p+=<span class="hljs-number">2</span></span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">        key=d[p:p+klen]; p+=klen</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">        entries.append(<span class="hljs-built_in">dict</span>(realm=realm, comps=comps, nametype=nametype, ts=ts,</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">                            kvno=kvno, ktype=ktype, klen=klen, key=key))</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">        off=end</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">    <span class="hljs-keyword">return</span> entries</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+18 lines" data-less="show less">+18 lines</button>
+    </figure><p>The concatenated <code>krb5_bf.txt</code> begins:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">----.++++++++++++++++.--------.++++++++++++.+++++.------.------.----.++++++++++.------+++++++++++.---------------.+++++++++++++++++++++.--------------++.++++.--.+++++++++++.----.-----------.+++++++++++.----------.+-------..++++++...</code></pre>
+      
+    </figure><p>Interpreting it as single-cell Brainfuck yields <code>1:https://hljuqfqgsdycotnhdndt</code>.</p>
+<h3 id="4-part-5-in-detail-the-deleted-g-code"><a class="wu-anchor" href="#4-part-5-in-detail-the-deleted-g-code" aria-hidden="true">#</a>4. Part 5 in detail — the deleted G-code</h3>
+<p>The deleted <code>bracket.gcode</code> (inode 26) is a &quot;SliceForge 4.2.1&quot; file. Each extrusion
+line <code>G1 X.. Y.. E&lt;n&gt;.&lt;frac&gt;</code> carries one ASCII byte in its fractional digits:</p>
+<figure class="wu-code wu-code-output" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">G1 X106.48 Y59.75 E1.096 F1800
+G1 X20.58 Y128.33 E2.046 F1800
+G1 X37.88 Y21.71 E3.103 F1800
+G1 X35.50 Y36.85 E4.096 F1800
+G1 X120.96 Y48.31 E5.046 F1800
+G1 X77.94 Y76.57 E6.110 F1800
+...</code></pre>
+      
+    </figure><p>The data channel is every 3rd value, delimited by <code>`</code> and <code>.</code> separators, and
+**reversed** -&gt; <code>5:Screenshot%20from%202026-11-09%2017-32-54.png</code>.</p>
+<h3 id="5-recovering-the-hostname-by-brute-force"><a class="wu-anchor" href="#5-recovering-the-hostname-by-brute-force" aria-hidden="true">#</a>5. Recovering the hostname by brute force</h3>
+<p>The part-1 hostname was also independently confirmed with a rockyou-driven host
+brute against the pinned hash:</p>
+<figure class="wu-code" data-lines="12">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> hashlib, itertools, sys</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">target=<span class="hljs-string">&#x27;9f2bce0edb56e82e2e5ecf5e9585f9fb19495c6767f1dd1920742986119ca0f8&#x27;</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">files=[<span class="hljs-string">&quot;Screenshot%20from%202026-11-09%2017-32-45.png&quot;</span>,<span class="hljs-string">&quot;Screenshot%20from%202026-11-09%2017-32-54.png&quot;</span>]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">sufs=[<span class="hljs-string">&#x27;&#x27;</span>,<span class="hljs-string">&#x27;.local&#x27;</span>,<span class="hljs-string">&#x27;.com&#x27;</span>,<span class="hljs-string">&#x27;.co&#x27;</span>,<span class="hljs-string">&#x27;.io&#x27;</span>,<span class="hljs-string">&#x27;.supabase.co&#x27;</span>,<span class="hljs-string">&#x27;.supabase.in&#x27;</span>,<span class="hljs-string">&#x27;.net&#x27;</span>,<span class="hljs-string">&#x27;.xyz&#x27;</span>,<span class="hljs-string">&#x27;.app&#x27;</span>,<span class="hljs-string">&#x27;.dev&#x27;</span>]</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">segs=[<span class="hljs-string">&#x27;/storage/v1/object/public/image/&#x27;</span>,<span class="hljs-string">&#x27;/storage/v1/object/sign/image/&#x27;</span>,<span class="hljs-string">&#x27;/storage/v1/object/public/&#x27;</span>,<span class="hljs-string">&#x27;/storage/v1/object/sign/&#x27;</span>]</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">check</span>(<span class="hljs-params">h</span>):</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-keyword">for</span> seg <span class="hljs-keyword">in</span> segs:</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">        <span class="hljs-keyword">for</span> f <span class="hljs-keyword">in</span> files:</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">            <span class="hljs-keyword">for</span> scheme <span class="hljs-keyword">in</span> (<span class="hljs-string">&#x27;https://&#x27;</span>,<span class="hljs-string">&#x27;http://&#x27;</span>):</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">                s=scheme+h+seg+f</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">                <span class="hljs-keyword">if</span> hashlib.sha256(s.encode()).hexdigest()==target:</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">                    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;FOUND:&quot;</span>,s); sys.exit(<span class="hljs-number">0</span>)</span></span></code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-11" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-11"><code class="language-text">d4rk{f0r31gn_s1x?}</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>krb5 keytab Brainfuck needs kvno-ASCENDING concat.</strong> File order gives garbage;
+sorting the key blobs by ascending kvno is required for the Brainfuck to run.</li>
+<li><strong><code>term.fon</code> is Deadfish, not Brainfuck.</strong> The <code>{i,d,s,o}</code> opcode set
+(<code>i</code>ncr, <code>d</code>ecr, <code>s</code>quare, <code>o</code>ut) identifies it as <strong>Deadfish</strong> — but its output
+is the <em>decoy</em> <code>/storage/v1/object/sign/</code> path (wrong path: &quot;sign&quot; vs the real
+&quot;public&quot;).</li>
+<li><strong>The <code>.nwb</code> is NOT a decoy.</strong> <code>research/session_0427.nwb</code> looks like a
+calcium-imaging HDF5 dump but the <code>calcium_frame/data</code> dataset is a <strong>Piet</strong>
+program (the <code>codel_size=8</code> attribute is the tell, 18 Piet colours). Running it
+prints <code>4:image/</code>.</li>
+<li><strong>The deleted <code>.gcode</code> is NOT noise.</strong> The extrusion fractional digits carry
+part 5; discarding it loses a whole URL fragment.</li>
+<li><strong>Decoys (all confirmed red herrings):</strong><ul>
+<li><code>var/backups/backup.keytab</code> (realm BACKUP.LOCAL) — <strong>Ook!</strong> -&gt;
+<code>1:https://xqzvbnmplkjhgfdsaytr</code> (fake host; keyboard mash).</li>
+<li><code>term.fon</code> — Deadfish -&gt; <code>/storage/v1/object/sign/</code> (wrong path).</li>
+<li>deleted <code>tune.mid</code> (inode 20) — random MIDI, no payload.</li>
+<li><code>old_bracket.gcode</code> — same E-value trick but decodes to garbage.</li>
+<li><code>photo.png</code> (LSB all-zero), <code>report.pdf</code> (&quot;Quarterly lab report - draft&quot;),
+and the <code>roi_traces</code> in the <code>.nwb</code> — all noise.</li>
+</ul>
+</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-jpg-stego-base36-xz-ext4">1. JPG stego -&gt; base36 -&gt; XZ -&gt; ext4</a></li><li><a href="#2-the-five-url-fragments">2. The five URL fragments</a></li><li><a href="#3-part-1-in-detail-the-keytab-brainfuck">3. Part 1 in detail — the keytab Brainfuck</a></li><li><a href="#4-part-5-in-detail-the-deleted-g-code">4. Part 5 in detail — the deleted G-code</a></li><li><a href="#5-recovering-the-hostname-by-brute-force">5. Recovering the hostname by brute force</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="dlss.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">DLSS</span></a>
+    <a class="wu-pager-link wu-pager-next" href="faa.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">FAA</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

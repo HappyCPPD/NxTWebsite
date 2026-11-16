@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Vault Protocol · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A 25-byte check runs six invertible byte transforms; inverting the hard-coded target recovers the flag, past an S-box decoy built by a global constructor." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>the-vault-protocol</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>The Vault Protocol <span class="page-sub">invert a 6-stage byte cipher</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{s3cr3t_flll4ggg}c0de</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{s3cr3t_flll4ggg}c0de</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p><code>vault</code> is a stripped, non-PIE x86-64 C++ ELF (dynamically linked, <code>.text</code> at 0x402640) that
+prompts <code>Enter the flag: </code>, reads one line, and requires the input to be <strong>exactly 25 bytes</strong>
+(<code>cmp [rsp+0xc8],0x19</code> @ 0x40bd80). The input is pushed through a <strong>6-stage byte transform</strong>
+and compared against a hard-coded 25-byte target; a horizontal OR-reduction of all byte
+differences decides <code>Correct!</code> (0x40c570) vs <code>Wrong.</code> (0x40c190). Every stage is invertible,
+so inverting the target through <code>f6⁻¹…f1⁻¹</code> and XORing the 5-byte key again yields the flag.
+Two decoys (a dead fake S-box and decoy strings in <code>.text</code>) are there to waste time.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-the-check-pipeline"><a class="wu-anchor" href="#1-the-check-pipeline" aria-hidden="true">#</a>1. The check pipeline</h3>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">in (25B) --[ xor K5[i%5] ]--&gt; b1 --f1--&gt; f2 --&gt; f3 --&gt; f4 --&gt; f5 --&gt; f6 --&gt; transformed
+compare: transformed[0..23] == C[0..23] &amp;&amp; transformed[24]^0x62 == 0</code></pre>
+      
+    </figure><ul>
+<li><strong>XOR key</strong> (5-byte, repeating, <code>i % 5</code>) at <code>0x4d8bb0</code> = <code>5a c3 17 9e 2b</code>
+(the index is computed by the compiler&#39;s <code>/5</code> magic <code>0xcccccccccccccccd</code>).</li>
+<li><strong>f1</strong> <code>0x406300</code> — <code>rotl8(byte_i, (i%7)+1)</code></li>
+<li><strong>f2</strong> <code>0x406480</code> — running cumulative sum mod 256 (<code>b[i] += b[i-1]</code>)</li>
+<li><strong>f3</strong> <code>0x406500</code> — permutation: <code>out[(3 + 10k + 7j) % 25] = in[5k + j]</code></li>
+<li><strong>f4</strong> <code>0x406a40</code> — byte substitution (S-box) <code>out = SBOX[in]</code></li>
+<li><strong>f5</strong> <code>0x406640</code> — reverse rolling transform <code>al = rol8(al,3) ^ b[i]; b[i] = al</code></li>
+<li><strong>f6</strong> <code>0x4067c0</code> — keystream XOR, <code>k0 = 0x54</code>, <code>k[i] = 5*k[i-1] + 0x11</code> (mod 256)</li>
+<li><strong>Target C</strong> = <code>rodata[0x4d8a80..0x4d8a90]</code> (16B) ‖ <code>rodata[0x4d8bd8..0x4d8be0]</code> (8B) ‖ <code>0x62</code>:</li>
+</ul>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">eb95045b560e2aae6a408360c9d52939 fe6deada9ea0e758 62</code></pre>
+      
+    </figure><h3 id="2-the-real-s-box-is-built-at-load-time"><a class="wu-anchor" href="#2-the-real-s-box-is-built-at-load-time" aria-hidden="true">#</a>2. The real S-box is built at load time</h3>
+<p><code>f4</code> contains a block at <code>0x406ab9..0x406be6</code> that <code>movaps</code>-stores 256 bytes from rodata
+(<code>0x4d8980</code>, which is just the identity table <code>00 01 02 … ff</code>) into <code>0x50e7e0</code> and then
+patches 6 entries. <strong>That block is dead</strong>: it is guarded by a one-shot flag at <code>0x50e7c0</code>
+which a global constructor has already set to <code>1</code>, so execution jumps straight to the mapping
+loop. Using the rodata identity table yields garbage. The real S-box is built at load time by a
+constructor and is a bijection — so capture it live. <code>vaultprotocol_dump_sbox.gdb</code> does that:</p>
+<figure class="wu-code wu-code-output" data-lines="18">
+      <figcaption>
+        
+        <span class="wu-code-lang">gdb</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-gdb">set pagination off
+set confirm off
+file ./vault
+python
+import gdb
+def rd(addr, n):
+    return gdb.selected_inferior().read_memory(addr, n).tobytes()
+class BP(gdb.Breakpoint):
+    def stop(self):
+        t = rd(0x50e7e0, 256)
+        print(&quot;SBOX256 &quot; + t.hex())
+        print(&quot;FLAGBYTE &quot; + rd(0x50e7c0, 1).hex())
+        return False
+BP(&quot;*0x406a80&quot;)
+gdb.execute(&quot;run &lt; /tmp/vp_in.txt&quot;)
+print(&quot;DONE&quot;)
+end
+quit</code></pre>
+      
+    </figure><h3 id="3-capture-every-intermediate-stage-validation-harness"><a class="wu-anchor" href="#3-capture-every-intermediate-stage-validation-harness" aria-hidden="true">#</a>3. Capture every intermediate stage (validation harness)</h3>
+<p><code>vaultprotocol_dump_transforms.gdb</code> breaks after each stage for input = 25×<code>A</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="10">
+      <figcaption>
+        
+        <span class="wu-code-lang">gdb</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-gdb">bps = [
+ (&quot;AFTER_XOR&quot;,  0x40bf4b, &quot;rsp+0x80&quot;),
+ (&quot;AFTER_F1&quot;,   0x40bfa6, &quot;rsp+0x50&quot;),
+ (&quot;AFTER_F2&quot;,   0x40bfe3, &quot;rsp+0x50&quot;),
+ (&quot;AFTER_F3&quot;,   0x40c014, &quot;rsp+0x30&quot;),
+ (&quot;AFTER_F4&quot;,   0x40c052, &quot;rsp+0x50&quot;),
+ (&quot;AFTER_F5&quot;,   0x40c08c, &quot;rsp+0x50&quot;),
+ (&quot;AFTER_F6&quot;,   0x40c0c4, &quot;rsp+0x50&quot;),
+ (&quot;AT_CMP&quot;,     0x40c0d0, &quot;rsp+0xc0&quot;),
+]</code></pre>
+      
+    </figure><p>Live capture (<code>AFTER_F6</code> = the final transformed value):</p>
+<figure class="wu-code wu-code-output" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">AFTER_XOR    1b8256df6a1b8256df6a1b8256df6a1b8256df6a1b8256df6a   # 'A' ^ K5
+AFTER_F1     360ab2fd4dc641ac7f53b15095efd46c1465fb9a8d0559fea6
+AFTER_F2     3640f2ef3c0243ef6ec172c257461a869afffa9421267f7d23
+AFTER_F3     261aef36fac23c7f866e409457027d9ac1f221464323ff72ef
+AFTER_F4     058cf47b13f7e2a40f9deab99134277a5cb32b5b612d58cdf4
+AFTER_F5     9432d764e31e3dfbeb9c20591cb1b0f211a9430dca750b6af4
+AFTER_F6     c0874d77935f6b44279172f274a83e2555cc494eaa84cd8548</code></pre>
+      
+    </figure><h3 id="4-implement-forward-inverse-and-invert-c"><a class="wu-anchor" href="#4-implement-forward-inverse-and-invert-c" aria-hidden="true">#</a>4. Implement forward + inverse and invert C</h3>
+<p><code>vaultprotocol_solve.py</code> reimplements all six stages (with the live-captured S-box) and their
+inverses. The forward direction is asserted against the gdb capture for <code>A</code>×25 before the
+inverse is trusted:</p>
+<figure class="wu-code" data-lines="22">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">K5     = rd(<span class="hljs-number">0x4d8bb0</span>, <span class="hljs-number">5</span>)                                        <span class="hljs-comment"># 5ac3179e2b</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">EXPECT = rd(<span class="hljs-number">0x4d8a80</span>, <span class="hljs-number">16</span>) + rd(<span class="hljs-number">0x4d8bd8</span>, <span class="hljs-number">8</span>) + <span class="hljs-built_in">bytes</span>([<span class="hljs-number">0x62</span>])</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-comment"># Real S-box, captured live from 0x50e7e0 at runtime (gdb).</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">SBOX = <span class="hljs-built_in">bytes</span>.fromhex(</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"> <span class="hljs-string">&quot;c5ae341d3d19a5e5e89fba54fa2616dd1b92784b4e8244385f078cd0bbe3b0ce&quot;</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"> <span class="hljs-string">&quot;562b752dc13105e0bd42ec367cb51e47ab6c8e0d208d7b5066f1cffce2d385ef&quot;</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"> <span class="hljs-string">&quot;eaa1a76124685bd7944fa93ec388b2d5d9dfcacb96fb6e912122998f4c4d9a&quot;</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"> <span class="hljs-string">&quot;2e14c9a6fd0684f52c9b30b7576f109de78937cd121f73bc0cf3ebdb3b7927&quot;</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"> <span class="hljs-string">&quot;72a453ac9cee485a0faa117663776d9028a89729093fb903150e01dc7af259&quot;</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"> <span class="hljs-string">&quot;17401ca371b4da7d3a6a8abead93d833e10851697445d262c2c0b118f66781&quot;</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"> <span class="hljs-string">&quot;ccaff84afe5cf70246b6835598a2045d43e900c8b87e70d6c68b65e43c6452&quot;</span></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"> <span class="hljs-string">&quot;9ebfc7954987603923d4deff80a0e61a0a252a41f46b32b35e2f0bc47fedf0&quot;</span></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"> <span class="hljs-string">&quot;1386f9d13558&quot;</span>)</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc"><span class="hljs-keyword">assert</span> <span class="hljs-built_in">len</span>(SBOX) == <span class="hljs-number">256</span> <span class="hljs-keyword">and</span> <span class="hljs-built_in">len</span>(<span class="hljs-built_in">set</span>(SBOX)) == <span class="hljs-number">256</span>, <span class="hljs-string">&quot;S-box not a bijection!&quot;</span></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">SINV = [<span class="hljs-number">0</span>]*<span class="hljs-number">256</span></span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"><span class="hljs-keyword">for</span> i, v <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(SBOX): SINV[v] = i</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">invert</span>(<span class="hljs-params">target</span>):</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">    b = target</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">    <span class="hljs-keyword">for</span> inv <span class="hljs-keyword">in</span> (i6, i5, i4, i3, i2, i1): b = inv(b)</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(b[i] ^ K5[i % <span class="hljs-number">5</span>] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">25</span>))</span></span></code></pre>
+      
+    </figure><p>Run:</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">$ python3 vaultprotocol_solve.py
+[+] forward() matches live gdb capture for 25*'A'
+[+] EXPECT   : eb95045b560e2aae6a408360c9d52939fe6deada9ea0e75862
+[+] flag     : d4rk{s3cr3t_flll4ggg}c0de
+[+] roundtrip: True
+[+] ascii    : True</code></pre>
+      
+    </figure><h3 id="5-confirm-against-the-binary"><a class="wu-anchor" href="#5-confirm-against-the-binary" aria-hidden="true">#</a>5. Confirm against the binary</h3>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">$ printf 'd4rk{s3cr3t_flll4ggg}c0de\n' | ./vault
+Enter the flag: Correct!          # exit 0
+$ printf 'd4rk{s3cr3t_flll4ggg}c0df\n' | ./vault
+Enter the flag: Wrong.            # exit 1</code></pre>
+      
+    </figure><p>(The <code>vault</code> binary needs <code>chmod +x</code>; it was not executable in the bundle.)</p>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">d4rk{s3cr3t_flll4ggg}c0de</code></pre>
+      
+    </figure><h3 id="alternates"><a class="wu-anchor" href="#alternates" aria-hidden="true">#</a>Alternates</h3>
+<ul>
+<li><code>RESULT-vaultprotocol.md</code>&#39;s <code>FLAG:</code> header line and the deliverable README table both list
+the brace-delimited <code>d4rk{s3cr3t_flll4ggg}</code> (without the trailing <code>c0de</code>). The source is
+authoritative and differs: the solver prints <code>d4rk{s3cr3t_flll4ggg}c0de</code>, the binary
+requires <strong>exactly 25 bytes</strong> (<code>d4rk{</code> + <code>s3cr3t_flll4ggg</code> + <code>}</code> + <code>c0de</code> = 25), and
+<code>printf &#39;d4rk{s3cr3t_flll4ggg}c0de\n&#39; | ./vault</code> returns <code>Correct!</code> while the 24-byte
+form does not.</li>
+</ul>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>Fake S-box code.</strong> <code>f4</code> ships a dead block at <code>0x406ab9</code> that builds an identity-plus-6-patch
+table from rodata. It is guarded by a one-shot byte at <code>0x50e7c0</code> already set to <code>1</code>, so it
+never runs. Using the rodata identity table yields garbage; the real table lives at <code>0x50e7e0</code>.</li>
+<li><strong>Decoy strings in <code>.text</code>.</strong> <code>not_the_A</code>, <code>d4rk{</code>, <code>flag</code>, <code>H4CK-TH3-PL4N</code>, <code>AAAA-BBBB-…</code>
+are immediate-move fragments of dead comparison strings, not the flag.</li>
+<li><strong><code>--verbose</code> / <code>--dump-debug</code> are useless.</strong> They only print <code>[vault] init ok</code> /
+<code>[vault] debug dump unavailable in this build</code>.</li>
+<li><strong>Validate forward before trusting the inverse.</strong> The live gdb capture for input 25×<code>A</code> is
+what proves the reimplemented pipeline is bit-exact; inverting an unvalidated model would
+have silently produced a wrong flag.</li>
+<li><strong>Non-PIE keeps addresses stable.</strong> <code>vault</code> is not PIE, so the hard-coded addresses in the
+gdb scripts work without rebasing.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-the-check-pipeline">1. The check pipeline</a></li><li><a href="#2-the-real-s-box-is-built-at-load-time">2. The real S-box is built at load time</a></li><li><a href="#3-capture-every-intermediate-stage-validation-harness">3. Capture every intermediate stage (validation harness)</a></li><li><a href="#4-implement-forward-inverse-and-invert-c">4. Implement forward + inverse and invert C</a></li><li><a href="#5-confirm-against-the-binary">5. Confirm against the binary</a></li></ol></li><li><a href="#flags">Flag(s)</a><ol class="wu-toc-sub"><li><a href="#alternates">Alternates</a></li></ol></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="the-cup.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">The Cup</span></a>
+    <a class="wu-pager-link wu-pager-next" href="trust-issues.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Trust Issues</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

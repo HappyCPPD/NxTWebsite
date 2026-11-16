@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Quantum Echo · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A BB84 transcript is misdirection; a GF(2) solve recovers the register controller model whose parameters are the material for a reused SHA-256 keystream seal." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>quantum-echo</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Quantum Echo <span class="page-sub">recover a register model, SHA keystream</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{quantum_echo_reuse_breaks_the_pad}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{quantum_echo_reuse_breaks_the_pad}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p><code>challenge.json</code> bundles three artifacts: a BB84-style <code>quantum_transcript</code>, a
+<code>register</code> dump with a documented controller model, and a <code>sealed_flag</code> plus
+<code>seal_record</code> compatibility vectors. The task brief hints at &quot;a 32-byte block size and a
+counter that starts at zero&quot;, which reads like AES-256-CTR — <strong>that is a decoy</strong>.</p>
+<p>The compatibility vectors prove the seal is a <strong>SHA-256 keystream</strong>: 32-byte blocks are
+<code>SHA256(material_ascii || counter_u32_be)</code>, with the counter starting at 0. No AES key
+is ever needed. The real secret is the <code>material</code> string <code>&quot;s:t:e0:q&quot;</code>, and it is exactly
+the four register controller-model parameters, recovered from the register dump with a
+linear solve over GF(2):</p>
+<ol>
+<li><strong>Calibration probes</strong> give the rotation distances:
+<code>fold_word = x ^ (rotl(x,5) &amp; rotl(x,11))</code>, <code>walk_word = rotl(x,7)</code>.</li>
+<li>A <strong>GF(2) linear solve</strong> over 160 observations recovers <code>fold_mask</code>, <code>walk_mask</code>, the
+echo seed, and 16 calibration-pad bits (contacts A..P):
+<code>z_i = parity(fold_mask &amp; fold_word_i) ^ echo_i ^ pad[contact_i]</code>, with
+<code>echo_i = echo_{i-1} ^ parity(walk_mask &amp; walk_word_i)</code>.</li>
+<li>The solution is determined only up to a global XOR of <code>(e0, pads)</code>; the transcript&#39;s
+<code>audit_tap</code> on <code>register_seed_contact_A</code> (=1) picks the unique branch. The recovered
+model reproduces <strong>all 160</strong> <code>z</code> bits.</li>
+<li><code>material = &quot;1d0cc456:ccc78639:0:1010010010100001&quot;</code>; XOR the 39-byte <code>sealed_flag</code>
+with the SHA-256 keystream to get the flag.</li>
+</ol>
+<p>The BB84 transcript contributes only the basis convention (sifted = samples 0..23) and
+the <code>contact_A = 1</code> audit bit. The &quot;quantum key&quot; is really the register-derived material,
+and its <strong>reuse</strong> is what &quot;breaks the pad&quot;.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-controller-model-parameters-from-the-calibration-probes"><a class="wu-anchor" href="#1-controller-model-parameters-from-the-calibration-probes" aria-hidden="true">#</a>1. Controller model parameters from the calibration probes</h3>
+<p>The <code>register.controller_calibration.probes</code> give <code>(input, fold_word, walk_word)</code>
+triples. Brute-forcing the rotation distances against the documented model
+<code>fold_word = input ^ (rotl(input,r1) &amp; rotl(input,r2))</code> and <code>walk_word = rotl(input,r)</code>
+pins them uniquely:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">fold rot = (5, 11)     walk rot = 7</code></pre>
+      
+    </figure><p>From <code>qe_solve_model.py</code>:</p>
+<figure class="wu-code" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">probes = d[<span class="hljs-string">&#x27;register&#x27;</span>][<span class="hljs-string">&#x27;controller_calibration&#x27;</span>][<span class="hljs-string">&#x27;probes&#x27;</span>]</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">for</span> p <span class="hljs-keyword">in</span> probes:</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    x = <span class="hljs-built_in">int</span>(p[<span class="hljs-string">&#x27;input&#x27;</span>], <span class="hljs-number">16</span>)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    fw = x ^ (rotl(x, <span class="hljs-number">5</span>) &amp; rotl(x, <span class="hljs-number">11</span>))</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    ww = rotl(x, <span class="hljs-number">7</span>)</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> fw == <span class="hljs-built_in">int</span>(p[<span class="hljs-string">&#x27;fold_word&#x27;</span>], <span class="hljs-number">16</span>), p</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> ww == <span class="hljs-built_in">int</span>(p[<span class="hljs-string">&#x27;walk_word&#x27;</span>], <span class="hljs-number">16</span>), p</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;calibration OK: fold r=(5,11)  walk r=7&quot;</span>)</span></span></code></pre>
+      
+    </figure><h3 id="2-recover-fold-mask-walk-mask-echo-seed-pad-bits-gf2"><a class="wu-anchor" href="#2-recover-fold-mask-walk-mask-echo-seed-pad-bits-gf2" aria-hidden="true">#</a>2. Recover fold_mask / walk_mask / echo seed / pad bits (GF(2))</h3>
+<p>Model (from <code>controller_model</code>):</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">z_i    = parity(fold_mask &amp; fold_word_i) XOR echo_i XOR pad[contact_i]
+echo_i = echo_{i-1} XOR parity(walk_mask &amp; walk_word_i)      (echo_0 = e0, updated before recording)</code></pre>
+      
+    </figure><p>Every term is GF(2)-linear in the 81 unknowns (<code>fold_mask</code> 32b, <code>walk_mask</code> 32b, <code>e0</code>
+1b, 16 pad bits for contacts A..P). 160 equations go into Gaussian elimination. The
+contact schedule is A..P repeating (the trace only covers the first 32 rows):</p>
+<figure class="wu-code" data-lines="16">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">contacts = [<span class="hljs-built_in">chr</span>(<span class="hljs-built_in">ord</span>(<span class="hljs-string">&#x27;A&#x27;</span>) + i % <span class="hljs-number">16</span>) <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-built_in">len</span>(obs))]</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">NU = <span class="hljs-number">32</span> + <span class="hljs-number">32</span> + <span class="hljs-number">1</span> + <span class="hljs-number">16</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">rows = []</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-built_in">len</span>(obs)):</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    v = [<span class="hljs-number">0</span>] * (NU + <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">32</span>):</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">        <span class="hljs-keyword">if</span> (fold_words[i] &gt;&gt; b) &amp; <span class="hljs-number">1</span>: v[b] ^= <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(i + <span class="hljs-number">1</span>):</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">        <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">32</span>):</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">            <span class="hljs-keyword">if</span> (walk_words[j] &gt;&gt; b) &amp; <span class="hljs-number">1</span>: v[<span class="hljs-number">32</span> + b] ^= <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    v[<span class="hljs-number">64</span>] ^= <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    v[<span class="hljs-number">65</span> + <span class="hljs-built_in">ord</span>(contacts[i]) - <span class="hljs-number">65</span>] ^= <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">    v[NU] = zs[i]</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">    rows.append(v)</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc"><span class="hljs-comment"># ... Gaussian elimination over GF(2) ...</span></span></span></code></pre>
+      
+    </figure><p>Result:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">rank = 80/81  -&gt;  fold_mask = 1d0cc456   walk_mask = ccc78639   e0 = 1   pads = 0101101101011110</code></pre>
+      
+    </figure><p>One free variable: <code>(e0, pads)</code> are determined only up to a global XOR with 1.</p>
+<h3 id="3-resolve-the-ambiguity-with-the-audit-tap"><a class="wu-anchor" href="#3-resolve-the-ambiguity-with-the-audit-tap" aria-hidden="true">#</a>3. Resolve the ambiguity with the audit tap</h3>
+<p>The transcript&#39;s <code>audit_tap</code> at sample 0 has <code>source = register_seed_contact_A</code>,
+<code>reported_bit = 1</code>. Flipping the free variable so that <code>pad_A = 1</code> gives the unique
+correct solution, which then reproduces all 160 <code>z</code> values:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">audit0 = <span class="hljs-built_in">next</span>(e <span class="hljs-keyword">for</span> e <span class="hljs-keyword">in</span> d[<span class="hljs-string">&#x27;quantum_transcript&#x27;</span>][<span class="hljs-string">&#x27;event_log&#x27;</span>]</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">              <span class="hljs-keyword">if</span> e[<span class="hljs-string">&#x27;event&#x27;</span>] == <span class="hljs-string">&#x27;audit_tap&#x27;</span> <span class="hljs-keyword">and</span> e.get(<span class="hljs-string">&#x27;source&#x27;</span>) == <span class="hljs-string">&#x27;register_seed_contact_A&#x27;</span>)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">if</span> pads[<span class="hljs-number">0</span>] != <span class="hljs-built_in">str</span>(audit0[<span class="hljs-string">&#x27;reported_bit&#x27;</span>]):</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    e0, pads = <span class="hljs-number">1</span> - e0, <span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-built_in">str</span>(<span class="hljs-number">1</span> - <span class="hljs-built_in">int</span>(c)) <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> pads)</span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">e0 = 0   pads = 1010010010100001
+model reproduces all 160 z bits: True</code></pre>
+      
+    </figure><h3 id="4-material-string-and-keystream"><a class="wu-anchor" href="#4-material-string-and-keystream" aria-hidden="true">#</a>4. Material string and keystream</h3>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">material = &quot;1d0cc456:ccc78639:0:1010010010100001&quot;      # s:t:e0:q</code></pre>
+      
+    </figure><p>The <code>seal_record</code> compatibility vectors are confirmed to be keystream blocks of
+<code>SHA256(material_ascii || counter_u32_big_endian)</code> (e.g. all-zero material, counter 0 →
+<code>3edde0bf…3227</code>). Decrypt the 39-byte <code>sealed_flag</code> (2 blocks):</p>
+<figure class="wu-code" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">keystream_block</span>(<span class="hljs-params">material, ctr</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    <span class="hljs-keyword">return</span> hashlib.sha256(material.encode() + ctr.to_bytes(<span class="hljs-number">4</span>, <span class="hljs-string">&#x27;big&#x27;</span>)).digest()</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">material = <span class="hljs-string">f&quot;<span class="hljs-subst">{F:08x}</span>:<span class="hljs-subst">{W:08x}</span>:<span class="hljs-subst">{e0}</span>:<span class="hljs-subst">{pads}</span>&quot;</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">sealed = <span class="hljs-built_in">bytes</span>.fromhex(d[<span class="hljs-string">&#x27;sealed_flag&#x27;</span>])</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">ks = <span class="hljs-string">b&#x27;&#x27;</span>.join(keystream_block(material, i) <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>((<span class="hljs-built_in">len</span>(sealed) + <span class="hljs-number">31</span>) // <span class="hljs-number">32</span>))</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">flag = <span class="hljs-built_in">bytes</span>(a ^ b <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(sealed, ks)).decode()</span></span></code></pre>
+      
+    </figure><h3 id="5-proof-actual-output"><a class="wu-anchor" href="#5-proof-actual-output" aria-hidden="true">#</a>5. Proof (actual output)</h3>
+<figure class="wu-code wu-code-output" data-lines="10">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-text">$ python3 qe_solve.py
+[1] calibration -&gt; fold rot=(5, 11)  walk rot=7
+[2] GF(2) rank=80/81 -&gt; fold_mask=1d0cc456 walk_mask=ccc78639 e0=1 pads=0101101101011110
+[3] ambiguity resolved by audit_tap (contact A=1) -&gt; e0=0 pads=1010010010100001
+[4] model reproduces all 160 z bits: True
+[5] compat vectors confirmed: keystream = SHA256(material_ascii || counter_u32_be), 32B blocks
+[6] material = 1d0cc456:ccc78639:0:1010010010100001
+[6] sealed_flag = 4ab01e45d207a22253b43be9ba5710de791fb9c4be0934273338adede41fc83931c3d42af2d174
+
+FLAG: d4rk{quantum_echo_reuse_breaks_the_pad}</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-11" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-11"><code class="language-text">d4rk{quantum_echo_reuse_breaks_the_pad}</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>&quot;AES-256-CTR&quot; is the decoy.</strong> The task brief&#39;s &quot;32-byte block size and a counter
+that starts at zero&quot; tempts an AES reading. The <code>seal_record</code> compatibility vectors
+settle it immediately: the digests are literally <code>SHA256(material_ascii || counter_u32_be)</code>, so no AES key exists or is needed. A wide key-derivation sweep
+(<code>qe_sweep.py</code>) was run before this insight and found nothing.</li>
+<li><strong>The transcript is mostly a red herring.</strong> The BB84 <code>quantum_transcript</code> supplies only
+the sifted basis convention (samples 0..23) and the single <code>contact_A = 1</code> audit bit.
+It does not carry the key material.</li>
+<li><strong>The GF(2) system is rank-deficient.</strong> <code>rank = 80/81</code>, so <code>(e0, pads)</code> come out as one
+branch of a 2-fold ambiguity. Without the audit tap you cannot tell which; the tap is
+what makes the recovery unique.</li>
+<li><strong>Order matters in the echo.</strong> <code>echo</code> is updated <em>before</em> <code>z_i</code> is recorded
+(<code>echo_i = echo_{i-1} ^ parity(walk_mask &amp; walk_word_i)</code>), so the accumulated
+<code>XOR_{j&lt;=i}</code> term — not <code>j&lt;i</code> — is what goes into the linear system. Off-by-one here
+gives an inconsistent system.</li>
+<li><strong>Reuse is the theme.</strong> The &quot;quantum key&quot; is a static register-derived material string
+reused across blocks; that reuse (rather than any quantum weakness) is what &quot;breaks the
+pad&quot;.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-controller-model-parameters-from-the-calibration-probes">1. Controller model parameters from the calibration probes</a></li><li><a href="#2-recover-fold-mask-walk-mask-echo-seed-pad-bits-gf2">2. Recover fold_mask / walk_mask / echo seed / pad bits (GF(2))</a></li><li><a href="#3-resolve-the-ambiguity-with-the-audit-tap">3. Resolve the ambiguity with the audit tap</a></li><li><a href="#4-material-string-and-keystream">4. Material string and keystream</a></li><li><a href="#5-proof-actual-output">5. Proof (actual output)</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="neural-nets.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Neural Nets</span></a>
+    <a class="wu-pager-link wu-pager-next" href="read-the-rules.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Read the Rules</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>d4rkm0n r3d · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A pokered rebuild hides a routine in the credits that XOR-decrypts the flag and prints it in the game's own text charset, so plain string searches miss it." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>d4rkm0n-red</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>d4rkm0n r3d <span class="page-sub">patched Pokemon Red credits</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{l3t_th3_cr3d1ts_r0ll_HELLLL_Y3AHHHH}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{l3t_th3_cr3d1ts_r0ll_HELLLL_Y3AHHHH}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p><code>game.gbc</code> is a rebuilt Pokemon Red (UE) — the <code>pret/pokered</code> disassembly with a single
+addition buried in the credits code. Diffing the shipped ROM against a clean reference build
+shows one 0xDF-byte insert in bank 0x1D, inside <code>Credits.showTheEnd</code>, right after &quot;THE END&quot;
+is drawn. The injected routine loads three custom font tiles (<code>_</code>, <code>{</code>, <code>}</code> — not in the
+stock charset), copies a 32-byte key, then decrypts 44 bytes with</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">out[i] = enc[i] ^ key[i &amp; 31] ^ i        for i = 0..43</code></pre>
+      
+    </figure><p>and prints the result with the game&#39;s own <code>PlaceString</code>. Because the plaintext is stored in
+the game&#39;s text charset (not ASCII), plain <code>strings</code> and single-byte xor/add searches for
+<code>d4rk</code> find nothing — you have to decode the charset to read the flag. Static decryption
+recovers the flag; the ROM was never played to the credits in an emulator.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-initial-string-searches-come-up-empty"><a class="wu-anchor" href="#1-initial-string-searches-come-up-empty" aria-hidden="true">#</a>1. Initial string searches come up empty</h3>
+<p>Plain <code>strings game.gbc</code>, charset-decoded text dumps, and single-byte xor/add searches for
+<code>d4rk</code> all find nothing. The payload is not stored as ASCII and is encrypted on top.</p>
+<h3 id="2-build-a-clean-reference-and-diff"><a class="wu-anchor" href="#2-build-a-clean-reference-and-diff" aria-hidden="true">#</a>2. Build a clean reference and diff</h3>
+<p>Build an unmodified reference from <code>pret/pokered</code> with rgbds 1.0.4. Its SHA-1 is the
+known-good Red ROM:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">ea9bcae617fdf159b045185467ae58b2e4a48b9a</code></pre>
+      
+    </figure><p>Byte-diffing the shipped <code>game.gbc</code> against that reference gives <strong>24 differing ranges</strong>.
+All but one are pointer fix-ups caused by a single <strong>0xDF-byte insert in bank 0x1D</strong>, inside
+<code>Credits.showTheEnd</code> — <code>TheEndTextString</code> moved from <code>1d:4229</code> to <code>1d:4308</code>.</p>
+<h3 id="3-the-injected-routine"><a class="wu-anchor" href="#3-the-injected-routine" aria-hidden="true">#</a>3. The injected routine</h3>
+<p>The insert adds a routine at <code>1d:4232</code> (file offset <code>0x74232</code>), called right after &quot;THE END&quot;
+is drawn. It does four things:</p>
+<ul>
+<li><code>CopyVideoData</code> 3 tiles from <code>1d:42d8</code> to <code>$97A0</code> — custom glyphs for tile ids
+<code>0x7A</code> = <code>_</code>, <code>0x7B</code> = <code>{</code>, <code>0x7C</code> = <code>}</code> (none of which exist in the stock charset).</li>
+<li>Copies a 32-byte key from <code>1d:42b8</code> to <code>$D002</code>.</li>
+<li>Loops <code>c = 0..43</code>: <code>[$D030+c] = [$428C+c] ^ [$D002 + (c &amp; 31)] ^ c</code>.</li>
+<li><code>FillMiddleOfScreenWithWhite</code>, then <code>PlaceString</code> of <code>$D030</code> at <code>$C405</code>.</li>
+</ul>
+<p>So the ciphertext lives at <code>1d:428C</code> (44 bytes) and the key at <code>1d:42b8</code> (32 bytes), and the
+decrypted text is written to <code>$D030</code> and drawn as the &quot;THE END&quot; screen.</p>
+<h3 id="4-reproduce-the-loop-offline"><a class="wu-anchor" href="#4-reproduce-the-loop-offline" aria-hidden="true">#</a>4. Reproduce the loop offline</h3>
+<p><code>solve_lattice.py</code> is the lattice solver for a different challenge; the ROM decryptor is
+<code>d4rkm0n-r3d-solve.py</code>. It reads the ROM at the two offsets and applies the loop, then maps
+the resulting bytes through the Pokemon Red text charset:</p>
+<figure class="wu-code" data-lines="14">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">rom = <span class="hljs-built_in">open</span>(sys.argv[<span class="hljs-number">1</span>] <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(sys.argv) &gt; <span class="hljs-number">1</span> <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;game.gbc&quot;</span>, <span class="hljs-string">&quot;rb&quot;</span>).read()</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">enc = rom[<span class="hljs-number">0x7428C</span>:<span class="hljs-number">0x7428C</span> + <span class="hljs-number">44</span>]</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">key = rom[<span class="hljs-number">0x742B8</span>:<span class="hljs-number">0x742B8</span> + <span class="hljs-number">32</span>]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">out = <span class="hljs-built_in">bytes</span>(enc[i] ^ key[i &amp; <span class="hljs-number">31</span>] ^ i <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">44</span>))</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">cs = {<span class="hljs-number">0x7A</span>: <span class="hljs-string">&quot;_&quot;</span>, <span class="hljs-number">0x7B</span>: <span class="hljs-string">&quot;{&quot;</span>, <span class="hljs-number">0x7C</span>: <span class="hljs-string">&quot;}&quot;</span>, <span class="hljs-number">0x4E</span>: <span class="hljs-string">&quot;&quot;</span>, <span class="hljs-number">0x50</span>: <span class="hljs-string">&quot;&quot;</span>}</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">26</span>):</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    cs[<span class="hljs-number">0x80</span> + i] = <span class="hljs-built_in">chr</span>(<span class="hljs-number">65</span> + i)   <span class="hljs-comment"># &#x27;A&#x27;..&#x27;Z&#x27;</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    cs[<span class="hljs-number">0xA0</span> + i] = <span class="hljs-built_in">chr</span>(<span class="hljs-number">97</span> + i)   <span class="hljs-comment"># &#x27;a&#x27;..&#x27;z&#x27;</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">10</span>):</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    cs[<span class="hljs-number">0xF6</span> + i] = <span class="hljs-built_in">str</span>(i)        <span class="hljs-comment"># &#x27;0&#x27;..&#x27;9&#x27;</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;raw :&quot;</span>, out.<span class="hljs-built_in">hex</span>())</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;flag:&quot;</span>, <span class="hljs-string">&quot;&quot;</span>.join(cs[b] <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> out))</span></span></code></pre>
+      
+    </figure><p>Run:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">$ python3 -I d4rkm0n-r3d-solve.py game.gbc
+raw : a3fab1aa7babf9b37ab3a7f97aa2b1f9a3f74eb3b27ab1f6abab7a87848b8b8b8b7a98f9804e878787877c50
+flag: d4rk{l3t_th3_cr3d1ts_r0ll_HELLLL_Y3AHHHH}</code></pre>
+      
+    </figure><p>The two <code>0x4E</code> bytes (after <code>cr3d1</code> and after <code>Y3A</code>) are on-screen <strong>line breaks</strong> and <code>0x50</code>
+is the <strong>string terminator</strong>; both are dropped from the flag. The <code>0x7A</code>/<code>0x7B</code>/<code>0x7C</code> bytes
+are the custom <code>_</code>, <code>{</code>, <code>}</code> glyphs.</p>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">d4rk{l3t_th3_cr3d1ts_r0ll_HELLLL_Y3AHHHH}</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>Static decryption only.</strong> The ROM was not played to the credits in an emulator; the
+flag is proven by the offline decrypt, not by beating the Elite Four.</li>
+<li><strong>The plaintext is not ASCII.</strong> It is in the Pokemon Red text charset, which is exactly why
+<code>strings</code> and naive <code>d4rk</code> searches fail — <code>d4rk</code> is stored as bytes <code>0xA4 0xF6 0xB2 0xAB</code>,
+not <code>64 34 72 6B</code>.</li>
+<li><strong>Most of the 24 diffs are noise.</strong> 23 of the 24 differing ranges are pointer fix-ups
+(caused by the one insert shifting <code>TheEndTextString</code>); only one range is the actual payload.
+Do not chase the pointer diffs.</li>
+<li><strong>The three custom glyphs are the tell.</strong> Tiles <code>0x7A</code>/<code>0x7B</code>/<code>0x7C</code> do not exist in the
+stock charset — they were added purely so the flag&#39;s <code>_</code>, <code>{</code>, <code>}</code> can be drawn.</li>
+<li><strong>Reference build is not kept.</strong> The <code>pret/pokered</code> checkout, rgbds, and <code>pokered.gbc</code> lived
+in a session scratchpad and are not preserved; re-clone <code>pret/pokered</code> and <code>make</code> to redo the
+diff. The shipped <code>d4rkm0n-r3d-solve.py</code> needs only <code>game.gbc</code>.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-initial-string-searches-come-up-empty">1. Initial string searches come up empty</a></li><li><a href="#2-build-a-clean-reference-and-diff">2. Build a clean reference and diff</a></li><li><a href="#3-the-injected-routine">3. The injected routine</a></li><li><a href="#4-reproduce-the-loop-offline">4. Reproduce the loop offline</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="compiler-i-barely-know-her-hard.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">compiler? I barely know her! [Hard Version]</span></a>
+    <a class="wu-pager-link wu-pager-next" href="dlss.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">DLSS</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

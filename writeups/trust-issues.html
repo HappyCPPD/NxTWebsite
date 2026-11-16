@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Trust Issues · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A leaked commit email leads to a PGP key whose UID links a Pastebin note, and that user's two pastes hold the two halves of the flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>trust-issues</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Trust Issues <span class="page-sub">GitHub to PGP to Pastebin</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-osint">osint</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{ƒU_0S1Nt}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{ƒU_0S1Nt}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The challenge hands you a GitHub account (<code>https://github.com/codrrr-max</code>) and the hint
+<em>&quot;Dont we all love OSINT, This guy did too&quot;</em>. One commit in <code>codrrr-max/FirstRepo</code> was made
+with a <strong>real author email</strong> instead of the GitHub noreply address:
+<code>testing.saydo@gmail.com</code>. The word &quot;Trust&quot; plus the display name &quot;Wandering Web&quot; points at
+the <strong>PGP web of trust</strong>: looking that email up on a keyserver returns a public key whose
+UID carries a <em>pastebin link</em> as its note. The first paste gives the first half of the flag,
+and the pastebin user&#39;s profile lists a second paste with the other half.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-start-the-github-account"><a class="wu-anchor" href="#1-start-the-github-account" aria-hidden="true">#</a>1. Start: the GitHub account</h3>
+<p>Start: &lt;<a href="https://github.com/codrrr-max">https://github.com/codrrr-max</a>&gt; (display name &quot;Wandering Web&quot;).</p>
+<h3 id="2-find-the-leaked-email-in-the-commit-history"><a class="wu-anchor" href="#2-find-the-leaked-email-in-the-commit-history" aria-hidden="true">#</a>2. Find the leaked email in the commit history</h3>
+<p><code>codrrr-max/FirstRepo</code> has six commits. Five use the GitHub noreply address
+(<code>323697110+codrrr-max@users.noreply.github.com</code>), but <strong><code>7582edc</code></strong> (&quot;Initialize
+package.json for server side project&quot;) leaks the real author email:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">curl -s <span class="hljs-string">&quot;https://api.github.com/repos/codrrr-max/FirstRepo/commits&quot;</span></span></span></code></pre>
+      
+    </figure><table>
+<thead>
+<tr>
+<th>commit</th>
+<th>message</th>
+<th>author email</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>494b1aa</code></td>
+<td>Trying to build a chat App :)</td>
+<td><code>323697110+codrrr-max@users.noreply.github.com</code></td>
+</tr>
+<tr>
+<td><code>2d85d3d</code></td>
+<td>Some style</td>
+<td><code>323697110+codrrr-max@users.noreply.github.com</code></td>
+</tr>
+<tr>
+<td><code>8e30cf1</code></td>
+<td>I heard Js=logic</td>
+<td><code>323697110+codrrr-max@users.noreply.github.com</code></td>
+</tr>
+<tr>
+<td><strong><code>7582edc</code></strong></td>
+<td><strong>Initialize package.json for server side project</strong></td>
+<td><strong><code>testing.saydo@gmail.com</code></strong></td>
+</tr>
+<tr>
+<td><code>6b1983b</code></td>
+<td>1st backend yayyyy</td>
+<td><code>323697110+codrrr-max@users.noreply.github.com</code></td>
+</tr>
+<tr>
+<td><code>8289461</code></td>
+<td>Is this file even needed?</td>
+<td><code>323697110+codrrr-max@users.noreply.github.com</code></td>
+</tr>
+</tbody></table>
+<p>The commit payload confirms it:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">author Wandering Web &lt;testing.saydo@gmail.com&gt; 1793610785 +0530</code></pre>
+      
+    </figure><p>(Every commit in the repo is also PGP-signed — the author is clearly a keys/signing person,
+which reinforces the &quot;Trust&quot; → PGP direction.)</p>
+<h3 id="3-trust-pgp-web-of-trust-the-keyserver-uid"><a class="wu-anchor" href="#3-trust-pgp-web-of-trust-the-keyserver-uid" aria-hidden="true">#</a>3. &quot;Trust&quot; → PGP web of trust → the keyserver UID</h3>
+<p>&quot;Trust&quot; + the display name &quot;Wandering Web&quot; points at the <strong>PGP web of trust</strong>. Searching the
+email on <code>keyserver.ubuntu.com</code> returns a key whose UID carries a pastebin link as its note:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">curl -s <span class="hljs-string">&quot;https://keyserver.ubuntu.com/pks/lookup?search=testing.saydo%40gmail.com&amp;op=index&amp;options=mr&quot;</span></span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">pub  C0306EE0E58F584D55E6BC75F6B4A4E01AD8FF80
+uid  Say Do (notes https://pastebin.com/q8iDMZf4) &lt;testing.saydo@gmail.com&gt;</code></pre>
+      
+    </figure><p>The fetched key block (<code>pgp/key.asc</code>, fetched from the keyserver) begins:</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">-----BEGIN PGP PUBLIC KEY BLOCK-----
+Comment: Hostname:
+Version: Hockeypuck 2.2
+
+xsBNBGroZ9MBCADlDZcgSBssL/0YlGn+7poTV/hwZ/teqXjSbSp6sL7Rg5ID12k/
+...</code></pre>
+      
+    </figure><p>and its UID packet decodes to <code>Say Do &lt;testing.saydo@gmail.com&gt;</code> — matching the leaked email.</p>
+<h3 id="4-first-paste-first-half-of-the-flag"><a class="wu-anchor" href="#4-first-paste-first-half-of-the-flag" aria-hidden="true">#</a>4. First paste → first half of the flag</h3>
+<p>Paste <code>q8iDMZf4</code> (titled &quot;hmm&quot;, by pastebin user <code>testinnn</code>) gives the first half:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">{ƒU_</code></pre>
+      
+    </figure><h3 id="5-second-paste-second-half-of-the-flag"><a class="wu-anchor" href="#5-second-paste-second-half-of-the-flag" aria-hidden="true">#</a>5. Second paste → second half of the flag</h3>
+<p><code>pastebin.com/u/testinnn</code> lists a second, untitled paste <code>UH2YMQ1u</code> with the second half:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">0S1Nt}</code></pre>
+      
+    </figure><p>Concatenating the two halves inside the flag format gives the full flag.</p>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">d4rk{ƒU_0S1Nt}</code></pre>
+      
+    </figure><p>Note the <strong>literal <code>ƒ</code></strong> character (Latin small letter f with hook) at the start of the
+flag body — the flag was accepted with it verbatim.</p>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>Watch for the non-ASCII character.</strong> The first half begins with <code>ƒ</code> (U+0192), not an
+<code>f</code>. It is easy to &quot;correct&quot; this to <code>f</code> and get a wrong flag; copy it character-for-character.</li>
+<li><strong>The leak is a single commit.</strong> Five of six commits use the noreply address; only
+<code>7582edc</code> exposes <code>testing.saydo@gmail.com</code>. Do not stop at the first commit.</li>
+<li><strong>&quot;Trust&quot; is the pointer.</strong> The PGP keyserver is only reachable once you have the email;
+the challenge title and display name are the nudge toward the web of trust.</li>
+<li><strong>Dead ends (recorded in the source notes):</strong> the Gravatar for the email is the default
+image; there is no public Google calendar for it; and nothing is hidden in <code>SecondRepo</code> or
+<code>package-lock.json</code>.</li>
+<li>No <code>RESULT-*.md</code> exists for this challenge — the in-folder <code>WRITEUP.md</code> and <code>HANDOFF.md</code>
+are the primary sources for the chain above.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-start-the-github-account">1. Start: the GitHub account</a></li><li><a href="#2-find-the-leaked-email-in-the-commit-history">2. Find the leaked email in the commit history</a></li><li><a href="#3-trust-pgp-web-of-trust-the-keyserver-uid">3. &quot;Trust&quot; → PGP web of trust → the keyserver UID</a></li><li><a href="#4-first-paste-first-half-of-the-flag">4. First paste → first half of the flag</a></li><li><a href="#5-second-paste-second-half-of-the-flag">5. Second paste → second half of the flag</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="the-vault-protocol.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">The Vault Protocol</span></a>
+    <a class="wu-pager-link wu-pager-next" href="webbed-hands.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Webbed hands</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

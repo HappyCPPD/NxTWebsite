@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Weighty Words · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A bloated PDF's fake font table is a +3 byte-shifted XZ stream that unpacks to a FITS image; the flag is drawn in off-level pixels of one Bayer channel." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>weighty-words</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Weighty Words <span class="page-sub">122 MB font hides a FITS star field</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{1t5_n0t_r8b?}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{1t5_n0t_r8b?}</code></p>
+</blockquote>
+<p><em>A 500-point forensics challenge: a 122 MB PDF whose weight hides a byte-shifted XZ stream, an astronomy FITS file, and a flag drawn into the stars of a single Bayer channel.</em></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A 5-page PDF weighs 122 MB. The weight is a fake font table inside the embedded
+font: an invented <code>GSUX</code> table whose bytes are an xz stream shifted by <strong>+3</strong>. ROT3
+it back, <code>xz -d</code>, and you get a FITS astronomy file. The flag is drawn among the
+stars of the science frame, visible only in one Bayer sub-channel once the
+quantised background is masked out — added at only <code>+0.005</code> in the cube-root
+domain, well under the <code>0.03</code> level spacing, so it is invisible in any normal
+stretch of the image.</p>
+<p>Challenge author: <code>paramveer504</code>. Description: <em>&quot;Old tongues call picture a
+thousand words, Verily this scroll hath few words, yet it groaneth like a cart of
+stones&quot;</em> (the scroll &quot;groans&quot; under its weight; &quot;picture a thousand words&quot; points
+at the astronomy image).</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-the-pdf"><a class="wu-anchor" href="#1-the-pdf" aria-hidden="true">#</a>1. The PDF</h3>
+<p><code>paper.pdf</code> is a ReportLab PDF (5 pages) of mock-archaic text listing forensic
+techniques and disclaiming each one (kerning, metadata, incremental updates, ICC
+profiles, LSB, attachments, JavaScript...). All of that is noise, as are the three
+&quot;ciphers&quot; in section VIII:</p>
+<ul>
+<li><code>VGhlIHNjcmliZSBsYXVnaHMgYXQgdGhlZQ==</code> -&gt; <code>The scribe laughs at thee</code></li>
+<li><code>Qrw khuh, jrrg uhdghu</code> -&gt; ROT3 -&gt; <code>Not here, good reader</code></li>
+<li><code>6e6f7420686572652c206e6f7420796574</code> -&gt; <code>not here, not yet</code></li>
+</ul>
+<p>The object layout shows where the size is:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">19 0 obj &lt;&lt; /Length1 122383664 /Length 122400820 /Filter /FlateDecode &gt;&gt;</code></pre>
+      
+    </figure><p>Object 19 is the <code>/FontFile2</code> of the embedded <code>IM_FELL_English_Roman</code> TrueType
+font. Four stray bytes follow <code>%%EOF</code>: <code>urw3</code>.</p>
+<h3 id="2-the-font"><a class="wu-anchor" href="#2-the-font" aria-hidden="true">#</a>2. The font</h3>
+<p>Inflating object 19 and reading the TrueType table directory:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">GSUX  offset 59844  length 122323820
+OS/2, cmap, glyf, head, hhea, hmtx, loca, maxp, name, post  (normal sizes)</code></pre>
+      
+    </figure><p><code>GSUX</code> is not a real table (a nod to <code>GSUB</code>). It starts:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">00 3a 7d 5b 5d 03 03 07 ...</code></pre>
+      
+    </figure><p>The xz magic is <code>fd 37 7a 58 5a 00 00 04</code>; every byte here is that plus 3. The
+ROT3 cipher in the text hints at the shift, and the trailing <code>urw3</code> is <code>rot0</code>
+under the same shift.</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">d = <span class="hljs-built_in">open</span>(<span class="hljs-string">&#x27;gsux.bin&#x27;</span>,<span class="hljs-string">&#x27;rb&#x27;</span>).read()</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-built_in">open</span>(<span class="hljs-string">&#x27;g.xz&#x27;</span>,<span class="hljs-string">&#x27;wb&#x27;</span>).write(d.translate(<span class="hljs-built_in">bytes</span>((i-<span class="hljs-number">3</span>) % <span class="hljs-number">256</span> <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">256</span>))))</span></span></code></pre>
+      
+    </figure><p><code>xz -d</code> gives a 614,520,000-byte file.</p>
+<h3 id="3-the-fits-file"><a class="wu-anchor" href="#3-the-fits-file" aria-hidden="true">#</a>3. The FITS file</h3>
+<table>
+<thead>
+<tr>
+<th>HDU</th>
+<th>Name</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>primary</td>
+<td><code>OBJECT = &#39;Lighthouse Nebula&#39;</code>, <code>TELESCOP = &#39;d4rk-scope&#39;</code></td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>PREVIEW</code></td>
+<td>1024x256 float32 image</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>SCI</code></td>
+<td>16512x9288 float32, <code>BAYERPAT = &#39;GRBG&#39;</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>LOG</code></td>
+<td>table: debias ok, flatfield ok, stack ok, calibrate skipped</td>
+</tr>
+</tbody></table>
+<p>Two decoys:</p>
+<ul>
+<li><code>PREVIEW</code> renders <code>d4rk{n1c3_try_but_n0}</code>.</li>
+<li><code>SCI</code> has <code>COMMENT ZDRya3tuMWMzX3RyeV9idXRfbjB9</code>, base64 for the same string.</li>
+</ul>
+<h3 id="4-the-science-frame"><a class="wu-anchor" href="#4-the-science-frame" aria-hidden="true">#</a>4. The science frame</h3>
+<p>Viewed whole, <code>SCI</code> is featureless noise. Splitting it into the four 2x2 Bayer
+positions:</p>
+<ul>
+<li>Position (0,0) has mean ~1.77; the other three sit near 0.</li>
+<li>The other three contain only a few dozen distinct values each, with no outliers
+anywhere.</li>
+<li>Position (0,0) contains exactly 13 background levels, <code>(1.02 + 0.03k)^3</code> for
+k = 0..12, each about 2.9 million times, plus about 33,000 pixels that are on
+none of those levels.</li>
+</ul>
+<p>Masking out the 13 levels leaves only the off-level pixels:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">m = np.memmap(<span class="hljs-string">&#x27;g.out&#x27;</span>, <span class="hljs-string">&#x27;&gt;f4&#x27;</span>, <span class="hljs-string">&#x27;r&#x27;</span>, offset=<span class="hljs-number">1056960</span>+<span class="hljs-number">2880</span>, shape=(<span class="hljs-number">9288</span>,<span class="hljs-number">16512</span>))</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">c = np.asarray(m[<span class="hljs-number">0</span>::<span class="hljs-number">2</span>, <span class="hljs-number">0</span>::<span class="hljs-number">2</span>])</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">u, inv, n = np.unique(c, return_inverse=<span class="hljs-literal">True</span>, return_counts=<span class="hljs-literal">True</span>)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">rare = (n &lt; <span class="hljs-number">1000</span>)[inv].reshape(c.shape)</span></span></code></pre>
+      
+    </figure><p>The result is about 1,500 small star blobs (4-5 px square) and one line of text at
+roughly x 6100-6430, y 3000-3035 of the half-resolution channel:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">d4rk{1t5_n0t_r8b?}</code></pre>
+      
+    </figure><p>The text is added at only <code>+0.005</code> in the cube-root domain, well under the <code>0.03</code>
+level spacing, so it is invisible in any normal stretch of the image.</p>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">d4rk{1t5_n0t_r8b?}</code></pre>
+      
+    </figure><p><strong>Decoy flag.</strong> <code>d4rk{n1c3_try_but_n0}</code> is planted twice — once rendered in the
+<code>PREVIEW</code> HDU and once as a base64 <code>COMMENT</code> in <code>SCI</code> — and is not the answer. The
+genuine flag is the one drawn in the <code>SCI</code> Bayer (0,0) sub-channel:
+<code>d4rk{1t5_n0t_r8b?}</code> (&quot;it&#39;s not RGB&quot; — the science frame is a single-channel
+Bayer mosaic, not RGB).</p>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>The PDF text is a wall of decoys.</strong> Every technique the scroll &quot;disclaims&quot;
+(kerning, metadata, ICC, LSB, attachments, JavaScript) is a red herring, as are
+the three section-VIII ciphers.</li>
+<li><strong>The size is in the font, not the pages.</strong> Object 19 is the <code>FontFile2</code>; the
+fake <code>GSUX</code> table is 122 MB of the 122 MB file.</li>
+<li><strong>Shift is +3, not a XOR/magic patch.</strong> <code>urw3</code> -&gt; <code>rot0</code> is the tell; the ROT3
+in the text hints at it.</li>
+<li><strong>The other three Bayer channels are filler.</strong> They were checked for local
+statistical anomalies and found to be uniform random. The star positions are
+filler too — only the text line matters.</li>
+<li><strong>The text is sub-quantisation.</strong> <code>+0.005</code> in the cube-root domain vs <code>0.03</code>
+level spacing; without masking the 13 background levels it is invisible.</li>
+</ul>
+<h3 id="provenance-what-is-and-is-not-verified"><a class="wu-anchor" href="#provenance-what-is-and-is-not-verified" aria-hidden="true">#</a>Provenance / what is and is not verified</h3>
+<ul>
+<li>The challenge handout is served from a <strong>login-gated Dropbox share link</strong>
+(<code>https://www.dropbox.com/scl/fi/k5h6tz3gwlppbadc7r7pa/paper.pdf</code>). The analysis
+above is based on the <strong>local copy</strong> <code>dl/paper.pdf</code> in this bundle — verified to
+be a real ReportLab PDF, 5 pages, <code>File size: 122413927 bytes</code>, with the trailing
+<code>urw3</code> bytes after <code>%%EOF</code> confirmed directly from the file. The full mechanism
+(font table, xz shift, FITS HDUs, Bayer masking) is as recorded in the source
+writeup.</li>
+<li><strong>Not independently re-verified here:</strong> the FITS pixel extraction and the
+13-level masking output. The source writeup records the run and the resulting
+flag, but the intermediate FITS/<code>g.out</code> artifacts are <strong>not preserved</strong> in this
+bundle (<code>dl/</code> contains only <code>paper.pdf</code>), so those steps are recorded from the
+source notes rather than reproduced from kept artifacts.</li>
+<li><strong>Tools used (per the source):</strong> <code>pdfinfo</code>, <code>binwalk</code>, <code>xz</code>, Python with
+numpy/scipy/Pillow.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-the-pdf">1. The PDF</a></li><li><a href="#2-the-font">2. The font</a></li><li><a href="#3-the-fits-file">3. The FITS file</a></li><li><a href="#4-the-science-frame">4. The science frame</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a><ol class="wu-toc-sub"><li><a href="#provenance-what-is-and-is-not-verified">Provenance / what is and is not verified</a></li></ol></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="webbed-hands.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Webbed hands</span></a>
+    <a class="wu-pager-link wu-pager-next" href="who-ran.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">who ran</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

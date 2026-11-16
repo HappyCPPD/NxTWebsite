@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Glass Vault · platypwnies 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A headless Veloren client reads a hidden RPS argument, logs in under the account alias the Teller checks, and once alive teleports into a floating glass vault." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/platypwnies-2026.html">platypwnies-2026</a> <span aria-hidden="true">/</span> <span>glass-vault</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Glass Vault <span class="page-sub">modify the Veloren client</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-misc">misc</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">PP{7h3_cl13n7_kn0w5_7h3_4n5w3r::DxX5xUFOmMwt}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>PP{7h3_cl13n7_kn0w5_7h3_4n5w3r::DxX5xUFOmMwt}</code></p>
+</blockquote>
+<p><em>You solve this by building your own game client from source. Three flags, and the last one cost two full sessions to a bug that made every action a silent no-op.</em></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A Veloren v0.18.0 MMO instance (<code>Esedge</code>) hides the loot — and the flags — behind an NPC-gated
+chain and a floating glass vault. The intended solve is the tip&#39;s literal reading: <strong>modify your
+client</strong>. We built a headless, scriptable client from the shipped v0.18.0 source, then (a) read a
+server-side localization argument the real UI hides to win rock-paper-scissors, (b) logged in under
+the account name the Teller actually checks, and (c) teleported (client-authoritative physics) into
+the vault to loot it. Three flags, no GUI.</p>
+<p>The single biggest trap: <strong>the character was dead</strong>, which silently swallows every
+use/collect action while leaving dialogue working. That is what made the previous attempts look
+like a broken protocol.</p>
+<h2 id="solution"><a class="wu-anchor" href="#solution" aria-hidden="true">#</a>Solution</h2>
+<h3 id="step-1-build-a-scripted-client-not-a-gui"><a class="wu-anchor" href="#step-1-build-a-scripted-client-not-a-gui" aria-hidden="true">#</a>Step 1: Build a scripted client, not a GUI</h3>
+<p>Get v0.18.0 (GitLab release or <code>git clone --depth 1 --branch v0.18.0</code>), add a small workspace member
+that drives <code>veloren_client::Client</code> directly, and expose a <code>pub fn force_physics()</code> next to
+<code>send_chat</code> in <code>client/src/lib.rs</code> (the existing senders are private). Commands are read from a FIFO
+each tick; two upstream build fixes are needed: change the x86_64 rustflags from <code>-fuse-ld=mold</code> to
+<code>-fuse-ld=lld</code> and symlink <code>rust-lld</code> as <code>ld.lld</code>.</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-built_in">cd</span> ~/tools/veloren-0.18 &amp;&amp; <span class="hljs-built_in">export</span> PATH=<span class="hljs-variable">$HOME</span>/bin:<span class="hljs-variable">$PATH</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">CARGO_BUILD_JOBS=6 cargo build --profile no_overflow -p -tools</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">VELOREN_ASSETS=.../veloren_bin/assets ./target/no_overflow/chat \</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">  --server &lt;host&gt;:&lt;port&gt; --user &lt;acct&gt; --pass x --<span class="hljs-built_in">type</span> game --char &lt;name&gt; --vd 6 --<span class="hljs-keyword">in</span> /tmp/nv_in</span></span></code></pre>
+      
+    </figure><h3 id="step-2-flag-1-win-rps-by-reading-an-argument-the-ui-hides"><a class="wu-anchor" href="#step-2-flag-1-win-rps-by-reading-an-argument-the-ui-hides" aria-hidden="true">#</a>Step 2: FLAG 1 — win RPS by reading an argument the UI hides</h3>
+<p><code>talk &lt;bram_uid&gt;</code> (ControlEvent::Interact → NpcInteractEvent → AgentEvent::Talk) starts the game.
+Each question arrives as <code>Content::Localized { key: &quot;dialogue-game-rock_paper_scissors&quot;, args: { &quot;throw&quot;: Content::Plain(&quot;&lt;his move&gt;&quot;) } }</code> — the vanilla UI renders only the throw text and
+hides the arg. Read <code>args[&quot;throw&quot;]</code>, reply with the counter-move <code>Response</code> on the same
+<code>DialogueId</code>/<code>tag</code>. Twenty wins later Bram reveals the flag.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">PP{7h3_cl13n7_kn0w5_7h3_4n5w3r::DxX5xUFOmMwt}</code></pre>
+      
+    </figure><h3 id="step-3-flag-2-the-teller-checks-the-account-alias-not-the-character-name"><a class="wu-anchor" href="#step-3-flag-2-the-teller-checks-the-account-alias-not-the-character-name" aria-hidden="true">#</a>Step 3: FLAG 2 — the Teller checks the ACCOUNT alias, not the character name</h3>
+<p>Bram names the Treasurer (<code>Uncle_Scrooge_McDuck</code>). Renaming the character does nothing; the Teller
+compares <code>comp::Player.alias</code>. Reconnect with <code>--user Uncle_Scrooge_McDuck</code> (auth_provider is None,
+so the account auto-registers with that alias) and the Teller hands over the flag plus
+<code>common.items.keys.glass_key</code>.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">PP{4_k3y_70_rul3_7h3m_4ll::to9v7LNZ7cuO}</code></pre>
+      
+    </figure><h3 id="step-4-flag-3-the-vault-this-is-the-real-bug-that-cost-two-sessions"><a class="wu-anchor" href="#step-4-flag-3-the-vault-this-is-the-real-bug-that-cost-two-sessions" aria-hidden="true">#</a>Step 4: FLAG 3 — the vault (this is the real bug that cost two sessions)</h3>
+<p><strong>Root cause: the player was dead.</strong> <code>Health</code> read <code>0/100 is_dead=true</code> and the log held
+<code>CHAT Kill(FallDamage, Uid(us))</code>. A dead player is skipped by <code>character_behavior</code>, so
+<code>ControlAction::InventoryAction(Collect)</code> never becomes an <code>Interact</code> state and the client emits
+<em>nothing</em> — no <code>FailedSpriteUnlock</code>, no outcome. Dialogue (<code>ControlEvent</code>) has no health gate, which
+is exactly why talk worked and collect never did. A dead player&#39;s <code>PlayerPhysics</code> is also ignored, so
+every earlier teleport was a server-side no-op and the &quot;position held perfectly&quot; readback was a
+local-only illusion.</p>
+<p>Fix: add <code>respawn</code> (<code>Client::respawn()</code> → <code>ControlEvent::Respawn</code>) plus an auto-respawn guard in the
+tick loop. Then, with the player alive, the server validates physics again
+(<code>server/src/sys/msg/in_game.rs</code>): ≤ ~20-block steps at zero velocity, and at least one z in
+<code>[pos.z, pos.z+height]</code> must be a <strong>fluid</strong> block. <code>GlassBarrier</code>/<code>GlassKeyhole</code> are
+<code>Block::air(sprite)</code> ⇒ <code>is_fluid() == true</code>, so only <strong>Rock</strong> blocks movement.</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment"># climb in open air, cross above the island, drop onto the ledge, then open the door</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">goto 5872 5136 700</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">goto 5875 5041 700</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">goto 5875 5041 653</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">collect 5875 5039 652     <span class="hljs-comment"># consumes glass_key, destroys all 96 GlassBarrier</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-comment"># stand next to each chest and collect; MAX_PICKUP_RANGE = 5.0 over an air-only A*</span></span></span></code></pre>
+      
+    </figure><p>Server output on looting the vault (both a chat line and a dialogue <code>Statement</code>):</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">CHAT CommandInfo :: Plain(&quot;You found the Treasurer's Number One Dime. PP{...}&quot;)
+DIALOGUE Uid(4117) Statement { msg: Plain(&quot;The Number One Dime gleams on its pedestal, the
+  Treasurer's first coin ever earned. Scratched into its rim: PP{...}&quot;), given_item: None }</code></pre>
+      
+    </figure><h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">PP{7h3_cl13n7_kn0w5_7h3_4n5w3r::DxX5xUFOmMwt}
+PP{4_k3y_70_rul3_7h3m_4ll::to9v7LNZ7cuO}
+PP{7h3_7r345ur3r5_7r345ur3::kuxPFK-uyquP}</code></pre>
+      
+    </figure><h2 id="notes"><a class="wu-anchor" href="#notes" aria-hidden="true">#</a>Notes</h2>
+<ul>
+<li>Chest loot (not flags): Mjolnir, Golden Cheese, Wings of Winter, Belzeshrub the Broom God,
+Laevateinn, Crown, Coins ×5000, Sagitta. The Dime is the only flag in the vault.</li>
+<li>Instance-specific: the <code>::</code> suffix of each flag is per-instance, so re-derive them on a fresh
+instance; the mechanics above are stable.</li>
+<li>Client command set used: <code>goto/tp</code> (stepped teleport), <code>pos/inv/ents/scanat</code> (recon),
+<code>talk/ack/resp/ans/auto</code> (dialogue), <code>collect</code> (use/unlock), <code>hp/respawn</code> (vitals).</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution">Solution</a><ol class="wu-toc-sub"><li><a href="#step-1-build-a-scripted-client-not-a-gui">Step 1: Build a scripted client, not a GUI</a></li><li><a href="#step-2-flag-1-win-rps-by-reading-an-argument-the-ui-hides">Step 2: FLAG 1 — win RPS by reading an argument the UI hides</a></li><li><a href="#step-3-flag-2-the-teller-checks-the-account-alias-not-the-character-name">Step 3: FLAG 2 — the Teller checks the ACCOUNT alias, not the character name</a></li><li><a href="#step-4-flag-3-the-vault-this-is-the-real-bug-that-cost-two-sessions">Step 4: FLAG 3 — the vault (this is the real bug that cost two sessions)</a></li></ol></li><li><a href="#flag">Flag</a></li><li><a href="#notes">Notes</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="fs-enc.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">FS Enc</span></a>
+    <a class="wu-pager-link wu-pager-next" href="hold-your-horses.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Hold Your Horses</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

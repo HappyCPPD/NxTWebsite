@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>boxdletter · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="Three movie barcodes encode one average colour per second; the exact runtime plus a cross-correlation matcher against public thumbnails names Newton, Sorcerer and Patema Inverted." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>boxdletter</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>boxdletter <span class="page-sub">identify three movie barcodes</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-misc">misc</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{newton_sorcerer_patema_inverted}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{newton_sorcerer_patema_inverted}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>Each image is a &quot;movie barcode&quot;: one pixel column per second of a film, each column filled
+with that second&#39;s average frame colour. The image width is the film&#39;s runtime in seconds.
+The task is to identify each film from its colour-over-time signature alone. The winning
+approach is to correlate the barcode against thumbnails of candidate films, using the exact
+runtime as a hard filter: archive.org generates one thumbnail per minute for every uploaded
+video, so for a candidate file you can reconstruct a coarse colour-per-timestamp trace and
+compute the normalised cross-correlation (NCC) against the barcode. A correct film scores
+0.85–0.97; a wrong film scores 0.05–0.35. The gap is wide enough that there is no ambiguity
+once the right film is tested.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-what-the-images-are"><a class="wu-anchor" href="#1-what-the-images-are" aria-hidden="true">#</a>1. What the images are</h3>
+<p>All three PNGs are 500 px tall with no metadata, no extra chunks and no trailing data. Every
+column is a single flat colour (vertical standard deviation is exactly 0), so the only
+information is one RGB value per column.</p>
+<p>The widths (6281, 7291, 5930) look like durations in seconds — about 105, 122 and 99 minutes.
+That reading was confirmed later: the correct copy of each film has a file length equal to
+the barcode width to the second. So the task reduces to: given the mean colour of every second
+of a film, name the film.</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Width (s)</th>
+<th>Runtime</th>
+<th>Film</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>movie1.png</td>
+<td>6281</td>
+<td>1:44:41</td>
+<td>Newton (2017)</td>
+</tr>
+<tr>
+<td>movie2.png</td>
+<td>7291</td>
+<td>2:01:31</td>
+<td>Sorcerer (1977)</td>
+</tr>
+<tr>
+<td>movie3.png</td>
+<td>5930</td>
+<td>1:38:50</td>
+<td>Patema Inverted (2013)</td>
+</tr>
+</tbody></table>
+<h3 id="2-the-title-hint"><a class="wu-anchor" href="#2-the-title-hint" aria-hidden="true">#</a>2. The title hint</h3>
+<p>&quot;boxdletter&quot; is &quot;letterboxd&quot; with the halves swapped. The author handle <code>pr4njal</code> is a
+Letterboxd username, and that profile has 48 watched films. One of them is <em>Patema Inverted</em>,
+which gave the first identification. The profile only solves one of the three: <em>Newton</em> and
+<em>Sorcerer</em> are not on it, and no Letterboxd account was found for the second author.</p>
+<h3 id="3-building-a-matcher"><a class="wu-anchor" href="#3-building-a-matcher" aria-hidden="true">#</a>3. Building a matcher</h3>
+<p>Two public sources give roughly the same signal as the barcode for a known film without
+downloading it:</p>
+<ul>
+<li><strong>archive.org</strong> generates one thumbnail per minute for every uploaded video
+(<code>&lt;item&gt;.thumbs/&lt;name&gt;_000060.jpg</code>, <code>_000120.jpg</code>, ...). The number in the filename is the
+timestamp in seconds.</li>
+<li><strong>YouTube</strong> storyboards: <code>yt-dlp -j &lt;url&gt;</code> lists <code>storyboard</code> formats, which are sprite
+sheets of evenly spaced frames.</li>
+</ul>
+<p>For each thumbnail take the mean RGB; compare it to the barcode averaged over a few columns at
+the same timestamp; compute the NCC over the whole film with a small offset search to absorb
+different studio-logo lengths.</p>
+<figure class="wu-code" data-lines="14">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">ncc</span>(<span class="hljs-params">a, b</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    a = a - a.mean(<span class="hljs-number">0</span>); b = b - b.mean(<span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">float</span>((a*b).<span class="hljs-built_in">sum</span>() / (np.linalg.norm(a) * np.linalg.norm(b) + <span class="hljs-number">1e-9</span>))</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">score</span>(<span class="hljs-params">p, times, t</span>):</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    best = (-<span class="hljs-number">1</span>, <span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-keyword">for</span> off <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(-<span class="hljs-number">150</span>, <span class="hljs-number">151</span>, <span class="hljs-number">3</span>):                 <span class="hljs-comment"># offset search over the whole film</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">        ok = [(i, <span class="hljs-built_in">int</span>(x+off)) <span class="hljs-keyword">for</span> i, x <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(times) <span class="hljs-keyword">if</span> <span class="hljs-number">0</span> &lt;= x+off &lt; <span class="hljs-built_in">len</span>(t)-<span class="hljs-number">8</span>]</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(ok) &lt; <span class="hljs-number">20</span>: <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">        a = np.array([t[x:x+<span class="hljs-number">8</span>].mean(<span class="hljs-number">0</span>) <span class="hljs-keyword">for</span> _, x <span class="hljs-keyword">in</span> ok])   <span class="hljs-comment"># barcode averaged over 8 columns</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">        b = p[[i <span class="hljs-keyword">for</span> i, _ <span class="hljs-keyword">in</span> ok]]</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">        s = ncc(a, b)</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">        <span class="hljs-keyword">if</span> s &gt; best[<span class="hljs-number">0</span>]: best = (s, off)</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">    <span class="hljs-keyword">return</span> best</span></span></code></pre>
+      
+    </figure><p>The archive.org matcher (<code>boxd_ia_match.py</code>) walks an item&#39;s metadata, keeps original video
+files, and downloads every <code>&lt;stem&gt;_&lt;seconds&gt;.jpg</code> thumbnail concurrently:</p>
+<figure class="wu-code" data-lines="19">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">item</span>(<span class="hljs-params">ident, targets</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    md = json.loads(get(<span class="hljs-string">&#x27;https://archive.org/metadata/&#x27;</span> + ident))</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    files = md.get(<span class="hljs-string">&#x27;files&#x27;</span>, [])</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    vids = [f <span class="hljs-keyword">for</span> f <span class="hljs-keyword">in</span> files <span class="hljs-keyword">if</span> f.get(<span class="hljs-string">&#x27;length&#x27;</span>) <span class="hljs-keyword">and</span> f.get(<span class="hljs-string">&#x27;source&#x27;</span>) == <span class="hljs-string">&#x27;original&#x27;</span>]</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    <span class="hljs-keyword">for</span> v <span class="hljs-keyword">in</span> vids:</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">        L = <span class="hljs-built_in">float</span>(v[<span class="hljs-string">&#x27;length&#x27;</span>])                       <span class="hljs-comment"># or parse h:mm:ss</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> (<span class="hljs-number">5000</span> &lt; L &lt; <span class="hljs-number">9500</span>): <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">        stem = v[<span class="hljs-string">&#x27;name&#x27;</span>].rsplit(<span class="hljs-string">&#x27;.&#x27;</span>, <span class="hljs-number">1</span>)[<span class="hljs-number">0</span>]</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        th = <span class="hljs-built_in">sorted</span>([f[<span class="hljs-string">&#x27;name&#x27;</span>] <span class="hljs-keyword">for</span> f <span class="hljs-keyword">in</span> files <span class="hljs-keyword">if</span> f.get(<span class="hljs-string">&#x27;format&#x27;</span>) == <span class="hljs-string">&#x27;Thumbnail&#x27;</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">                     <span class="hljs-keyword">and</span> f[<span class="hljs-string">&#x27;name&#x27;</span>].split(<span class="hljs-string">&#x27;/&#x27;</span>)[-<span class="hljs-number">1</span>].startswith(stem.split(<span class="hljs-string">&#x27;/&#x27;</span>)[-<span class="hljs-number">1</span>] + <span class="hljs-string">&#x27;_&#x27;</span>)])</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(th) &lt; <span class="hljs-number">40</span>: <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">        <span class="hljs-keyword">def</span> <span class="hljs-title function_">one</span>(<span class="hljs-params">n</span>):</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">            im = Image.<span class="hljs-built_in">open</span>(io.BytesIO(get(<span class="hljs-string">&#x27;https://archive.org/download/%s/%s&#x27;</span></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">                                           % (ident, urllib.parse.quote(n))))).convert(<span class="hljs-string">&#x27;RGB&#x27;</span>)</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">            <span class="hljs-keyword">return</span> np.asarray(im, dtype=np.float32).mean((<span class="hljs-number">0</span>, <span class="hljs-number">1</span>))</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">        <span class="hljs-keyword">with</span> ThreadPoolExecutor(<span class="hljs-number">12</span>) <span class="hljs-keyword">as</span> ex:</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">            cols = <span class="hljs-built_in">list</span>(ex.<span class="hljs-built_in">map</span>(one, th))</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">        times = [<span class="hljs-built_in">int</span>(re.search(<span class="hljs-string">r&#x27;_(\d+)\.jpg$&#x27;</span>, n).group(<span class="hljs-number">1</span>)) <span class="hljs-keyword">for</span> n <span class="hljs-keyword">in</span> th]</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">        ...</span></span></code></pre>
+      
+    </figure><p>Calibration on known answers: correct film 0.85–0.97, wrong film 0.05–0.35. The YouTube
+version (<code>boxd_yt_storyboard.py</code>) pulls the storyboard sprite sheets and tiles them into a
+per-frame colour trace:</p>
+<figure class="wu-code" data-lines="13">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">storyboard</span>(<span class="hljs-params">vid</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    j = json.loads(subprocess.check_output([<span class="hljs-string">&#x27;yt-dlp&#x27;</span>, <span class="hljs-string">&#x27;-j&#x27;</span>,</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">        <span class="hljs-string">&#x27;https://www.youtube.com/watch?v=&#x27;</span> + vid], stderr=subprocess.DEVNULL))</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    sb = [f <span class="hljs-keyword">for</span> f <span class="hljs-keyword">in</span> j[<span class="hljs-string">&#x27;formats&#x27;</span>] <span class="hljs-keyword">if</span> f.get(<span class="hljs-string">&#x27;format_note&#x27;</span>) == <span class="hljs-string">&#x27;storyboard&#x27;</span>]</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    f = <span class="hljs-built_in">max</span>(sb, key=<span class="hljs-keyword">lambda</span> f: f[<span class="hljs-string">&#x27;rows&#x27;</span>]*f[<span class="hljs-string">&#x27;columns&#x27;</span>]*<span class="hljs-built_in">len</span>(f[<span class="hljs-string">&#x27;fragments&#x27;</span>]) <span class="hljs-keyword">if</span> f[<span class="hljs-string">&#x27;width&#x27;</span>] &lt;= <span class="hljs-number">160</span> <span class="hljs-keyword">else</span> <span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    cols = []; tw, th = f[<span class="hljs-string">&#x27;width&#x27;</span>], f[<span class="hljs-string">&#x27;height&#x27;</span>]</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-keyword">for</span> fr <span class="hljs-keyword">in</span> f[<span class="hljs-string">&#x27;fragments&#x27;</span>]:</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">        im = Image.<span class="hljs-built_in">open</span>(io.BytesIO(urllib.request.urlopen(fr[<span class="hljs-string">&#x27;url&#x27;</span>]).read())).convert(<span class="hljs-string">&#x27;RGB&#x27;</span>)</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        a = np.asarray(im, dtype=np.float32)</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">        <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(a.shape[<span class="hljs-number">0</span>]//th):</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">            <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(a.shape[<span class="hljs-number">1</span>]//tw):</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">                cols.append(a[r*th:(r+<span class="hljs-number">1</span>)*th, c*tw:(c+<span class="hljs-number">1</span>)*tw].mean((<span class="hljs-number">0</span>, <span class="hljs-number">1</span>)))</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    <span class="hljs-keyword">return</span> np.array(cols), j[<span class="hljs-string">&#x27;duration&#x27;</span>]</span></span></code></pre>
+      
+    </figure><h3 id="4-movie-3-patema-inverted"><a class="wu-anchor" href="#4-movie-3-patema-inverted" aria-hidden="true">#</a>4. Movie 3 — Patema Inverted</h3>
+<p>Found on pr4njal&#39;s Letterboxd. Two archive.org copies are exactly 5930 s long and score
+<strong>0.93</strong> and <strong>0.89</strong>.</p>
+<h3 id="5-movie-1-newton"><a class="wu-anchor" href="#5-movie-1-newton" aria-hidden="true">#</a>5. Movie 1 — Newton</h3>
+<p>The barcode opens with a flat light block followed by a yellow-toned logo, which reads as an
+Indian censor certificate and an Eros / Colour Yellow ident. Testing roughly 105-minute Hindi
+films from that distributor gave <em>Newton</em> (2017) at <strong>0.95–0.97</strong> against a 6272 s YouTube
+upload (<code>LA_Vv9PEfaI</code>).</p>
+<h3 id="6-movie-2-sorcerer"><a class="wu-anchor" href="#6-movie-2-sorcerer" aria-hidden="true">#</a>6. Movie 2 — Sorcerer</h3>
+<p>This one took most of the time. What the barcode shows:</p>
+<ul>
+<li>18 s of black at the start and no bright studio logos</li>
+<li>muted khaki and dark brown for the first 60%</li>
+<li>about 18 minutes of teal then deep blue at 60–72%</li>
+<li>olive green at 72–88%</li>
+<li>a second short deep-blue block, then 44 s of pure black at 92%</li>
+<li>only about 3 minutes of end credits</li>
+</ul>
+<p>Nothing on the author&#39;s profile matched, so the search had to be done blind. The useful
+observation was that the barcode width equals the file length exactly, which turns runtime
+into a strong filter:</p>
+<ol>
+<li>Download the public IMDb dataset (<code>title.basics.tsv.gz</code>, <code>title.ratings.tsv.gz</code>).</li>
+<li>Keep films with a runtime of 121 or 122 minutes and at least 800 votes: <strong>870 films</strong>.</li>
+<li>For each title, search archive.org and keep video files within 100 s of 7291 s.</li>
+<li>Score each kept file&#39;s thumbnails against the barcode.</li>
+</ol>
+<p><code>boxd_ia_brute.py</code> does steps 3 and 4, searching each title and keeping only copies inside
+<code>[7291-100, 7291+100]</code>:</p>
+<figure class="wu-code" data-lines="17">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">titles = json.load(<span class="hljs-built_in">open</span>(sys.argv[<span class="hljs-number">1</span>]))</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">LO, HI = <span class="hljs-number">7291</span>-<span class="hljs-number">100</span>, <span class="hljs-number">7291</span>+<span class="hljs-number">100</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">t2 = ia.T[<span class="hljs-string">&#x27;movie2&#x27;</span>]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">work</span>(<span class="hljs-params">title</span>):</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    m = re.<span class="hljs-keyword">match</span>(<span class="hljs-string">r&#x27;(.*) \((\d{4})\)$&#x27;</span>, title)</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    name = m.group(<span class="hljs-number">1</span>) <span class="hljs-keyword">if</span> m <span class="hljs-keyword">else</span> title</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    q = re.sub(<span class="hljs-string">r&#x27;[^\w\s]&#x27;</span>, <span class="hljs-string">&#x27; &#x27;</span>, name).strip()</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    ...</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    <span class="hljs-keyword">for</span> ident <span class="hljs-keyword">in</span> ids:</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">        md = json.loads(ia.get(<span class="hljs-string">&#x27;https://archive.org/metadata/&#x27;</span> + ident))</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">        <span class="hljs-keyword">for</span> v <span class="hljs-keyword">in</span> md.get(<span class="hljs-string">&#x27;files&#x27;</span>, []):</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">            <span class="hljs-keyword">if</span> v.get(<span class="hljs-string">&#x27;source&#x27;</span>) != <span class="hljs-string">&#x27;original&#x27;</span> <span class="hljs-keyword">or</span> <span class="hljs-keyword">not</span> v.get(<span class="hljs-string">&#x27;length&#x27;</span>): <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">            L = plen(v)</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">            <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> (LO &lt; L &lt; HI): <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">            ...</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">            s = ia.score(np.array(cols), times, t2)     <span class="hljs-comment"># subsampled thumbs for speed</span></span></span></code></pre>
+      
+    </figure><p><em>Sorcerer</em> (William Friedkin, 1977) came out at <strong>0.89</strong> on a 7290.65 s file. Nothing else
+passed 0.36.</p>
+<p>Full check on the finalists:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">$ python3 boxd_ia_match.py -tmovie1,movie2,movie3 &quot;Sorcerer 1977&quot;
+sorcerer-1977_202501                     len 7291  1=0.08 2=0.90 3=0.21
+sorcerer.-1977.1080p.-blu-ray...-rarbg   len 7291  1=0.07 2=0.85 3=0.21
+sorcerer-1977 (different cut)            len 7215  1=0.16 2=0.65 3=0.12</code></pre>
+      
+    </figure><p>Three archive.org copies of <em>Sorcerer</em>, each exactly 7291 s (<code>sorcerer-1977_202501</code> and two
+RARBG BluRay items), score <strong>0.90 / 0.85 / 0.85</strong>; the 7215 s copy scores 0.65. Cross-checks:
+Sorcerer scores 0.07 on movie1 and 0.21 on movie3. In hindsight the barcode fits the film:
+the dark prologue vignettes, the night-time truck drive and rope-bridge crossing in the rain
+(the blue block), and the jungle (the green).</p>
+<p>Reproduce:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">python3 boxd_ia_match.py -tmovie1,movie2,movie3 &quot;Sorcerer 1977&quot;</code></pre>
+      
+    </figure><h3 id="7-flag"><a class="wu-anchor" href="#7-flag" aria-hidden="true">#</a>7. Flag</h3>
+<p>Titles lowercased, spaces to underscores, no years, in file order:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">d4rk{newton_sorcerer_patema_inverted}</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">d4rk{newton_sorcerer_patema_inverted}</code></pre>
+      
+    </figure><p>Flag confirmed correct by the user.</p>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>Pre-built barcode galleries.</strong> About 5,400 reference barcodes were scraped from fan sites.
+Only <em>Patema Inverted</em> was in them.</li>
+<li><strong>The author&#39;s Letterboxd for movies 1 and 2.</strong> Kahaani fits the runtime and sits in
+pr4njal&#39;s &quot;thrillers&quot; list, which made it a tempting wrong answer; it scores 0.15. The rest
+of that profile (films, watchlist, likes, list) — The Reader, A Separation, Talaash, The
+Witch Part 1, I Robot, Haseen Dillruba, Maquia, Darlings, Black Swan, Table No. 21 — all
+scored 0.1–0.3. Sorcerer is not on that profile; only Patema Inverted is.</li>
+<li><strong>Accounts pr4njal follows.</strong> One had logged <em>Newton</em>; its ~1,300-film list had no match for
+movie 2.</li>
+<li><strong>Guessing from the palette.</strong> The Sky Crawlers, Sympathy for Mr. Vengeance, The Ghazi
+Attack, Tumbbad and others all scored under 0.35.</li>
+<li><strong>Wikidata.</strong> A 120–123 min list (first 700 of 3000) gave no hit.</li>
+<li><strong>Wide YouTube sweep.</strong> Searching for uploads within 30 s of 7291 s found about 200
+candidates, none matching.</li>
+<li><strong>Subsampled scores are noisy.</strong> The brute force uses every third thumbnail and produced
+false scores up to 0.45–0.58; always re-run the full comparison on a candidate before
+believing a &quot;ruled out&quot;.</li>
+<li><strong>Validate the matcher on a known answer before trusting it.</strong> An early version of the
+comparison was broken and produced false exclusions.</li>
+</ul>
+<h2 id="lessons"><a class="wu-anchor" href="#lessons" aria-hidden="true">#</a>Lessons</h2>
+<ul>
+<li>Check whether image dimensions encode something. Here width = seconds, and the exact runtime
+was the filter that made a blind search possible.</li>
+<li>Validate the matcher on a known answer before trusting any &quot;ruled out&quot;.</li>
+<li>Subsampled scores are noisy; always re-run the full comparison on a candidate.</li>
+<li>When OSINT hints run out, a public dataset plus a hard numeric filter beats guessing.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-what-the-images-are">1. What the images are</a></li><li><a href="#2-the-title-hint">2. The title hint</a></li><li><a href="#3-building-a-matcher">3. Building a matcher</a></li><li><a href="#4-movie-3-patema-inverted">4. Movie 3 — Patema Inverted</a></li><li><a href="#5-movie-1-newton">5. Movie 1 — Newton</a></li><li><a href="#6-movie-2-sorcerer">6. Movie 2 — Sorcerer</a></li><li><a href="#7-flag">7. Flag</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li><li><a href="#lessons">Lessons</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="bandswidth.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">bandswidth</span></a>
+    <a class="wu-pager-link wu-pager-next" href="brainfork.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Brainfork</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

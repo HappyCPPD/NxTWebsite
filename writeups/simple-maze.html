@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Simple Maze · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A perfect maze has a unique solution path, and tracing it spells block letters that form the flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>simple-maze</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Simple Maze <span class="page-sub">the solution path is text</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-misc">misc</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{hollows_the_maze}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{hollows_the_maze}</code></p>
+</blockquote>
+<p><img src="../images/writeups/simple-maze.png" alt="d4rkmaze.png: a perfect maze whose unique solution path spells text" width="1400" height="228" loading="lazy"></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p><code>d4rkmaze.png</code> (3120×507 RGB) is a <strong>perfect maze</strong> whose unique solution path, when drawn,
+<strong>traces block letters</strong>. The maze body is 258×37 cells of 12 px; the grid lines sit at
+<code>x = 11+12k</code> and <code>y = 11+12k</code>. Because the maze is a spanning tree (9546 cells, 9545 open
+passages, a single connected component), the path between the two border openings is <em>the</em>
+path — there is no search ambiguity. Solving it with BFS and rendering the cell-centre
+polyline without the walls makes the letters legible, and the flag is the text under the
+image. The initial read of the rendered path was corrected after zooming: the letters are
+<code>D4RK HOW WAS THE MAZE</code>, not <code>D4RK HOLLOWS THE MAZE</code> (the two words &quot;HOW WAS&quot; had collapsed
+into one group). Spaces become underscores inside the braces.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-grid-and-wall-extraction-parsepy"><a class="wu-anchor" href="#1-grid-and-wall-extraction-parsepy" aria-hidden="true">#</a>1. Grid and wall extraction (<code>parse.py</code>)</h3>
+<p>Threshold at <code>gray &lt; 128</code>; grid lines at <code>x = 11+12k</code> (258 columns) and <code>y = 11+12k</code> (37
+rows) → 12 px cells, maze body 258×37. Walls are sampled 7 px along each 12-px edge at the
+grid line; an edge is a wall if ≥50% of the samples are dark.</p>
+<figure class="wu-code is-collapsible" data-lines="31">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">from</span> PIL <span class="hljs-keyword">import</span> Image</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">im = Image.<span class="hljs-built_in">open</span>(<span class="hljs-string">&#x27;d4rkmaze.png&#x27;</span>).convert(<span class="hljs-string">&#x27;L&#x27;</span>)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">a = np.array(im); dark = a &lt; <span class="hljs-number">128</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">X0, Y0, S = <span class="hljs-number">11</span>, <span class="hljs-number">11</span>, <span class="hljs-number">12</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">NC = (<span class="hljs-number">3107</span>-<span class="hljs-number">11</span>)//<span class="hljs-number">12</span>   <span class="hljs-comment"># 258</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">NR = (<span class="hljs-number">455</span>-<span class="hljs-number">11</span>)//<span class="hljs-number">12</span>    <span class="hljs-comment"># 37</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;grid&#x27;</span>, NC, <span class="hljs-string">&#x27;x&#x27;</span>, NR)</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">seg_dark_frac</span>(<span class="hljs-params">x1,y1,x2,y2,n=<span class="hljs-number">7</span></span>):</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    xs = np.linspace(x1,x2,n).astype(<span class="hljs-built_in">int</span>)</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    ys = np.linspace(y1,y2,n).astype(<span class="hljs-built_in">int</span>)</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    <span class="hljs-keyword">return</span> dark[ys,xs].mean()</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">hwall</span>(<span class="hljs-params">c,r</span>):                    <span class="hljs-comment"># horizontal wall on north side of row r, col c</span></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">    y = Y0+S*r</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">    <span class="hljs-keyword">return</span> seg_dark_frac(X0+S*c+<span class="hljs-number">2</span>, y, X0+S*(c+<span class="hljs-number">1</span>)-<span class="hljs-number">2</span>, y, <span class="hljs-number">7</span>) &gt; <span class="hljs-number">0.5</span></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">vwall</span>(<span class="hljs-params">c,r</span>):                    <span class="hljs-comment"># vertical wall on west side of row r, col c</span></span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">    x = X0+S*c</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">    <span class="hljs-keyword">return</span> seg_dark_frac(x, Y0+S*r+<span class="hljs-number">2</span>, x, Y0+S*(r+<span class="hljs-number">1</span>)-<span class="hljs-number">2</span>, <span class="hljs-number">7</span>) &gt; <span class="hljs-number">0.5</span></span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">H = np.zeros((NR+<span class="hljs-number">1</span>, NC), dtype=<span class="hljs-built_in">bool</span>)   <span class="hljs-comment"># H[r][c] = wall on north side of cell (r,c)</span></span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">V = np.zeros((NR, NC+<span class="hljs-number">1</span>), dtype=<span class="hljs-built_in">bool</span>)   <span class="hljs-comment"># V[r][c] = wall on west side of cell (r,c)</span></span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc"><span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(NR+<span class="hljs-number">1</span>):</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">    <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(NC):</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">        H[r,c] = hwall(c,r)</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc"><span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(NR):</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">    <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(NC+<span class="hljs-number">1</span>):</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">        V[r,c] = vwall(c,r)</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">np.save(<span class="hljs-string">&#x27;simplemaze_work/H.npy&#x27;</span>, H); np.save(<span class="hljs-string">&#x27;simplemaze_work/V.npy&#x27;</span>, V)</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;H wall frac&#x27;</span>, H.mean(), <span class="hljs-string">&#x27;V wall frac&#x27;</span>, V.mean())</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+19 lines" data-less="show less">+19 lines</button>
+    </figure><p>Border openings are only at the bottom-left (<code>START</code>, row 36 col 0) and bottom-right
+(<code>FINISH</code>, row 36 col 257); no other border edge is open.</p>
+<h3 id="2-solve-with-bfs-solvepy"><a class="wu-anchor" href="#2-solve-with-bfs-solvepy" aria-hidden="true">#</a>2. Solve with BFS (<code>solve.py</code>)</h3>
+<p>BFS from <code>(36,0)</code> to <code>(36,257)</code> gives <strong>2235 moves</strong>. Edge count == nodes−1, i.e. the maze is
+a spanning tree, so this path is unique.</p>
+<figure class="wu-code is-collapsible" data-lines="27">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">from</span> collections <span class="hljs-keyword">import</span> deque</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">H = np.load(<span class="hljs-string">&#x27;simplemaze_work/H.npy&#x27;</span>); V = np.load(<span class="hljs-string">&#x27;simplemaze_work/V.npy&#x27;</span>)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">NR, NC = <span class="hljs-number">37</span>, <span class="hljs-number">258</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">start=(<span class="hljs-number">36</span>,<span class="hljs-number">0</span>); goal=(<span class="hljs-number">36</span>,<span class="hljs-number">257</span>)</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">prev={start:<span class="hljs-literal">None</span>}</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">q=deque([start])</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-keyword">while</span> q:</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    r,c=q.popleft()</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    <span class="hljs-keyword">if</span> (r,c)==goal: <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    <span class="hljs-keyword">for</span> (nr,nc,wall) <span class="hljs-keyword">in</span> ((r-<span class="hljs-number">1</span>,c,H[r,c]),(r+<span class="hljs-number">1</span>,c,H[r+<span class="hljs-number">1</span>,c]),(r,c-<span class="hljs-number">1</span>,V[r,c]),(r,c+<span class="hljs-number">1</span>,V[r,c+<span class="hljs-number">1</span>])):</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-number">0</span>&lt;=nr&lt;NR <span class="hljs-keyword">and</span> <span class="hljs-number">0</span>&lt;=nc&lt;NC <span class="hljs-keyword">and</span> <span class="hljs-keyword">not</span> wall <span class="hljs-keyword">and</span> (nr,nc) <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> prev:</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">            prev[(nr,nc)]=(r,c); q.append((nr,nc))</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">path=[]; cur=goal</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc"><span class="hljs-keyword">while</span> cur: path.append(cur); cur=prev[cur]</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">path.reverse()</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;path length (cells):&#x27;</span>, <span class="hljs-built_in">len</span>(path))</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;reachable cells:&#x27;</span>, <span class="hljs-built_in">len</span>(prev), <span class="hljs-string">&#x27;of&#x27;</span>, NR*NC)</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">dirs=[]</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc"><span class="hljs-keyword">for</span> (r1,c1),(r2,c2) <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(path,path[<span class="hljs-number">1</span>:]):</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">    <span class="hljs-keyword">if</span>   r2==r1-<span class="hljs-number">1</span>: dirs.append(<span class="hljs-string">&#x27;U&#x27;</span>)</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    <span class="hljs-keyword">elif</span> r2==r1+<span class="hljs-number">1</span>: dirs.append(<span class="hljs-string">&#x27;D&#x27;</span>)</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">    <span class="hljs-keyword">elif</span> c2==c1-<span class="hljs-number">1</span>: dirs.append(<span class="hljs-string">&#x27;L&#x27;</span>)</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    <span class="hljs-keyword">else</span>:          dirs.append(<span class="hljs-string">&#x27;R&#x27;</span>)</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">s=<span class="hljs-string">&#x27;&#x27;</span>.join(dirs)</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;dir string len&#x27;</span>, <span class="hljs-built_in">len</span>(s))</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc"><span class="hljs-built_in">open</span>(<span class="hljs-string">&#x27;simplemaze_work/dirs.txt&#x27;</span>,<span class="hljs-string">&#x27;w&#x27;</span>).write(s)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+15 lines" data-less="show less">+15 lines</button>
+    </figure><p>The 2235-move direction string begins:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">RRULLUUURURUUURDDRDRURRULULURURDRDRURUURRUULURUUUUUUULURUULURRRRURDRRRDDRRDRDLDDDDRDLDDLLDDLDLULLLURRRRUURRUUULURUUULLUULLDLULLDDDDRDLDDRDLDDDDDRRDRDDDDRUURURDDRURRUURDRRUURDDDDDDRUURRDDRUUURURUUUULURUUUULLLLLLLDLUULURUUULURURDRDLDDDDRRRRURDRRUULURUUURDRDLDDDRDLDDDDDRDLDDRDDRUURUUUULURUUUUUUUUUURDRR</code></pre>
+      
+    </figure><h3 id="3-read-the-letters"><a class="wu-anchor" href="#3-read-the-letters" aria-hidden="true">#</a>3. Read the letters</h3>
+<p>Render the cell-centre polyline with the walls removed (<code>path_solid.png</code> thickens it so the
+strokes merge). The path traces the block letters <code>D4RK HOW WAS THE MAZE</code>; the per-word zoom
+crops (<code>word_w1..w4.png</code>, <code>zcheck_how.png</code>, <code>zcheck_maze.png</code>) confirm the ambiguous groups:
+<code>HOW</code> (the O is a closed box, not a Q) and the final word <code>MAZE</code>.</p>
+<h3 id="4-format"><a class="wu-anchor" href="#4-format" aria-hidden="true">#</a>4. Format</h3>
+<p>The text under the image gives the flag format: <code>d4rk{...}</code>, words joined by <code>_</code>, per the
+example <code>`d4rk hello world` is `d4rk{hello_world}`</code>. First word <code>d4rk</code> is the prefix, the
+rest lower-cased and <code>_</code>-joined:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">d4rk{how_was_the_maze}</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">d4rk{how_was_the_maze}</code></pre>
+      
+    </figure><h3 id="alternates"><a class="wu-anchor" href="#alternates" aria-hidden="true">#</a>Alternates</h3>
+<ul>
+<li><code>d4rk{hollows_the_maze}</code> — the <strong>earlier, superseded</strong> reading. The first pass rendered the
+path correctly but misread the glyphs as <code>D4RK HOLLOWS THE MAZE</code>, collapsing the two words
+&quot;HOW WAS&quot; into one group. Re-reading the rendered solid path and zooming the ambiguous
+groups (<code>zcheck_how.png</code>, <code>zcheck_maze.png</code>) gives <code>D4RK HOW WAS THE MAZE</code>.</li>
+<li><code>d4rk{HOLLOWS_THE_MAZE}</code> — the uppercase variant of the same superseded reading, i.e. what
+the in-image regex <code>d4rk{^[A-Z]+$}</code> would imply if the letters were taken literally and
+uppercase.</li>
+<li><code>d4rk{^[A-Z]+$}</code> — <strong>not a flag</strong>: this is the regex format hint printed in the image. It is
+self-inconsistent with the worked example (uppercase vs lowercase); the example is the
+concrete input→output rule and every other flag in the event is lowercase, so lowercase was
+chosen. No submission was available (event over) to disambiguate.</li>
+<li><code>d4rk{quantum_echo_reuse_breaks_the_pad}</code> — <strong>not a flag of this challenge</strong>: another
+h4ckc0n challenge&#39;s flag, cited only as an example of the event&#39;s lowercase convention.</li>
+</ul>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>Perfect maze ⇒ unique path.</strong> 9546 cells with 9545 open passages and one connected
+component means the maze is a spanning tree, so the BFS path is not one of several — it is
+<em>the</em> path. That is what makes &quot;the path is the message&quot; well defined.</li>
+<li><strong>Reading the glyphs is the hard part, not solving the maze.</strong> The BFS is trivial; the
+failure mode is misreading the rendered strokes. The first read produced <code>HOLLOWS THE MAZE</code>;
+only zooming the ambiguous groups revealed <code>HOW WAS THE MAZE</code>.</li>
+<li><strong>Case ambiguity in the hint.</strong> The in-image regex <code>^[A-Z]+$</code> contradicts the lowercase
+example. Resolved in favour of the example (and the rest of the event&#39;s flags).</li>
+<li><strong>Artifacts.</strong> Proof images live in <code>simplemaze_work/</code>: <code>path_overlay.png</code> (path in red over
+the maze), <code>path_solid.png</code> (thickened path = readable text), <code>path_seg0..4.png</code>,
+<code>word_w1..w4.png</code>, <code>zcheck_how.png</code>, <code>zcheck_maze.png</code>, <code>dirs.txt</code> (the 2235-move direction
+string), and <code>parse.py</code> + <code>solve.py</code>.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-grid-and-wall-extraction-parsepy">1. Grid and wall extraction (parse.py)</a></li><li><a href="#2-solve-with-bfs-solvepy">2. Solve with BFS (solve.py)</a></li><li><a href="#3-read-the-letters">3. Read the letters</a></li><li><a href="#4-format">4. Format</a></li></ol></li><li><a href="#flags">Flag(s)</a><ol class="wu-toc-sub"><li><a href="#alternates">Alternates</a></li></ol></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="shades-of-truth.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Shades of Truth</span></a>
+    <a class="wu-pager-link wu-pager-next" href="stadia.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Stadia</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

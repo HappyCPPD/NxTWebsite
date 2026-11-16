@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Card Counting · platypwnies 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="The casino dealer leaks one full MT19937 word per hand through the dealt cards; 624 of them reconstruct the generator and every roulette spin becomes predictable." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/platypwnies-2026.html">platypwnies-2026</a> <span aria-hidden="true">/</span> <span>card-counting</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Card Counting <span class="page-sub">Mersenne Twister state recovery</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-blockchain">blockchain</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">PP{c0unt1ng_tw1st3d_c4rds::83WdaSTIBjUz}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>PP{c0unt1ng_tw1st3d_c4rds::83WdaSTIBjUz}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p><code>PlatyJack</code> shuffles the blackjack deck with Python&#39;s <strong>non-cryptographic Mersenne
+Twister</strong> (<code>random.Random()</code>) and burns exactly <strong>one 32-bit output per hand</strong> to produce
+six cards. Because a hand is built as <code>number = rng.getrandbits(32)</code> followed by six
+<code>divmod(number, 52)</code> steps, the six dealt cards are simply the <strong>base-52 digits of one
+complete, untempered <button type="button" class="wu-gloss" data-def="The standard Mersenne Twister PRNG: a 624-word state and a fixed output transform, fully predictable once enough output is seen.">MT19937</button> output word</strong>. Every <code>HandDealt</code> event therefore leaks a
+full MT state word. 624 of them reconstruct the whole generator; from that point every
+future draw is known — including the roulette wheel (<code>rng.randrange(37)</code>). Blackjack itself
+is a slight loss, so the money is the roulette: predict the number, spin 0.5 ETH, get a
+36× payout.</p>
+<p>Win condition: <code>Setup.isSolved()</code> → <code>address(TARGET).balance &lt; 10 ether</code>, starting from a
+100 ETH casino pot.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<p>Source of truth: <code>contracts/Chal.sol</code>, <code>contracts/Setup.sol</code>, <code>service/dealer.py</code>, exploit
+<code>cardcounting_exploit.py</code>.</p>
+<h3 id="step-0-the-leak"><a class="wu-anchor" href="#step-0-the-leak" aria-hidden="true">#</a>Step 0 — the leak</h3>
+<p><code>service/dealer.py</code>:</p>
+<figure class="wu-code" data-lines="13">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">rng = random.Random()</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">deal_hand</span>():</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-comment"># shuffling a whole deck for every hand is slow, one random number is plenty for six cards</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    number = rng.getrandbits(<span class="hljs-number">32</span>)</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    cards = []</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">6</span>):</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">        number, card = <span class="hljs-built_in">divmod</span>(number, <span class="hljs-number">52</span>)</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        cards.append(card)</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    <span class="hljs-keyword">return</span> cards</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">spin_wheel</span>():</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    <span class="hljs-keyword">return</span> rng.randrange(<span class="hljs-number">37</span>)</span></span></code></pre>
+      
+    </figure><p><code>Chal.deal(...)</code> stores <code>cards[i]</code> in <code>handCards[id]</code> and <code>getHand(id)</code> is a public view, so
+the six base-52 digits are readable for every hand id. Inverting the base-52 encoding
+(<code>cards_to_word()</code> in the exploit) returns the exact 32-bit MT output — <strong>no tempering is
+lost</strong>, because <code>getrandbits(32)</code> returns the raw <code>genrand_uint32()</code> word.</p>
+<h3 id="step-1-harvest-625-words"><a class="wu-anchor" href="#step-1-harvest-625-words" aria-hidden="true">#</a>Step 1 — harvest 625 words</h3>
+<p>Play 625 hands (<code>625 = 624 state words + 1 check word</code>). Each hand costs
+<code>HAND_BET + DEALER_TIP = 0.011 ETH</code>, so the observation costs <code>625 * 0.011 = 6.875 ETH</code>.
+<code>play()</code> caps at 16 hands per call, so the exploit chunks it:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">send(w3, acct, chal.functions.play(n), value=n * (HAND_BET + DEALER_TIP),</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">     gas=<span class="hljs-number">300_000</span> + <span class="hljs-number">200_000</span> * n)</span></span></code></pre>
+      
+    </figure><p>Wait for the dealer backend to settle them, then read <code>getHand(id)</code> for every id and
+rebuild the words.</p>
+<h3 id="step-2-rebuild-the-mt19937-state"><a class="wu-anchor" href="#step-2-rebuild-the-mt19937-state" aria-hidden="true">#</a>Step 2 — rebuild the MT19937 state</h3>
+<p>The 624-word window may start anywhere inside a 624-word block, so every alignment is tried
+(<code>recover_mt</code>): untemper the words, twist, and keep the offset whose twist reproduces the
+wrapped tail of the window. The recovered generator is then verified against word #625:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">gen = recover_mt(words[:<span class="hljs-number">624</span>], expected_offset=start_id)</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">probe = gen.genrand()</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">if</span> probe != words[<span class="hljs-number">624</span>]:</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-keyword">raise</span> RuntimeError(<span class="hljs-string">&quot;state recovery failed to predict the check word ...&quot;</span>)</span></span></code></pre>
+      
+    </figure><p>A matching check word proves the reconstructed generator is bit-exactly the dealer&#39;s.</p>
+<h3 id="step-3-bet-the-roulette-on-the-known-outcome"><a class="wu-anchor" href="#step-3-bet-the-roulette-on-the-known-outcome" aria-hidden="true">#</a>Step 3 — bet the roulette on the known outcome</h3>
+<p>For each of 6 rounds, simulate <code>randbelow(37)</code> exactly as CPython&#39;s <code>random.randrange(37)</code>
+does, place the spin, and wait for <code>settleSpins</code>:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">number = gen.randbelow(<span class="hljs-number">37</span>)          <span class="hljs-comment"># == dealer&#x27;s spin_wheel()</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">send(w3, acct, chal.functions.spin(number), value=bet)  <span class="hljs-comment"># bet = 0.5 ETH (MAX_SPIN_BET)</span></span></span></code></pre>
+      
+    </figure><p>A hit pays <code>36 * bet = 18 ETH</code>. Six wins drain 108 ETH, dropping the 100 ETH pot below the
+10 ETH threshold. Finally <code>cashOut()</code>:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">if</span> chal.functions.winnings(acct.address).call() &gt; <span class="hljs-number">0</span>:</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    send(w3, acct, chal.functions.cashOut())</span></span></code></pre>
+      
+    </figure><h3 id="run"><a class="wu-anchor" href="#run" aria-hidden="true">#</a>Run</h3>
+<figure class="wu-code" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">RPC_URL=http://127.0.0.1:8545/&lt;uuid&gt; \</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">PRIVATE_KEY=&lt;player key&gt; \</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">SETUP_ADDRESS=&lt;setup addr&gt; \</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">FLAG=<span class="hljs-string">&#x27;PP{c0unt1ng_tw1st3d_c4rds::83WdaSTIBjUz}&#x27;</span> \</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">python3 cardcounting_exploit.py</span></span></code></pre>
+      
+    </figure><p>Env knobs: <code>HANDS</code> (default 625), <code>WINS</code> (default 6), <code>BET_WEI</code> (default 0.5e18). The player
+account needs roughly 11 ETH (6.875 ETH for observation + 3 ETH staked, all returned with
+profit).</p>
+<h3 id="expected-output"><a class="wu-anchor" href="#expected-output" aria-hidden="true">#</a>Expected output</h3>
+<p>No raw run log was retained for this challenge; the block below is the literal format of the
+script&#39;s own <code>print</code> statements (not a captured transcript).</p>
+<figure class="wu-code wu-code-output" data-lines="10">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">[*] TARGET 0x... balance 100.0000 ETH, dealer 0x...
+[*] observation costs 6.8750 ETH (+ 3.0000 ETH of bets), player has ... ETH
+[*] 625 hands played, waiting for the dealer to deal them...
+[*] recovered 625 dealer RNG outputs from the dealt cards
+[+] MT19937 state recovered and verified against hand #...
+[+] spin ...: predicted N, wheel showed N, payout 18 ETH     (x6)
+[*] winnings booked: 108.0000 ETH, casino balance ... ETH
+[*] after cashOut: casino balance ... ETH
+[+] isSolved() = True
+FLAG: PP{c0unt1ng_tw1st3d_c4rds::83WdaSTIBjUz}</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">PP{c0unt1ng_tw1st3d_c4rds::83WdaSTIBjUz}</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>One word per hand, not one per card.</strong> The whole point is that <code>divmod</code> consumes nothing
+extra: the six cards are <em>reversible</em> digits of a single MT word. If the dealer had drawn a
+fresh word per card (or used <code>random.shuffle</code>) this would not work.</li>
+<li><strong>625, not 624, hands.</strong> MT19937 needs 624 words to pin the state; the 625th is the only
+cheap way to <em>prove</em> the alignment is right before risking money. <code>HANDS &lt; 625</code> is rejected
+by the script for this reason.</li>
+<li><strong>Block alignment is unknown.</strong> The observation window can start mid-block; guessing the
+wrong offset yields a generator that still &quot;looks&quot; fine until the check word. <code>recover_mt</code>
+brute-forces all 624 offsets and validates via the twist.</li>
+<li><strong>Cost/float.</strong> The player must be funded (~11 ETH); the script aborts up front if short.</li>
+<li><strong>Interleaving hazard.</strong> If somebody already spun the wheel before the observation window,
+the dealer&#39;s RNG stream is interleaved with other draws and recovery can fail — the script
+prints a warning when <code>nextSpinId() != 0</code>. Only deal hands (which burn exactly one word
+each) between snapshots.</li>
+<li><strong><code>getrandbits(32)</code> is untempered.</strong> The exploit&#39;s <code>MT19937</code>/<code>untemper</code> reimplement CPython&#39;s
+exact <code>random.Random()</code> semantics; <code>randbelow</code> mirrors <code>_randbelow_with_getrandbits</code> so the
+roulette prediction matches the dealer&#39;s <code>randrange(37)</code> bit-for-bit.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#step-0-the-leak">Step 0 — the leak</a></li><li><a href="#step-1-harvest-625-words">Step 1 — harvest 625 words</a></li><li><a href="#step-2-rebuild-the-mt19937-state">Step 2 — rebuild the MT19937 state</a></li><li><a href="#step-3-bet-the-roulette-on-the-known-outcome">Step 3 — bet the roulette on the known outcome</a></li><li><a href="#run">Run</a></li><li><a href="#expected-output">Expected output</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="carbon.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Carbon</span></a>
+    <a class="wu-pager-link wu-pager-next" href="destruction.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">DEStruction</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

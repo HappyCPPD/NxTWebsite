@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DEStruction · platypwnies 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A home-made GCM over 3DES truncates its tag to 16 bits; leak the keystream from a zero plaintext, forge the command ciphertext, and brute the tag across connections." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/platypwnies-2026.html">platypwnies-2026</a> <span aria-hidden="true">/</span> <span>destruction</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>DEStruction <span class="page-sub">2-byte GCM tag brute force</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">PP{D3S_c4nn07_s4v3_7runc473d_GCM_fr0m_c0ll1si0ns::VQEMEM6L6nNb}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>PP{D3S_c4nn07_s4v3_7runc473d_GCM_fr0m_c0ll1si0ns::VQEMEM6L6nNb}</code></p>
+</blockquote>
+<p>Flag0 was obtained live after <strong>802 connections</strong> (about 348 s across 12 workers) of brute-forcing
+a 2-byte tag. There is a second flag that is <strong>unreachable as deployed</strong> — the intended key-recovery
+needs a persistent key, which this deployment&#39;s per-connection <code>socat fork</code> denies — and the proof
+of that is as much a part of the solve as the forgery itself (see Notes).</p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p><code>encryption.py</code> is a hand-rolled <strong>GCM over 3DES-ECB with 64-bit blocks and the
+authentication tag truncated to 2 bytes</strong>:</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">H      = E(0^8)                              # GHASH key  == target_H
+ctr0   = get_ctr(key, nonce)                 # len(nonce)==2 -&gt; 00*6||nonce
+                                             # else         -&gt; GHASH(H,&quot;&quot;,nonce)  (J0 = nonce*H^3 ^ 64*H)
+Y0enc  = E(ctr0)                             # tag mask
+ct     = P xor E(ctr0+1) || E(ctr0+2) || ... # CTR keystream (counter increments FIRST)
+tag    = (GHASH(H, ad, ct) xor Y0enc)[:2]    # &lt;-- only 2 bytes survive</code></pre>
+      
+    </figure><p><code>server.py</code> shares <strong>168 attempts</strong> between &quot;Request encryption&quot; (option 1, chosen 12-byte
+plaintext, rejected if it contains <code>give me flag</code>) and &quot;Submit ciphertext&quot; (option 2,
+echoing <code>nonce,ciphertext,ad,tag</code>), and awards flag0 when the decrypted payload contains
+<code>give me flag</code>. Each TCP connection is a fresh process, hence a <strong>fresh 3DES key and fresh
+<code>H</code></strong>.</p>
+<p><strong>The bug (flag0): a 16-bit tag is brute-forceable.</strong> Option 1 with AD length 0 and an
+all-zero plaintext returns the <em>keystream itself</em> (<code>ct = 0 xor ks</code>). XOR that keystream
+with <code>b&quot;give me flag&quot;</code> and you have a ciphertext that decrypts to the command under the
+same nonce/ad — everything is right except the 2-byte tag, which differs from the leaked
+tag by an unknown 16-bit constant. Spend the remaining 167 attempts guessing that tag;
+<code>P(connection succeeds) = 167/2^16</code>, so fan out across ~400 connections.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<p>Harnesses:</p>
+<ul>
+<li><code>destruction_pwn.py &lt;host&gt; &lt;port&gt; [workers] [max_conns]</code> — parallel flag0 forge
+(recommended; measured ≈2.5 conn/s/worker).</li>
+<li><code>destruction_live.py &lt;host&gt; &lt;port&gt; [max_conns]</code> — single-threaded live variant
+that stops at the 168th <code>Attempts left:</code> line instead of waiting for socket EOF.</li>
+<li><code>destruction_exploit.py &lt;host&gt; &lt;port&gt;</code> — the annotated reference implementation.</li>
+</ul>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">python3 destruction_pwn.py &lt;target&gt; 2004 12</span></span></code></pre>
+      
+    </figure><p>Steps (per connection):</p>
+<ol>
+<li><strong>Leak the keystream.</strong> Option 1, <code>AD length = 0</code>, plaintext <code>00</code>*12. The server prints
+<code>nonce,ciphertext,ad,tag</code>; because <code>P = 0</code>, <code>ciphertext == keystream</code>.</li>
+<li><strong>Build the command ciphertext.</strong> <code>ct2 = ct1 xor b&quot;give me flag&quot;</code>. Under the same
+<code>(nonce, ad)</code> this decrypts to <code>give me flag</code>.</li>
+<li><strong>The only unknown is the 2-byte tag:</strong>
+<code>tag2 = tag1 xor (GHASH(H,ad,ct1) xor GHASH(H,ad,ct2))[:2]</code>, an unknown 16-bit
+constant (the masks <code>Y0enc</code> cancel).</li>
+<li><strong>Guess it.</strong> Send the real leaked tag first, then random 2-byte values, pipelining all
+167 submits and reading until the 168th <code>Attempts left:</code> line (the live wrapper keeps
+the socket open, so an EOF-based loop stalls ~10 s per connection — avoid it).</li>
+<li><strong>Reconnect on failure.</strong> Fresh key/H, same game; P(success) = 167/2^16 ⇒ ≈392
+connections expected.</li>
+</ol>
+<figure class="wu-code" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">attempt</span>(<span class="hljs-params">host, port</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    ...  <span class="hljs-comment"># option 1, ADL=0, pt=0^12  -&gt;  n, ct1, ad1, tag1</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    ct2  = xorb(ct1, COMMAND)                 <span class="hljs-comment"># -&gt; plaintext == b&quot;give me flag&quot;</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    tags = [tag1] + [random.randbytes(<span class="hljs-number">2</span>) <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(PER_CONN - <span class="hljs-number">1</span>)]</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    blob = <span class="hljs-string">b&quot;&quot;</span>.join(<span class="hljs-string">b&quot;2\n&quot;</span> + (n.<span class="hljs-built_in">hex</span>()+<span class="hljs-string">&quot;,&quot;</span>+ct2.<span class="hljs-built_in">hex</span>()+<span class="hljs-string">&quot;,&quot;</span>+ad1.<span class="hljs-built_in">hex</span>()+<span class="hljs-string">&quot;,&quot;</span>+t.<span class="hljs-built_in">hex</span>()).encode() + <span class="hljs-string">b&quot;\n&quot;</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">                    <span class="hljs-keyword">for</span> t <span class="hljs-keyword">in</span> tags) + <span class="hljs-string">b&quot;3\n&quot;</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    ...</span></span></code></pre>
+      
+    </figure><p>Output:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">[*] 800 conns, 347.1s, 2.30 conn/s
+[+] FLAG0 after 802 connections (347.9s)
+FLAG0 = PP{D3S_c4nn07_s4v3_7runc473d_GCM_fr0m_c0ll1si0ns::VQEMEM6L6nNb}</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">PP{D3S_c4nn07_s4v3_7runc473d_GCM_fr0m_c0ll1si0ns::VQEMEM6L6nNb}   # flag0 — obtained
+flag1 — plaintext must contain target_H = E_K(0^8): UNREACHABLE (proof below)</code></pre>
+      
+    </figure><h2 id="why-flag1-is-unreachable-proof-not-an-excuse"><a class="wu-anchor" href="#why-flag1-is-unreachable-proof-not-an-excuse" aria-hidden="true">#</a>Why flag1 is unreachable (proof, not an excuse)</h2>
+<p><code>server.py</code> returns flag1 iff the <strong>decrypted plaintext contains <code>target_H = E_K(0^8)</code></strong>,
+i.e. iff the attacker knows <code>H</code>. The deployment removes every way to learn it.</p>
+<p><strong>1. The key/H is fresh per connection — measured, not assumed.</strong>
+<code>socat TCP-LISTEN:2004,fork EXEC:python server.py</code> (the challenge&#39;s own Dockerfile) spawns a
+fresh process per TCP connection, so <code>secret_key = secrets.token_bytes(24)</code> (hence
+<code>H = E_K(0^8)</code>) is regenerated every time. <code>sweep_robust.py</code> fixed one
+<code>(nonce, ad, ct_command)</code> tuple and swept the <strong>entire 2^16 tag space</strong> across 393 clean
+connections:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">[*] pass1: tested 65536/65536, missing 0, conns=393 320.8s
+[-] ZERO wins over the COMPLETE tag space on stable (nonce,ad,ct).
+[-] =&gt; secret_key/H is NOT stable across connections: flag1 via H-recovery is dead.</code></pre>
+      
+    </figure><p>A correct tag would have decrypted to <code>give me flag</code> (readable ⇒ flag0 readout). None did,
+and replaying a swept tuple on a fresh connection fails. The same harness <strong>does</strong> win
+against a local fixed-key server (<code>local_persist_server.py</code>: <code>H</code> recovered =
+<code>894bc3085426a441</code>, local flag1 captured), so the harness is sound — the live service is
+per-connection. (An earlier &quot;zero wins&quot; run at 16 workers was <em>not</em> airtight: it silently
+skipped slices on connection refusals. <code>sweep_robust.py</code> re-did it with full
+coverage.)</p>
+<p><strong>2. The intended attack (<code>hsolve</code>) needs a repeated nonce, which needs a persistent key.</strong>
+For a fixed nonce and fixed ciphertext the mask and ct-terms cancel across different AD
+lengths, leaving <code>tag(L1) xor tag(L2) = top16(((8·L1) xor (8·L2))·H^2)</code> — GF(2)-linear
+equations in <code>Y = H^2</code> that reach rank 64 in ~5 well-chosen lengths (<code>destruction_hsolve.py</code>
+/ <code>find_lengths.py</code>, validated). The deliberately huge <code>MAX_AD_LENGTH = 2^20</code> is the
+tell that this is the intended path — but it produces equations only <em>within one key</em>, and
+the per-connection key discards them at reconnect.</p>
+<p><strong>3. Per-connection information is bounded.</strong></p>
+<ul>
+<li>Option 1&#39;s tag mask is <code>E(J0)</code> with the nonce server-chosen (8 random bytes), so
+<code>J0 = nonce·H^3 ^ 64·H</code> is a fresh unknown per query — each query is a 16-bit equation
+<em>plus</em> 16 bits of new noise ⇒ ~0 bits about <code>H</code>.</li>
+<li>Option 2 lets us choose the nonce but reports only success/failure (<code>Sus.</code> is identical
+for tag-mismatch and tag-pass-no-flag), so a tag read costs ~2^16 attempts; we have 168.</li>
+<li><code>H = E(0)</code> is never a keystream block: the counter increments <strong>before</strong> encryption and
+<code>ctr.to_bytes(8)</code> raises at <code>2^64</code> (verified), so no wrap into <code>E(0)</code>; a 2-byte nonce
+caps <code>J0</code> at 65535, and that <code>E(J0)</code> is consumed solely by the 2-byte tag.</li>
+</ul>
+<p>So per connection at most ~16 bits about a 64-bit <code>H</code> can be extracted, and <code>H</code> is then
+discarded. flag1 needs a <code>2^64</code> search, a 3DES break (<code>2^112+</code>), or a deployment key-reuse
+bug — not an attack inside a 168-attempt window. An independent second review, asked to
+<em>assume</em> flag1 was solvable, agreed the only enabling bugs would be a loop that exposes
+<code>E(J0)</code>, or a distinguishable tag-pass vs tag-fail.</p>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>The 168-attempt budget is shared</strong> between options 1 and 2, and even invalid input
+consumes an attempt — so don&#39;t waste submits on malformed payloads.</li>
+<li><strong>Do not wait for socket EOF.</strong> The live wrapper keeps the connection open; stop on the
+168th <code>Attempts left:</code> line or a short idle timeout, or you lose ~10 s/connection.</li>
+<li><strong><code>ad</code> cannot be shorter than 8 bytes</strong> in practice: <code>encrypt(ad_len+4, P)</code> builds the AD
+by right-justifying 8 random ASCII letters into <code>ad_len+4</code> bytes, and <code>rjust</code> does not
+truncate — so &quot;AD length 0&quot; still yields an 8-byte AD (this is fine; the forgery uses the
+<em>same</em> <code>ad</code> as the leak, so it cancels).</li>
+<li><strong>Cross-connection tag pairing is dead</strong> (fresh key, proven) — don&#39;t accumulate or pair
+tags across connections.</li>
+<li><strong>Don&#39;t over-parallelise.</strong> The instance refuses &gt;8 workers; two clean 8-worker sweeps
+already returned zero wins.</li>
+<li><strong>Dead ends, documented so they are not re-run:</strong> 5-tag sweep then linear <code>H</code> solve (the
+<code>len_A·H^2</code> <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> caps at rank 36/64 with transmittable AD lengths — rank 64 needs
+constants ~2^61, i.e. AD lengths ~2^58 bytes, impossible); brute <code>H</code> (2^64); break 3DES
+(2^112+); birthday on 64-bit keystream blocks (only ~250 blocks/connection).</li>
+<li><strong>Artefacts in this folder:</strong> <code>src/crypto-destruction/{encryption.py,server.py,Dockerfile}</code>
+(shipped source, confirmed byte-for-byte against the live service), the exploit harnesses
+listed above, <code>local_persist_server.py</code> + <code>logs/local_exploit.out</code> (persistent-
+key control that <em>does</em> recover <code>H</code> and pull a local flag1), and the proof files
+<code>FLAG1_UNREACHABLE_PROOF.md</code> / <code>flag1_FINAL_verdict.md</code>. Raw run logs are in
+<code>logs/</code> (<code>flag0_rerun.out</code>, <code>sweep_robust.out</code>).</li>
+</ul>
+<h3 id="local-control-re-confirm-the-tooling"><a class="wu-anchor" href="#local-control-re-confirm-the-tooling" aria-hidden="true">#</a>Local control (re-confirm the tooling)</h3>
+<figure class="wu-code" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">FLAG0=<span class="hljs-string">&#x27;PP{local0}&#x27;</span> FLAG1=<span class="hljs-string">&#x27;PP{local1}&#x27;</span> \</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">  socat TCP-LISTEN:20041,fork,reuseaddr EXEC:<span class="hljs-string">&quot;python3 -u local_persist_server.py&quot;</span>   <span class="hljs-comment"># key = bytes(range(24))</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">python3 destruction_persist_test.py 127.0.0.1 20041 8</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-comment">#   WIN on connection #351 (winning tag=e496)</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-comment">#   replay on a FRESH connection -&gt; PP{local0}   =&gt; KEY PERSISTS</span></span></span></code></pre>
+      
+    </figure><p>Same harness against the live host (two clean 393-connection sweeps): zero valid tags ⇒
+per-connection key.</p>
+<h3 id="recommendation-to-the-organisers"><a class="wu-anchor" href="#recommendation-to-the-organisers" aria-hidden="true">#</a>Recommendation to the organisers</h3>
+<p>The challenge&#39;s own Dockerfile (<code>socat … fork</code>) is what removes the key reuse the intended
+<code>hsolve</code> depends on. flag1 is solvable only if <code>H</code> persists across connections (a single
+long-lived server process). flag0 remains the obtainable, validated flag on this
+deployment.</p>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a></li><li><a href="#flags">Flag(s)</a></li><li><a href="#why-flag1-is-unreachable-proof-not-an-excuse">Why flag1 is unreachable (proof, not an excuse)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a><ol class="wu-toc-sub"><li><a href="#local-control-re-confirm-the-tooling">Local control (re-confirm the tooling)</a></li><li><a href="#recommendation-to-the-organisers">Recommendation to the organisers</a></li></ol></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="card-counting.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Card Counting</span></a>
+    <a class="wu-pager-link wu-pager-next" href="diceware.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Diceware</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

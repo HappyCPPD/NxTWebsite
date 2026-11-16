@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Matryoshka · platypwnies 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="Stage 1 decrypts and memfd-executes an embedded ELF; stage 2's reflected CRC-32 password check is affine over GF(2) and solves with linear algebra." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/platypwnies-2026.html">platypwnies-2026</a> <span aria-hidden="true">/</span> <span>matryoshka</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Matryoshka <span class="page-sub">nested ELF, CRC-32 preimage</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">PP{th3r3_1s_4_b1n4ry_1n_my_b1n4ry?!}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>PP{th3r3_1s_4_b1n4ry_1n_my_b1n4ry?!}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A &quot;multi-stage <del>rocket</del> binary&quot; — literally binaries nested inside binaries. Stage 1 is a
+stripped PIE ELF that decrypts a blob from its own <code>.data</code> with a small LCG keystream and
+<code>fexecve</code>s the result from a <code>memfd</code> (never touching disk). Stage 2 asks for a password
+whose check is a <strong>reflected CRC-32</strong> over each 4-byte block. CRC-32 is affine over GF(2),
+so each block&#39;s preimage is a 32×32 linear solve (Gaussian elimination) — no brute force,
+no reversing of the CRC routine beyond recognising it. Password recovered, flag printed.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="stage-1-matryoshka-decrypt-an-embedded-elf"><a class="wu-anchor" href="#stage-1-matryoshka-decrypt-an-embedded-elf" aria-hidden="true">#</a>Stage 1 (<code>matryoshka</code>): decrypt an embedded ELF</h3>
+<p>Stripped PIE ELF. <code>main</code> (0x1080):</p>
+<ol>
+<li>Reads a 32-bit length from <code>.data</code> (vaddr <code>0x4040</code>, value <code>0x25ad8</code>).</li>
+<li>Stream-decrypts the blob at <code>0x4060</code> with a small <strong>LCG-based keystream</strong>:
+<code>edx = 0xed9e231; loop { edx *= 0x7c674e63; k = ((edx&gt;&gt;16) ^ (edx&gt;&gt;8)&amp;0xff) ^ edx ^ (edx&gt;&gt;24); buf[i] ^= k &amp; 0xff }</code></li>
+<li><code>memfd_create(&quot;stage2&quot;)</code>, writes the decrypted blob, <code>fexecve</code>s it (never touches disk).</li>
+</ol>
+<p>Decrypting the blob (file offset of <code>0x4060</code> = <code>0x3020 + 0x40</code> in <code>.data</code>) yields a valid
+ELF = <strong>stage 2</strong> (<code>matryoshka_solve.py: extract_stage2</code>).</p>
+<h3 id="stage-2-password-crc-32-preimages"><a class="wu-anchor" href="#stage-2-password-crc-32-preimages" aria-hidden="true">#</a>Stage 2: password = CRC-32 preimages</h3>
+<p>Prompts <code>Enter password:</code>, hex-decodes the input into a 64-byte buffer, then for every
+4-byte <button type="button" class="wu-gloss" data-def="A byte order where the least-significant byte is stored first.">little-endian</button> block computes <code>fcn.00004628</code> and compares the 4 output bytes
+big-endian against the string <code>&quot;my_c00l_p44sw0rd&quot;</code>, i.e. the four 4-byte words
+<code>&quot;my_c&quot; | &quot;00l_&quot; | &quot;p44s&quot; | &quot;w0rd&quot;</code>.</p>
+<p><code>fcn.00004628</code> is the <strong>standard reflected CRC-32</strong> (the table at <code>0x1b160</code> is the classic
+CRC-32 table, init <code>0xffffffff</code>, final <code>~state</code>). So the check is:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">CRC32(block_bytes_little_endian) == word_target   (as big-endian u32)</code></pre>
+      
+    </figure><h3 id="solving-crc-32-preimages-with-gf2-linear-algebra"><a class="wu-anchor" href="#solving-crc-32-preimages-with-gf2-linear-algebra" aria-hidden="true">#</a>Solving CRC-32 preimages with GF(2) linear algebra</h3>
+<p>CRC-32 is <strong>affine over GF(2)</strong>: <code>crc(x) = M·x ⊕ c</code>, where <code>M</code> is a fixed 32×32 bit matrix
+and <code>c = crc(0)</code>. Build <code>M</code>&#39;s columns from single-bit inputs, then solve <code>M·x = target ⊕ c</code>
+per block with Gaussian elimination → the preimage bytes.</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">c0   = crc(<span class="hljs-string">b&quot;\x00&quot;</span>*<span class="hljs-number">4</span>)</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">cols = [crc((<span class="hljs-number">1</span> &lt;&lt; i).to_bytes(<span class="hljs-number">4</span>, <span class="hljs-string">&quot;little&quot;</span>)) ^ c0 <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">32</span>)]</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">out  = <span class="hljs-string">b&quot;&quot;</span>.join(gf2_solve(cols, t ^ c0).to_bytes(<span class="hljs-number">4</span>, <span class="hljs-string">&quot;little&quot;</span>) <span class="hljs-keyword">for</span> t <span class="hljs-keyword">in</span> targets)</span></span></code></pre>
+      
+    </figure><p>Password (hex): <code>c667c58c3b02d6c91b8def4fdd1bc5f3</code></p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-built_in">echo</span> c667c58c3b02d6c91b8def4fdd1bc5f3 | ./matryoshka</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-comment"># Enter password: Password correct!</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-comment"># Here is your flag: PP{th3r3_1s_4_b1n4ry_1n_my_b1n4ry?!}</span></span></span></code></pre>
+      
+    </figure><p>Solver: <code>matryoshka_solve.py</code> (extracts stage 2, computes the password, feeds it in).
+Verified reproduction:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">$ python3 matryoshka_solve.py
+[+] password: c667c58c3b02d6c91b8def4fdd1bc5f3
+Enter password: Password correct!
+Here is your flag: PP{th3r3_1s_4_b1n4ry_1n_my_b1n4ry?!}</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">PP{th3r3_1s_4_b1n4ry_1n_my_b1n4ry?!}</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong><code>.data</code> file offset vs vaddr.</strong> The length at vaddr <code>0x4040</code> lives at file offset
+<code>0x3020</code>, so the blob at vaddr <code>0x4060</code> is at file offset <code>0x3020 + (0x4060-0x4020)</code>
+= <code>0x3060</code>; getting this mapping wrong silently yields garbage instead of an ELF.</li>
+<li><strong>The keystream is stateful, byte-serial.</strong> It must be applied in order, one <code>edx</code>
+update per byte (a <code>&amp; 0xffffffff</code> mask keeps the 32-bit wrap correct) — do not try to
+vectorise or parallelise it.</li>
+<li><strong>Recognise CRC-32, don&#39;t reverse it.</strong> The win is spotting the reflected CRC-32
+(init <code>0xffffffff</code>, final XOR <code>~state</code>) from the table/structure; once recognised, the
+affine-GF(2) solve is mechanical. Brute-forcing 2^32 per block is infeasible.</li>
+<li><strong>Endianness flips.</strong> The block is ingested little-endian into the CRC but the target
+word is compared big-endian (<code>&quot;my_c&quot;</code> as bytes → u32 BE). Feed the solve the little-endian
+4-byte value and emit little-endian bytes.</li>
+<li><strong>Bash-friendliness.</strong> The password is entered as <strong>hex text</strong> (64 hex chars → 32 bytes),
+not raw bytes; the solver prints the hex form.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#stage-1-matryoshka-decrypt-an-embedded-elf">Stage 1 (matryoshka): decrypt an embedded ELF</a></li><li><a href="#stage-2-password-crc-32-preimages">Stage 2: password = CRC-32 preimages</a></li><li><a href="#solving-crc-32-preimages-with-gf2-linear-algebra">Solving CRC-32 preimages with GF(2) linear algebra</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="legacy-it.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Legacy IT</span></a>
+    <a class="wu-pager-link wu-pager-next" href="old-trusty.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Old Trusty</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

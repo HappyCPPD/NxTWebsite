@@ -168,6 +168,7 @@ ${jsTags(prefix)}
 
 const catLabel = {
   ai: 'AI', pwn: 'pwn', rev: 'rev', crypto: 'crypto', misc: 'misc', web: 'web', forensics: 'forensics', osint: 'osint',
+  blockchain: 'blockchain', ad: 'AD',
 };
 
 /* Inner <span>s for a result scoreline. `placeClass` adds the .is-place hook
@@ -299,7 +300,7 @@ function buildHome() {
   injectMarkers('index.html', { css: cssLinks(''), js: jsTags('') }, '');
 }
 
-const CAT_ORDER = ['web', 'pwn', 'rev', 'crypto', 'forensics', 'osint', 'ai', 'misc'];
+const CAT_ORDER = ['web', 'pwn', 'blockchain', 'rev', 'crypto', 'forensics', 'osint', 'ad', 'ai', 'misc'];
 
 /* ---------- writeups index + one page per competition ---------- */
 const eventsNewestFirst = () =>

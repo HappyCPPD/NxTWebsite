@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PlatyLocker · platypwnies 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A ransomware contract keeps the RSA private exponent in a 'private' storage slot; eth_getStorageAt reads it and the AES file key decrypts directly." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/platypwnies-2026.html">platypwnies-2026</a> <span aria-hidden="true">/</span> <span>platylocker</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>PlatyLocker <span class="page-sub">private storage is still readable</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-blockchain">blockchain</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">PP{pr1v4t3_15_n0t_s3cr3t::nc8axkA1O7Db}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>PP{pr1v4t3_15_n0t_s3cr3t::nc8axkA1O7Db}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The ransomware contract <code>Chal</code> keeps the RSA <strong>private exponent on chain</strong>, declared
+<code>bytes private privateExponent</code>. Solidity&#39;s <code>private</code> keyword only suppresses the
+auto-generated getter — the value still lives in contract storage and is readable by anyone
+with an RPC endpoint via <code>eth_getStorageAt</code>. With <code>(n, e, d, c)</code> all public we decrypt the
+AES file key ourselves (<code>key = c^d mod n</code>, lowest 32 bytes), check
+<code>keccak256(key) == keyHash</code>, and call <code>restoreFiles(key)</code>. No ransom is ever paid.</p>
+<p>Win condition: <code>Setup.isSolved()</code> → <code>TARGET.filesRestored() == true</code>.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<p>Source: <code>contracts/Chal.sol</code>, <code>contracts/Setup.sol</code>, <code>service/locker_operator.py</code>, exploit
+<code>platylocker_exploit.py</code>.</p>
+<h3 id="step-1-the-secret-key"><a class="wu-anchor" href="#step-1-the-secret-key" aria-hidden="true">#</a>Step 1 — the &quot;secret&quot; key</h3>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">solidity</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-solidity">bytes public modulus;
+bytes public publicExponent;
+bytes private privateExponent; // private, so only the contract can use it
+bytes public encryptedKey;     // your AES file key, encrypted with our public key
+bytes32 public keyHash;
+bool public filesRestored;</code></pre>
+      
+    </figure><p><code>private</code> is not a confidentiality mechanism: storage is public. <code>service/locker_operator.py</code>
+shows how an RSA-1024 key pair is generated per victim and pushed on chain:</p>
+<figure class="wu-code" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">e = <span class="hljs-number">65537</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">p, q = getPrime(BITS // <span class="hljs-number">2</span>), getPrime(BITS // <span class="hljs-number">2</span>)   <span class="hljs-comment"># BITS = 1024</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">phi = (p - <span class="hljs-number">1</span>) * (q - <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">n = p * q</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">d = inverse(e, phi)</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">aes_key = os.urandom(<span class="hljs-number">32</span>)</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">c = <span class="hljs-built_in">pow</span>(<span class="hljs-built_in">int</span>.from_bytes(aes_key, <span class="hljs-string">&quot;big&quot;</span>), e, n)</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">chal.functions.initialize(to_bytes(n), e.to_bytes(<span class="hljs-number">3</span>, <span class="hljs-string">&quot;big&quot;</span>), to_bytes(d),</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">                          to_bytes(c), Web3.keccak(aes_key))</span></span></code></pre>
+      
+    </figure><p>The <code>modexp</code> precompile is only used by <code>_decrypt()</code> inside <code>payRansom()</code> (which demands
+1000 ETH) — irrelevant, since we hold <code>d</code> directly.</p>
+<h3 id="step-2-leak-d-from-storage"><a class="wu-anchor" href="#step-2-leak-d-from-storage" aria-hidden="true">#</a>Step 2 — leak <code>d</code> from storage</h3>
+<p><code>Chal</code>&#39;s storage layout is fixed and known:</p>
+<table>
+<thead>
+<tr>
+<th>slot</th>
+<th>variable</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td><code>modulus</code> (<code>bytes</code>)</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>publicExponent</code> (<code>bytes</code>)</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong><code>privateExponent</code> (<code>bytes</code>)</strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>encryptedKey</code> (<code>bytes</code>)</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>keyHash</code> (<code>bytes32</code>)</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>filesRestored</code> (<code>bool</code>)</td>
+</tr>
+</tbody></table>
+<p>A <code>bytes</code> value uses the long encoding when <code>len &gt;= 32</code>: the slot holds <code>2*len + 1</code>, and the
+payload lives at <code>keccak256(slot)</code> (spanning consecutive slots). The exploit&#39;s
+<code>read_long_bytes()</code> handles both encodings and pulls <code>d</code> out of slot 2:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">d_bytes = read_long_bytes(w3, target_addr, SLOT_PRIVATE_EXPONENT)   <span class="hljs-comment"># SLOT_PRIVATE_EXPONENT = 2</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">d = <span class="hljs-built_in">int</span>.from_bytes(d_bytes, <span class="hljs-string">&quot;big&quot;</span>)</span></span></code></pre>
+      
+    </figure><h3 id="step-3-decrypt-the-aes-key-and-restore"><a class="wu-anchor" href="#step-3-decrypt-the-aes-key-and-restore" aria-hidden="true">#</a>Step 3 — decrypt the AES key and restore</h3>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">n = <span class="hljs-built_in">int</span>.from_bytes(chal.functions.modulus().call(), <span class="hljs-string">&quot;big&quot;</span>)</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">c = <span class="hljs-built_in">int</span>.from_bytes(chal.functions.encryptedKey().call(), <span class="hljs-string">&quot;big&quot;</span>)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">key_int = <span class="hljs-built_in">pow</span>(c, d, n)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">key = (key_int % (<span class="hljs-number">1</span> &lt;&lt; <span class="hljs-number">256</span>)).to_bytes(<span class="hljs-number">32</span>, <span class="hljs-string">&quot;big&quot;</span>)</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">assert</span> Web3.keccak(key) == chal.functions.keyHash().call()   <span class="hljs-comment"># sanity check</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">send(w3, acct, chal.functions.restoreFiles(key))</span></span></code></pre>
+      
+    </figure><p><code>keyHash</code> (also public) is used purely as a self-check that the decryption is correct before
+sending the transaction.</p>
+<h3 id="run"><a class="wu-anchor" href="#run" aria-hidden="true">#</a>Run</h3>
+<figure class="wu-code" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">RPC_URL=http://127.0.0.1:8545/&lt;uuid&gt; \</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">PRIVATE_KEY=&lt;player key&gt; \</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">SETUP_ADDRESS=&lt;setup addr&gt; \</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">FLAG=<span class="hljs-string">&#x27;PP{pr1v4t3_15_n0t_s3cr3t::nc8axkA1O7Db}&#x27;</span> \</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">python3 platylocker_exploit.py</span></span></code></pre>
+      
+    </figure><h3 id="expected-output"><a class="wu-anchor" href="#expected-output" aria-hidden="true">#</a>Expected output</h3>
+<p>No raw run log was retained; below is the literal format of the script&#39;s <code>print</code> statements
+(not a captured transcript).</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">[*] n = 1024 bits, e = 65537, c = 1024 bits
+[+] leaked private exponent from slot 2 (128 bytes)
+[+] AES file key recovered: &lt;64 hex chars&gt;
+[+] restoreFiles() sent, filesRestored = True
+[+] isSolved() = True
+FLAG: PP{pr1v4t3_15_n0t_s3cr3t::nc8axkA1O7Db}</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">PP{pr1v4t3_15_n0t_s3cr3t::nc8axkA1O7Db}</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong><code>private</code> ≠ secret.</strong> The core lesson: Solidity visibility only affects the autogenerated
+ABI getter, never storage confidentiality. <code>eth_getStorageAt</code> on the right slot returns the
+value.</li>
+<li><strong>Long-bytes storage layout.</strong> The <code>bytes</code> values here are ≥ 32 bytes so they use the
+<code>2*len+1</code> / <code>keccak256(slot)</code> long encoding, not the short in-slot encoding. Getting this
+wrong silently returns garbage. <code>read_long_bytes()</code> handles both.</li>
+<li><strong>Slot order matters.</strong> The slot number depends on declaration order. Slot 2 is
+<code>privateExponent</code> <em>because</em> <code>modulus</code> is declared first, then <code>publicExponent</code>; any extra
+state variable inserted earlier shifts it.</li>
+<li><strong><code>key</code> is the low 256 bits of the modexp result.</strong> The contract itself takes
+<code>mload(add(result, mload(result)))</code> (the trailing 32 bytes); the exploit mirrors this with
+<code>key_int % (1 &lt;&lt; 256)</code>.</li>
+<li><strong><code>initialize()</code> is operator-gated and one-shot</strong> (<code>require(modulus.length == 0)</code>), so the
+values are fixed once the operator sets up the victim.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#step-1-the-secret-key">Step 1 — the &quot;secret&quot; key</a></li><li><a href="#step-2-leak-d-from-storage">Step 2 — leak d from storage</a></li><li><a href="#step-3-decrypt-the-aes-key-and-restore">Step 3 — decrypt the AES key and restore</a></li><li><a href="#run">Run</a></li><li><a href="#expected-output">Expected output</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="old-trusty.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Old Trusty</span></a>
+    <a class="wu-pager-link wu-pager-next" href="platypals.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">PlatyPals</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

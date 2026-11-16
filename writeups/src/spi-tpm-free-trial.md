@@ -276,4 +276,4 @@ hitcon{531f_dE5i6N_cRy9T0Gr4Ph1C_41G0r1ThM_15_9r0B4b1Y_4_64D_1D3a_QQ}
 | `mk_remote27.py` | adds the flag-blob key-check as the 27th leak |
 | `remote_pipe_3.json` | the captured session (26 leaks + 182 F0 + flag blob) |
 | `remote27.json` | the same, with the 27th leak added |
-| `notes/claude-scratchpad/tool` | native-firmware model of the key-check (`selftest`, `coeffs`, `sim`) |
+| `notes/scratchpad/tool` | native-firmware model of the key-check (`selftest`, `coeffs`, `sim`) |

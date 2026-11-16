@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Diceware · platypwnies 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A password manager fetches diceware words from a PIR service. An attacker-controlled wordlist URL, a world-readable tmp directory and a discarded-key decode oracle give three flags." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/platypwnies-2026.html">platypwnies-2026</a> <span aria-hidden="true">/</span> <span>diceware</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Diceware <span class="page-sub">PIR integration bugs, three flags</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">PP{y0u_4r3_7h3_5rv3r_n0w::LEKgDiYHMyGN}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>PP{y0u_4r3_7h3_5rv3r_n0w::LEKgDiYHMyGN}</code></p>
+</blockquote>
+<p><em>Three flags, three independent breaks of a PIR-backed password manager — every one at the integration layer, never the (genuinely sound) crypto.</em></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A &quot;privacy-preserving&quot; password manager: a Flask app (<code>:8081</code>) that generates diceware
+passphrases by fetching each word from a separate Rust <strong>single-server PIR</strong> service
+(<code>:8080</code>). Three independent bugs, one per flag.</p>
+<ol>
+<li><p><strong>(warmup)</strong> <code>POST /reset_password</code> takes the <em>wordlist URL</em> straight from the request
+body. That URL is where the app is supposed to fetch words, so the attacker becomes the
+PIR <strong>server</strong>. In the InsPIR/Paillier scheme the server homomorphically combines the
+client&#39;s one-hot ciphertexts; because we know the client&#39;s public modulus <code>n</code> we can
+fabricate ciphertexts that the client&#39;s <code>extract</code> decrypts to <strong>any word we like</strong>.
+The app then stores that word as the user&#39;s <em>main password</em> → we can set the password
+of any user except <code>FlagUser</code> and log in.</p>
+</li>
+<li><p><strong>(user)</strong> The wordlist server never deletes its per-request files and serves its whole
+root (which contains <code>tmp/</code>) statically — <code>GET /tmp/</code> leaks <strong>every PIR query ever
+made</strong>, including the six used to build <code>FlagUser</code>&#39;s password. The app also gives us a
+Paillier <strong>decryption <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button></strong> (<code>/reset_password</code> stores the decrypted plaintext in an
+entry we can read). One call decrypts a whole batch at once, because Paillier
+decryption is a group homomorphism: <code>D(∏ ct_i^{w_i}) = Σ w_i·D(ct_i)</code>. Choosing
+<code>w_i = (0x30+pos_i)·256^i</code> packs the recovered one-hot positions into 24 ASCII bytes.</p>
+</li>
+<li><p><strong>(admin)</strong> <code>Flask</code>&#39;s <code>SECRET_KEY</code> is the <strong>admin</strong> diceware passphrase
+(<code>generate_password(CLIENT_ADMIN, …)</code>). <code>POST /_app_key</code> runs the same generation with
+<em>our</em> wordlist URL and throws the plaintext away — but <code>look_up_word</code> aborts the whole
+loop on the first word whose decrypted bytes are not valid UTF-8 (<code>.decode()</code> raises).
+Replying <code>ct_j · E(0x7f)</code> decrypts to <code>0x7f</code> (valid) or <code>0x80</code> (<strong>invalid</strong> UTF-8), so
+the number of POSTs we receive equals <code>hot_index + 1</code> — a decryption oracle for the
+admin key. 24 calls → 6 words → forge a Flask session with <code>is_admin=True</code> → <code>GET /flag</code>.</p>
+</li>
+</ol>
+<p>The underlying PIR scheme itself is sound; every break is at the <em>integration</em> layer
+(attacker-controlled wordlist URL, static file server exposing <code>tmp/</code>, discarded plaintext</p>
+<ul>
+<li>a decode-error oracle).</li>
+</ul>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<p>Exploit: <code>diceware_exploit.py</code> (needs <code>--web</code>, <code>--wl</code>, <code>--listen-port</code>,
+<code>--callback-url</code> — the URL the challenge container can reach you on).</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">python3 diceware_exploit.py \</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    --web http://TARGET:8081 --wl http://TARGET:8080 \</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    --listen-port 9090 --callback-url https://my-tunnel.example.com</span></span></code></pre>
+      
+    </figure><h3 id="0-the-target"><a class="wu-anchor" href="#0-the-target" aria-hidden="true">#</a>0. The target</h3>
+<p><code>web/app/diceware.py</code>:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">generate_password</span>(<span class="hljs-params">client_name, wordlist</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    words = [look_up_word(client_name, [secrets.choice(DICE) <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(DICE_COUNT)], wordlist).decode()</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">             <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(PASSPHRASE_LENGTH)]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-string">&#x27; &#x27;</span>.join(words)</span></span></code></pre>
+      
+    </figure><p><code>PASSPHRASE_LENGTH = 6</code>, <code>DICE_COUNT = 4</code>, dice ∈ {1..6}. <code>look_up_word</code> shells out to
+<code>inspire query &lt;client.bin&gt; /dev/stdout d0-1 d1-1 d2-1 d3-1</code> to produce a <strong>postcard-
+serialized Paillier one-hot query</strong>, POSTs it to <code>wordlist</code>, and pipes the response back
+through <code>inspire extract</code>, which decrypts and returns the word. <code>generate_client</code> makes one
+2048-bit Paillier keypair per client (<code>admin</code>, <code>users</code>).</p>
+<h3 id="1-warmup-be-the-pir-server"><a class="wu-anchor" href="#1-warmup-be-the-pir-server" aria-hidden="true">#</a>1. Warmup — be the PIR server</h3>
+<p>The one-hot query is <code>4</code> selectors of length <code>6</code>; selector <em>s</em> contains 6 ciphertexts, the
+<code>roll-1</code>-th of which encrypts <code>1</code>, the rest <code>0</code>. The server is supposed to reply with
+<code>∑_s c_{s,hot}</code> (the plaintext of <em>its</em> DB slot). Paillier is additively homomorphic with
+<code>g = n+1</code>, so <code>E(x) = E(1)^x mod n²</code>. We have <code>n</code> from the query, and multiplying the six
+ciphertexts of a selector gives <code>E(1)</code> for that selector. Therefore:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">E1  = prod(selectors[<span class="hljs-number">0</span>]) % n2          <span class="hljs-comment"># == E(1)</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">cts = [<span class="hljs-built_in">pow</span>(E1, <span class="hljs-number">1</span>, n2)]*<span class="hljs-number">7</span> + [<span class="hljs-built_in">pow</span>(E1, t, n2)]   <span class="hljs-comment"># decode() -&gt; plaintext t</span></span></span></code></pre>
+      
+    </figure><p><code>inspire extract</code> decodes these 8 ciphertexts into the integer <code>t</code>, which becomes the word
+bytes. So we reply with 8 ciphertexts that turn into any chosen string.</p>
+<p><code>/reset_password</code> accepts the wordlist URL and calls <code>generate_password(CLIENT_USERS, url)</code>
+— six words, all from our server. We return <code>&quot;pwnednow&quot;</code> six times, so the stored main
+password is <code>&quot;pwnednow pwnednow pwnednow pwnednow pwnednow pwnednow&quot;</code>. It refuses
+<code>username == &quot;FlagUser&quot;</code> (403), but <strong><code>&quot;Warmup User&quot;</code> is fair game</strong>. Log in with the
+known password → the warmup flag is in the warmup user&#39;s entries.</p>
+<h3 id="2-user-leak-tmp-then-one-shot-decrypt-the-batch"><a class="wu-anchor" href="#2-user-leak-tmp-then-one-shot-decrypt-the-batch" aria-hidden="true">#</a>2. User — leak <code>tmp/</code>, then one-shot decrypt the batch</h3>
+<p><code>wordlist_server/src/main.rs</code> writes every query to <code>tmp/&lt;8rand&gt;.query</code> and never unlinks
+it, and it serves the whole root statically:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">rust</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-rust">actix_files::Files::new(&quot;/&quot;, &amp;params.root)
+    .show_files_listing()      // /tmp/ is listable
+    .use_hidden_files()        // dotfiles too</code></pre>
+      
+    </figure><p><code>root</code> is <code>.</code> = <code>/var/www</code>, which contains <code>tmp/</code>. So:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">curl http://TARGET:8080/tmp/ | grep -o <span class="hljs-string">&#x27;/tmp/[a-z0-9]*\.query&#x27;</span></span></span></code></pre>
+      
+    </figure><p>gives every PIR query ever made — group them by modulus <code>n</code> (each client has its own key).
+<code>FlagUser</code>&#39;s password was generated with the <code>users</code> client, so its 6 queries are right
+there.</p>
+<p>Now the decryption oracle: <code>/reset_password</code> accepts a <code>wordlist</code> URL, decrypts into a
+value, and <strong>stores it in our own entry list</strong>, which we can read:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">app.reset_password(app.user, {<span class="hljs-string">&quot;kind&quot;</span>: <span class="hljs-string">&quot;decrypt&quot;</span>, <span class="hljs-string">&quot;ct&quot;</span>: c})</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">digits = re.findall(<span class="hljs-string">r&quot;New main password from[^&lt;]*&lt;/b&gt;: &lt;code&gt;(.*?)&lt;/code&gt;&quot;</span>, app.entries())</span></span></code></pre>
+      
+    </figure><p><code>inspire extract</code> decrypts with the <em>users</em> client key. Decryption is a group
+homomorphism, so feeding it <code>∏ ct_i^{w_i}</code> yields <code>Σ w_i·D(ct_i)</code>. Each query&#39;s 6
+ciphertexts are the one-hot vector for that word; its plaintext is <code>1</code> at the hot slot. To
+learn all four digits of a word at once we weight slot <code>i</code> of selector <code>s</code> of query <code>q</code> by
+<code>(0x30 + i)·256^(4q+s)</code>. The sum then is a 24-byte <button type="button" class="wu-gloss" data-def="A byte order where the least-significant byte is stored first.">little-endian</button> ASCII string
+<code>&quot;dddddddd…&quot;</code> where each group of 4 chars is a word&#39;s dice rolls:</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">c = <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">for</span> q,(name,sel,ts) <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(user_q[:<span class="hljs-number">6</span>]):</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    <span class="hljs-keyword">for</span> s <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-built_in">len</span>(sel)):</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">        <span class="hljs-keyword">for</span> i,ct <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(sel[s]):</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">            c = c * <span class="hljs-built_in">pow</span>(ct, (<span class="hljs-number">0x30</span>+i) * (<span class="hljs-number">256</span> ** (<span class="hljs-number">4</span>*q+s)), n2) % n2</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">app.reset_password(app.user, {<span class="hljs-string">&quot;kind&quot;</span>:<span class="hljs-string">&quot;decrypt&quot;</span>,<span class="hljs-string">&quot;ct&quot;</span>:c})</span></span></code></pre>
+      
+    </figure><p>Decode <code>digits</code> → 6 words (via <code>index = d0*216 + d1*36 + d2*6 + d3</code> into
+<code>eff_short_wordlist_1.txt</code>) → <code>FlagUser</code>&#39;s password. <strong>The 6-word order is ambiguous</strong>
+(<code>Last-Modified</code> has 1-second resolution, so several queries share a timestamp), so we try
+the recovered order then all <code>6! = 720</code> permutations until <code>/login</code> as <code>FlagUser</code>
+succeeds.</p>
+<h3 id="3-admin-turn-throw-the-key-away-into-a-key-oracle"><a class="wu-anchor" href="#3-admin-turn-throw-the-key-away-into-a-key-oracle" aria-hidden="true">#</a>3. Admin — turn &quot;throw the key away&quot; into a key oracle</h3>
+<p><code>app.py</code>:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-meta">@app.post(<span class="hljs-params"><span class="hljs-string">&#x27;/_app_key&#x27;</span></span>)</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">_WIP_app_key</span>():</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    generate_password(CLIENT_ADMIN, <span class="hljs-built_in">str</span>(request.form.get(<span class="hljs-string">&#x27;wordlist&#x27;</span>, DEFAULT_WORDLIST)))</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-keyword">raise</span> NotImplementedError(<span class="hljs-string">&quot;changing the app key not implemented&quot;</span>)</span></span></code></pre>
+      
+    </figure><p><code>SECRET_KEY</code> was set at boot to the <strong>admin</strong> passphrase. <code>/_app_key</code> regenerates it with
+our URL and discards the plaintext — but <code>generate_password</code> aborts on the first word whose
+extract output fails <code>bytes.decode()</code> (invalid UTF-8), and we control the decrypted bytes.</p>
+<p>Reply <code>ct_j · E(0x7f)</code> so the plaintext is <code>0x7f</code> (valid ASCII) or <code>0x80</code> (invalid UTF-8),
+and the loop stops at the hot word:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">ct = (leaked_ct_for_slot_j * <span class="hljs-built_in">pow</span>(E1, <span class="hljs-number">0x7f</span>, n2)) % n2</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">cts = encode_decrypt(n2, n, E1, ct)   <span class="hljs-comment"># decode() -&gt; 0x7f + (0 if cold, 1 if hot)</span></span></span></code></pre>
+      
+    </figure><p>The number of POSTs we receive before the connection dies equals <code>hot_index + 1</code>, i.e. the
+dice value of that position. 24 calls (4 dice positions × 6 words) recover the entire
+passphrase word-by-word — again with one permutation check, this time via the flag:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">ck = forge_session(<span class="hljs-string">&quot; &quot;</span>.join(cand), {<span class="hljs-string">&quot;user_name&quot;</span>: <span class="hljs-string">&quot;admin&quot;</span>, <span class="hljs-string">&quot;is_admin&quot;</span>: <span class="hljs-literal">True</span>})</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">requests.get(WEB + <span class="hljs-string">&quot;/flag&quot;</span>, cookies={<span class="hljs-string">&quot;session&quot;</span>: ck})</span></span></code></pre>
+      
+    </figure><p>Flask signs its session cookie with <code>URLSafeTimedSerializer(SECRET_KEY, salt=&quot;cookie-session&quot;, signer_kwargs={&quot;key_derivation&quot;:&quot;hmac&quot;,&quot;digest_method&quot;:hashlib.sha1})</code> — <code>is_admin=True</code>
+gets us the admin flag.</p>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flags</h2>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-11" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-11"><code class="language-text">PP{y0u_4r3_7h3_5rv3r_n0w::LEKgDiYHMyGN}          # warmup
+PP{k3y_r3u53_41l0wS_r3sp0ns3_r3u5e::JsvKvFPyfnuK}  # user
+PP{g00d_r34ct10n_71m3::IvJY5DkQH3VN}              # admin</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong><code>FlagUser</code> is the one user you cannot reset</strong> (<code>reset_password</code> 403s on it) — that is
+precisely why the user flag needs the <code>tmp/</code> leak + decryption oracle instead of the
+warmup trick.</li>
+<li><strong>Query-format decoding.</strong> The query is <code>postcard</code>-serialized: a varint modulus, a varint
+count of selectors, each a varint length then varint-limb <code>BigUint</code>s (32-bit limbs). The
+exploit re-implements <code>rd_varint</code>/<code>rd_biguint</code>/<code>wr_biguint</code> and the <code>Response::Ok</code> framing
+(<code>0</code> ⇒ Ok, then <code>len</code>, then each ciphertext).</li>
+<li><strong><code>encode_decrypt</code>.</strong> To make <code>decode()</code> evaluate <code>D(ct)</code>, pass ciphertexts
+<code>E(1)^{A}</code> and <code>E(1)^{B}</code> at the two slots where <code>decode</code> splits a ciphertext into
+<code>A = ct mod n</code>, <code>B = ct // n mod n</code> — matching the InsPIR decomposition of product
+ciphertexts.</li>
+<li><strong>Word ordering is not recoverable from the leak.</strong> <code>use_last_modified(true)</code> gives
+1-second mtime resolution, so ties are common; brute the ≤720 permutations and let the
+login (or the <code>/flag</code> fetch) confirm. Picking the password from the entries page rather
+than assuming order saves a lot of grief.</li>
+<li><strong>Rate limiting on the wordlist server</strong> (<code>--rate-interval 60 --rate-burst 20</code>): the
+admin stage makes <code>4·6 = 24</code> <code>/reset</code>-style calls. Batch/reuse a connection and expect
+occasional <code>429</code>s; retry rather than assume the oracle misread.</li>
+<li><strong>Everything is per-client.</strong> Group leaked queries by modulus, not by filename; the
+<code>users</code> and <code>admin</code> clients have distinct keys and must not be mixed.</li>
+<li>The PIR crypto (<code>inspire/src/{pir,pallier}.rs</code>) is genuinely a correct InsPIR/Paillier
+implementation — unlike the challenger&#39;s claim that &quot;the database server can be
+fully untrusted&quot;, <em>the client</em> trusting the server&#39;s URL and the <em>file server</em> exposing
+<code>tmp/</code> are what broke it.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#0-the-target">0. The target</a></li><li><a href="#1-warmup-be-the-pir-server">1. Warmup — be the PIR server</a></li><li><a href="#2-user-leak-tmp-then-one-shot-decrypt-the-batch">2. User — leak tmp/, then one-shot decrypt the batch</a></li><li><a href="#3-admin-turn-throw-the-key-away-into-a-key-oracle">3. Admin — turn &quot;throw the key away&quot; into a key oracle</a></li></ol></li><li><a href="#flags">Flags</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="destruction.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">DEStruction</span></a>
+    <a class="wu-pager-link wu-pager-next" href="fishies.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Fishies</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

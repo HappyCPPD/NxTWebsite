@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>brew&amp;drew · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="Six large integers are Tupper's-formula k-values; dividing by 17 and plotting the bits draws a conversation whose fifth line is the flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>brew-drew</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>brew&amp;drew <span class="page-sub">Tupper's formula bitmaps</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{0bV_DUHHH?}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{0bV_DUHHH?}</code></p>
+</blockquote>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>Two &quot;twins&quot;, brew and drew, exchange messages using a &quot;weird crypto-scheme&quot;; we are
+given the log of the start of the conversation (<code>logged_convo.txt</code>) — six decimal
+integers of about 1750 bits each, alternating between <code>brew:</code> and <code>drew:</code>. There is no
+modulus, no exponent and no key, so it is not RSA or any recognisable public-key scheme.</p>
+<p>Every integer is divisible by 17, and written in base <code>2^17</code> its digits form short
+zero-separated groups that are frequently palindromes (<code>[255, 8, 8, 8, 255]</code>,
+<code>[60, 66, 129, 66, 60]</code>, ...). That is the tell: those are not ciphertext values, they
+are <strong>pixel columns of a 17-pixel-tall bitmap</strong>, and a number that is a multiple of 17
+and encodes a 17-row bitmap is a <code>k</code> value for <strong>Tupper&#39;s self-referential formula</strong>.
+Divide each integer by 17 and plot bit <code>17·x + y</code> as pixel <code>(x, y)</code> and the conversation
+renders as text; the fifth message is the flag.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<p>Challenge text:</p>
+<blockquote>
+<p>These two twins brew and drew are communicating, they talk less but when they do they
+use weird crypto-schemes, we tried to log the start of it.</p>
+</blockquote>
+<p><code>logged_convo.txt</code> is six integers (~1750 bits each), alternating <code>brew:</code> / <code>drew:</code>
+(reproduced from the source; e.g. message 0):</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">brew: 67161698341499273473130612306146733024555466385860729723346090404726176712549130561136564864203014586108687528049491278170399549234008024936662539474839813095021853123049009515318419284563761120399302300267076908609673368404248510243718305104348411717650704764669796106604722535632982630780869591798575223735053654595927489248364976283512057628272625018946470852738648372325263973159578148355292997476818596612498074652321259577914963043066083063026799152721673976252322137738314007095766723742331354672274472047108502281256960</code></pre>
+      
+    </figure><h3 id="1-what-the-numbers-look-like"><a class="wu-anchor" href="#1-what-the-numbers-look-like" aria-hidden="true">#</a>1. What the numbers look like</h3>
+<p>The useful observations are all about the number 17:</p>
+<ul>
+<li>Every integer is divisible by 17.</li>
+<li>Pairwise GCDs are only <code>2^k · 17^m</code>, so there are no shared primes to exploit (no
+hidden RSA structure).</li>
+<li>The binary autocorrelation of each integer peaks at multiples of 17.</li>
+<li>Written in base <code>2^17</code>, the digits form short zero-separated groups that are often
+palindromes, such as <code>[255, 8, 8, 8, 255]</code> and <code>[60, 66, 129, 66, 60]</code>.</li>
+</ul>
+<p>That last point is what gives it away. <code>255, 8, 8, 8, 255</code> is not ciphertext — it is the
+letter <strong>H</strong> drawn as five pixel columns: a full bar, three columns with one middle
+pixel, and another full bar. <code>60, 66, 129, 66, 60</code> is an <strong>O</strong>. The palindromes are just
+letters that are left-right symmetric, and the repeated groups are repeated letters.</p>
+<p>A number that is a multiple of 17 and encodes a bitmap 17 pixels tall is Tupper&#39;s
+formula.</p>
+<h3 id="2-tupper39s-self-referential-formula"><a class="wu-anchor" href="#2-tupper39s-self-referential-formula" aria-hidden="true">#</a>2. Tupper&#39;s self-referential formula</h3>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">1/2 &lt; floor( mod( floor(y/17) · 2^(-17·floor(x) - mod(floor(y), 17)), 2 ) )</code></pre>
+      
+    </figure><p>Plotted over <code>0 ≤ x &lt; 106</code> and <code>k ≤ y &lt; k + 17</code>, the formula draws a 106×17 bitmap.
+Stripped of the notation, it says:</p>
+<blockquote>
+<p>pixel <code>(x, y)</code> is on when bit <code>17·x + y</code> of <code>k / 17</code> is set.</p>
+</blockquote>
+<p>So <code>k</code> is the bitmap read column by column, multiplied by 17. Decoding is a division and
+a bit test.</p>
+<h3 id="3-solve"><a class="wu-anchor" href="#3-solve" aria-hidden="true">#</a>3. Solve</h3>
+<figure class="wu-code" data-lines="16">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> re</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">from</span> PIL <span class="hljs-keyword">import</span> Image</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">ns = [<span class="hljs-built_in">int</span>(x) <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> re.findall(<span class="hljs-string">r&quot;\d{50,}&quot;</span>, <span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;logged_convo.txt&quot;</span>).read())]</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">S = <span class="hljs-number">8</span>  <span class="hljs-comment"># pixel scale</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">im = Image.new(<span class="hljs-string">&quot;L&quot;</span>, (<span class="hljs-number">106</span> * S, <span class="hljs-built_in">len</span>(ns) * <span class="hljs-number">19</span> * S), <span class="hljs-number">255</span>)</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-keyword">for</span> i, k <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(ns):</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> k % <span class="hljs-number">17</span> == <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    N = k // <span class="hljs-number">17</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">106</span>):</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">        <span class="hljs-keyword">for</span> y <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">17</span>):</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">            <span class="hljs-keyword">if</span> (N &gt;&gt; (<span class="hljs-number">17</span> * x + y)) &amp; <span class="hljs-number">1</span>:</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">                X, Y = <span class="hljs-number">105</span> - x, i * <span class="hljs-number">19</span> + <span class="hljs-number">1</span> + y</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">                im.paste(<span class="hljs-number">0</span>, (X * S, Y * S, X * S + S, Y * S + S))</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">im.save(<span class="hljs-string">&quot;out.png&quot;</span>)</span></span></code></pre>
+      
+    </figure><p>The <code>105 - x</code> is the usual Tupper mirroring. Without it the text comes out reversed.</p>
+<h3 id="4-output"><a class="wu-anchor" href="#4-output" aria-hidden="true">#</a>4. Output</h3>
+<table>
+<thead>
+<tr>
+<th>Speaker</th>
+<th>Message</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>brew</td>
+<td>Hi! HOW ARE YOU?</td>
+</tr>
+<tr>
+<td>drew</td>
+<td>I AM SCARED ☹</td>
+</tr>
+<tr>
+<td>brew</td>
+<td>WHY???</td>
+</tr>
+<tr>
+<td>drew</td>
+<td>Is This Safe?</td>
+</tr>
+<tr>
+<td>brew</td>
+<td><code>d4rk{0bV_DUHHH?}</code></td>
+</tr>
+<tr>
+<td>drew</td>
+<td>Ok! Thanks ☺</td>
+</tr>
+</tbody></table>
+<p>The <code>0</code> is a slashed zero in the bitmap, and the <code>b</code> has a full-height ascender, so
+neither is ambiguous once rendered.</p>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">d4rk{0bV_DUHHH?}</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<p>The sources record a substantial amount of time spent on a wrong approach before the
+&quot;it&#39;s a picture&quot; realisation. This section keeps that record, because the lesson is the
+point.</p>
+<ul>
+<li><strong>What went wrong first.</strong> A lot of effort went into treating the integers as
+ciphertext: factoring the cofactors, batch GCD, recurrences, XOR and affine byte
+transforms, and trying to deconvolve the base-<code>2^17</code> digits against an unknown
+&quot;kernel&quot;. The structure had already been found (17, base <code>2^17</code>, palindromic digit
+groups), but it was read as algebra instead of as a picture.</li>
+<li><strong>The lesson.</strong> Print the bits as a grid <em>before</em> reaching for number theory.
+Palindromic digit groups in a fixed-width base are a strong hint that you are looking
+at glyph columns.</li>
+<li><strong>The structural characterisation was correct but incomplete.</strong> The deep-analysis
+notes (<code>brewdrew_hz_NOTES.md</code>) had already proven: <code>v2(n) = 448, 686, 1093, 837, 161, 840</code>; every <code>n</code> divisible by 17 (with <code>X0</code>, <code>X2</code> divisible by <code>17^2</code>); pairwise GCDs
+only <code>2^min(v2) · 17^(0..2)</code>; binary autocorrelation peaking at multiples of 17; and
+base-<code>2^17</code> digits containing zero-separated palindromic words. It then concluded the
+message was a <em>multiplicative convolution</em> <code>W&#39; = M (*) K</code> with an unknown kernel <code>K</code>,
+and stalled trying to deconvolve it — the flag was not recovered on that branch.</li>
+<li><strong>The dead ends, concretely.</strong> The notes list the failed attacks, all reproducible in
+the <code>brewdrew_hz*.py</code> scripts: gcd / shared-prime / batch-GCD; recurrences
+(<code>x^2 mod N</code>, <code>x^e mod N</code>, LCG, XOR shifts); byte/digit extraction in bases 2..1024 in
+both orders (no ASCII, no <code>d4rk</code>); interleave/spread extraction (bit strides 2..178),
+complement and bit/byte/nibble reversals; affine byte transforms per number
+(<code>x·a⁻¹+b mod 256</code>) and repeating-key XOR/ADD/SUB; base64 packing of 12-bit units and
+12..17-bit re-packing; multiplicative kernels (<code>2^k ± 1</code>, repunits, <code>B^t ± 1</code>); and
+round-pair combinations (sum/diff/xor/and/or) of <code>X0..X5</code>.</li>
+<li><strong><code>cofactors.txt</code> / <code>wf.out</code> / <code>factorizations.json</code> are all from those dead ends.</strong>
+They contain the per-message small-factor breakdowns (e.g. <code>0 brew v2=448 small={5: 1, 7: 1, 17: 2, 43: 1, 1801: 1}</code>) and word-factor factorisations of the
+base-<code>2^17</code> digit groups. None of it is needed for the solve; it is retained only as
+the trail of the wrong approach.</li>
+<li><strong><code>HANDOFF.md</code> agrees.</strong> It records the flag <code>d4rk{0bV_DUHHH?}</code> (accepted) and states
+that the <code>brew_pass*.py</code>, <code>brewdrew_*.py</code> and related <code>.out</code>/<code>.json</code>/<code>.txt</code> files are
+from earlier dead-end attempts and are not needed for the solve.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-what-the-numbers-look-like">1. What the numbers look like</a></li><li><a href="#2-tupper39s-self-referential-formula">2. Tupper&#39;s self-referential formula</a></li><li><a href="#3-solve">3. Solve</a></li><li><a href="#4-output">4. Output</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="brainfork.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Brainfork</span></a>
+    <a class="wu-pager-link wu-pager-next" href="chasing-shadows.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Chasing Shadows</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

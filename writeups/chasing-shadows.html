@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chasing Shadows · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="From a fediverse hint, a Mastodon profile's Wayback-only deleted post points to a GitHub repo whose commit history encodes a 5x5 pattern-lock sequence." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>chasing-shadows</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Chasing Shadows <span class="page-sub">Mastodon to a deleted GitHub</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-osint">osint</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{2_3_8_7_11_16_17_23_19_13}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{2_3_8_7_11_16_17_23_19_13}</code></p>
+</blockquote>
+<p><img src="../images/writeups/chasing-shadows-order.png" alt="The commit order that fixes the digit-pair sequence" width="556" height="576" loading="lazy"></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A pure OSINT chain (&quot;The Mirror Investigation&quot;, author Tarun / tarunyadav_999, 200 pts)
+whose entry point is a previously solved challenge: the flag of <strong>Hidden In Plain Sight</strong>
+is <code>d4rk{fediverse}</code>, and Chasing Shadows&#39; description asks <em>&quot;Might the message hidden in
+hidden is plain sight lead us to ECHO?&quot;</em>. The author confirmed on the official h4ckc0de
+Discord that &quot;the flag of hidden in plain sight is the hint for chasing shadows&quot; — so the
+platform is the <strong>Mastodon fediverse</strong>.</p>
+<p>From there: a public tag timeline leaks the first account (<code>@amehraCC704</code>, &quot;Arjun Mehra&quot;,
+&quot;NOVAVAULT - EMPLOYEE&quot;); the Wayback Machine CDX index exposes an <strong>eighth, deleted</strong>
+status that points at <code>github.com/ECHO-704</code>; and ECHO&#39;s single repo encodes the answer in
+its <strong>commit history</strong> — each commit rewrites a tiny &quot;NOVA VAULT&quot; verifier whose
+<em>recovered data</em> is one pair of digits, with the commit messages supplying the ordering.
+The recovered pairs, in the order the commit messages dictate, give the flag. The result
+was verified live against the next challenge, &quot;Behind The Login&quot; (<code>ECHO — Private Network</code>), whose <code>/api/auth/pattern</code> endpoint accepted the sequence.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-entry-point-the-hips-flag-is-the-hint"><a class="wu-anchor" href="#1-entry-point-the-hips-flag-is-the-hint" aria-hidden="true">#</a>1. Entry point — the HIPS flag is the hint</h3>
+<p><code>Hidden In Plain Sight</code> (solved previously) has flag <code>d4rk{fediverse}</code>. The challenge
+description says:</p>
+<blockquote>
+<p><strong>Might the message hidden in <em>hidden is plain sight</em> lead us to ECHO?</strong></p>
+</blockquote>
+<p>and the author (tarunyadav_999) confirmed on the official h4ckc0de Discord: <em>&quot;the flag of
+hidden in plain sight is the hint for chasing shadows&quot;</em>. The platform is the <strong>Mastodon
+fediverse</strong>.</p>
+<h3 id="2-the-public-tag-timeline-novavault"><a class="wu-anchor" href="#2-the-public-tag-timeline-novavault" aria-hidden="true">#</a>2. The public tag timeline (<code>#novavault</code>)</h3>
+<p>Mastodon&#39;s search API needs auth, but <strong>tag timelines are public</strong>. Querying the
+<code>novavault</code> tag on mastodon.social returns exactly one post:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">curl -s <span class="hljs-string">&quot;https://mastodon.social/api/v1/timelines/tag/novavault?limit=10&quot;</span></span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">2026-10-25T08:46:05  amehraCC704
+&quot;&lt;p&gt;Excited to share that I've officially joined NovaVault as a Security Engineer! 🚀 ...&quot;
+#NewBeginnings #NovaVault</code></pre>
+      
+    </figure><p>The sweep that found it (<code>cs_fedi_probe.py</code>, <code>cs_fedi_tags.py</code>, <code>cs_search_probe.py</code>,
+<code>cs_other_fedi.py</code>) probed tag timelines across nine instances for the terms
+<code>h4ckc0n</code>, <code>d4rkc0de</code>, <code>NovaVault</code>, <code>chasing shadows</code>, <code>ECHO</code> — the <code>#novavault</code> hit is the
+only one that matters.</p>
+<h3 id="3-account-lookup-amehracc704"><a class="wu-anchor" href="#3-account-lookup-amehracc704" aria-hidden="true">#</a>3. Account lookup — <code>@amehraCC704</code></h3>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">curl -s <span class="hljs-string">&quot;https://mastodon.social/api/v1/accounts/lookup?acct=amehraCC704&quot;</span></span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">display_name : &quot;Arjun Mehra&quot;
+note         : &quot;NOVAVAULT - EMPLOYEE&quot;
+id           : 117500643961282073
+created_at   : 2026-10-25
+statuses     : 7
+followers/following : 0 / 0</code></pre>
+      
+    </figure><p>The account&#39;s images (<code>cs_post_desk.png</code>, <code>cs_post_debug.png</code>, cropped by <code>cs_crop.py</code>
+into <code>cs_crops/</code>) are a NovaVault desk and a badge reading <em>&quot;Arjun Mehra / Security
+Engineer&quot;</em>. There are <strong>no numbers, no links, and no EXIF/stego payload</strong> — a chunk scan
+shows only <code>IHDR/pHYs/eXIf/IDAT</code> and zero trailing bytes (<code>cs_acct.py</code>,
+<code>cs_acct_raw.py</code>, <code>cs_acct_ctx.py</code>, <code>cs_fedi_dump.py</code>, <code>cs_fedi_profiles.py</code>,
+<code>cs_idscan.py</code>).</p>
+<h3 id="4-the-deleted-post-echo39s-github-wayback-machine"><a class="wu-anchor" href="#4-the-deleted-post-echo39s-github-wayback-machine" aria-hidden="true">#</a>4. The deleted post → ECHO&#39;s GitHub (Wayback Machine)</h3>
+<p>Arjun has only 7 live posts, <strong>but</strong> the Wayback CDX index shows a snapshot of an 8th
+status that is no longer on the account:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">curl <span class="hljs-string">&quot;https://web.archive.org/cdx/search/cdx?url=mastodon.social%2F%40amehraCC704*&quot;</span></span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">.../117501111466134851  20261025103937  text/html 200</code></pre>
+      
+    </figure><p><code>117501111466134851</code> is <strong>not</strong> among the 7 live statuses — it was deleted. The raw
+snapshot (<code>web/20261025103937id_/.../117501111466134851</code>, gzip) contains:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">og:description:  Arjun Mehra: &quot;Kabir Sharma is such a fool person!! :) https://…&quot;
+embedded link:   https://github.com/ECHO-704</code></pre>
+      
+    </figure><p>That is the whole point of the challenge description line <em>&quot;Nothing on the internet
+disappears as completely as people think it does.&quot;</em></p>
+<h3 id="5-echo39s-github-repo-the-digit-pairs-live-in-the-commit-history"><a class="wu-anchor" href="#5-echo39s-github-repo-the-digit-pairs-live-in-the-commit-history" aria-hidden="true">#</a>5. ECHO&#39;s GitHub repo — the digit pairs live in the commit history</h3>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">curl -s <span class="hljs-string">&quot;https://api.github.com/users/ECHO-704&quot;</span></span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">name        : &quot;ECHO&quot;
+created_at  : 2026-10-25T08:49:57Z
+public_repos: 1   (repo named &quot;-&quot;, description &quot;HAHAHAHAHAHA!!!…&quot;)
+files       : one file, &quot;:).py&quot;  (248 B)</code></pre>
+      
+    </figure><p>The repo history encodes the answer. Each commit rewrites <code>:).py</code> into a tiny &quot;NOVA
+VAULT&quot; verifier whose <em>recovered data</em> is one pair of numbers, and the commit messages
+give the ordering. The commit dump (<code>cs_echo_repo.py</code> → <code>cs_echo_commits.json</code>) is:</p>
+<table>
+<thead>
+<tr>
+<th>commit</th>
+<th>time</th>
+<th>message</th>
+<th>recovered data</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>12683e7</code></td>
+<td>11:32:53</td>
+<td>Create :).py</td>
+<td>(intro only, no digits)</td>
+</tr>
+<tr>
+<td><code>aba4b01</code></td>
+<td>11:34:07</td>
+<td>&quot;the first pair of numbers&quot;</td>
+<td>XOR(27,118,26,k=41) = <strong>2_3</strong></td>
+</tr>
+<tr>
+<td><code>63645f8</code></td>
+<td>11:36:11</td>
+<td>&quot;the next pair of digit&quot;</td>
+<td>b64(&quot;OF83&quot;) = <strong>8_7</strong></td>
+</tr>
+<tr>
+<td><code>11c42ce</code> / <code>4f45f4e</code></td>
+<td>11:44/11:45</td>
+<td>&quot;this should come <strong>before the previous commit</strong>&quot;</td>
+<td>recover(&quot;22_27&quot;) = <strong>11_16</strong></td>
+</tr>
+<tr>
+<td><code>8bfef51</code></td>
+<td>11:37:46</td>
+<td>&quot;committing to fastly&quot;</td>
+<td>printed = <strong>17_23</strong></td>
+</tr>
+<tr>
+<td><code>4b48bda</code></td>
+<td>11:48:14</td>
+<td>&quot;This is the last pair of digits&quot;</td>
+<td>hex(&quot;31395F3133&quot;) = <strong>19_13</strong></td>
+</tr>
+<tr>
+<td><code>e0debcb</code></td>
+<td>11:49:20</td>
+<td>&quot;The order of numbers matter!!!!&quot;</td>
+<td>flag format only</td>
+</tr>
+</tbody></table>
+<p>The actual verifier bodies (<code>:).py</code> revisions) that produce those pairs, straight from
+<code>cs_echo_commits.json</code>:</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment"># aba4b01 — &quot;the first pair of numbers&quot;</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">_payload = <span class="hljs-built_in">bytes</span>([<span class="hljs-number">27</span>, <span class="hljs-number">118</span>, <span class="hljs-number">26</span>])</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">_key = <span class="hljs-number">41</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">_recover</span>():</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    raw = <span class="hljs-built_in">bytes</span>(b ^ _key <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> _payload)   <span class="hljs-comment"># -&gt; &quot;2_3&quot;</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    <span class="hljs-keyword">return</span> raw.decode()</span></span></code></pre>
+      
+    </figure><figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-11" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-11"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment"># 63645f8 — &quot;the next pair of digit&quot;</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">if</span> answer == <span class="hljs-string">&quot;8&quot;</span>:</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    fragment = base64.b64decode(<span class="hljs-string">&quot;OF83&quot;</span>).decode()   <span class="hljs-comment"># -&gt; &quot;8_7&quot;</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;Recovered data:&quot;</span>, fragment)</span></span></code></pre>
+      
+    </figure><figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-12" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-12"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment"># 11c42ce / 4f45f4e — &quot;this should come before the previous commit&quot;</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">recover</span>():</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    encoded = <span class="hljs-string">&quot;22_27&quot;</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-string">&quot;&quot;</span>.join(<span class="hljs-built_in">chr</span>(<span class="hljs-built_in">ord</span>(c) - <span class="hljs-number">1</span>) <span class="hljs-keyword">if</span> c.isdigit() <span class="hljs-keyword">else</span> c <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> encoded)   <span class="hljs-comment"># -&gt; &quot;11_16&quot;</span></span></span></code></pre>
+      
+    </figure><figure class="wu-code" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-13" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-13"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment"># 8bfef51 — &quot;committing to fastly&quot;</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">decode</span>():</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    data = [<span class="hljs-built_in">ord</span>(c) ^ <span class="hljs-number">19</span> <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-string">&quot;26L20&quot;</span>]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-string">&quot;&quot;</span>.join(<span class="hljs-built_in">chr</span>(n) <span class="hljs-keyword">for</span> n <span class="hljs-keyword">in</span> data)</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-comment"># answer == &quot;17&quot; -&gt; prints &#x27;17_23&#x27;</span></span></span></code></pre>
+      
+    </figure><figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-14" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-14"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment"># 4b48bda — &quot;This is the last pair of digits&quot;</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">recover</span>():</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    encoded = <span class="hljs-string">&quot;31395F3133&quot;</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>.fromhex(encoded).decode()   <span class="hljs-comment"># -&gt; &quot;19_13&quot;</span></span></span></code></pre>
+      
+    </figure><h3 id="6-ordering-the-pairs-the-correction-is-the-challenge"><a class="wu-anchor" href="#6-ordering-the-pairs-the-correction-is-the-challenge" aria-hidden="true">#</a>6. Ordering the pairs (the correction is the challenge)</h3>
+<p>The two 11:44 / 11:45 commits carry identical content and the message <em>&quot;this should come
+before the previous commit&quot;</em> — and &quot;the previous commit&quot; is <code>8bfef51</code> (11:37). So the
+correct order is:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-15" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-15"><code class="language-text">2_3,  8_7,  11_16,  17_23,  19_13   -&gt;   2,3,8,7,11,16,17,23,19,13</code></pre>
+      
+    </figure><p>Sanity check that the correction is real, not cosmetic: read as a 5x5 pattern-lock,
+every consecutive move is Chebyshev-distance 1 (adjacent or diagonal). Without the
+correction the <code>8_7 -&gt; 17_23</code> step jumps over node 12 (illegal). The corrected sequence
+draws a clean path on the grid:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-16" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-16"><code class="language-text">2(r1c2)-3-8-7(r2c2)-11(r3c1)-16-17(r4c2)-23-19(r4c4)-13</code></pre>
+      
+    </figure><h3 id="7-proof-against-the-live-target"><a class="wu-anchor" href="#7-proof-against-the-live-target" aria-hidden="true">#</a>7. Proof against the live target</h3>
+<p>The next challenge, <strong>Behind The Login</strong> (<code>http://&lt;target&gt;/</code>), is titled
+<strong>&quot;ECHO — Private Network&quot;</strong> and its JS posts the entered numbers to <code>/api/auth/pattern</code>
+as the key sequence (5x5 grid, nodes 1..25). Submitting the recovered sequence:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-17" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-17"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">curl -X POST http://&lt;target&gt;/api/auth/pattern \</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    -H <span class="hljs-string">&#x27;Content-Type: application/json&#x27;</span> -H <span class="hljs-string">&#x27;Origin: http://&lt;target&gt;&#x27;</span> \</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    -d <span class="hljs-string">&#x27;{&quot;pattern&quot;:[2,3,8,7,11,16,17,23,19,13]}&#x27;</span></span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-18" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-18"><code class="language-text">HTTP/1.1 200 OK
+set-cookie: echo_access=1795351160.…; Path=/; HttpOnly
+{&quot;ok&quot;:true}</code></pre>
+      
+    </figure><p><code>{&quot;ok&quot;:true}</code> plus an <code>echo_access</code> cookie means the pattern was accepted. Re-fetching <code>/</code>
+with that cookie shows the unlocked private network (&quot;Everything is where I left it. 0 of 3
+systems connected.&quot;).</p>
+<h3 id="how-to-reproduce"><a class="wu-anchor" href="#how-to-reproduce" aria-hidden="true">#</a>How to reproduce</h3>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-19" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-19"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">python3 cs_echo_repo.py                     <span class="hljs-comment"># prints every :).py revision + recovered pairs</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">curl <span class="hljs-string">&quot;https://web.archive.org/cdx/search/cdx?url=mastodon.social%2F%40amehraCC704*&quot;</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">curl -s <span class="hljs-string">&quot;https://mastodon.social/api/v1/timelines/tag/novavault?limit=10&quot;</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">curl -sX POST http://&lt;target&gt;/api/auth/pattern \</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">     -H <span class="hljs-string">&#x27;Content-Type: application/json&#x27;</span> -H <span class="hljs-string">&#x27;Origin: http://&lt;target&gt;&#x27;</span> \</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">     -d <span class="hljs-string">&#x27;{&quot;pattern&quot;:[2,3,8,7,11,16,17,23,19,13]}&#x27;</span>   <span class="hljs-comment"># -&gt; {&quot;ok&quot;:true}</span></span></span></code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-20" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-20"><code class="language-text">d4rk{2_3_8_7_11_16_17_23_19_13}</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>The <code>Origin</code> header is required.</strong> Without an <code>Origin</code>/<code>Referer</code> header the pattern
+endpoint returns <code>403 {&quot;ok&quot;:false,&quot;error&quot;:&quot;forbidden&quot;}</code> — the header is not optional.</li>
+<li><strong>The search API is the wrong door.</strong> Mastodon&#39;s <code>/api/v2/search</code> needs auth; the public
+<strong>tag timeline</strong> endpoint (<code>/api/v1/timelines/tag/&lt;tag&gt;</code>) does not, and that is what
+leaks the first account. The brute-force handle sweep (<code>cs_fedi_lookup.py</code>) and
+cross-instance search (<code>cs_fedi_probe.py</code>) produced nothing — the tag timeline did.</li>
+<li><strong>The profile images are a dead end.</strong> <code>cs_post_desk.png</code> / <code>cs_post_debug.png</code> (and the
+<code>cs_crops/</code> upscales) carry no numbers, no links, no EXIF/stego payload.</li>
+<li><strong>The commit ordering is the trap.</strong> The obvious chronological order is wrong; the
+author deliberately inserted a commit late with <em>&quot;this should come before the previous
+commit&quot;</em>. The flag-format line <code>d4rk{number_number_...}</code> and the final message <em>&quot;The
+order of numbers matter!!!!&quot;</em> both warn about exactly this.</li>
+<li><strong>Organiser context.</strong> <code>cs_solveorder.png</code> is the organiser&#39;s own &quot;Mirror Investigation&quot;
+solve-order diagram; the whole category is designed as a chain, so a flag from one
+challenge (here <code>fediverse</code>) is the seed for the next.</li>
+<li>Searches for a public writeup of this challenge returned nothing (<code>cs_websearch.py</code>,
+<code>cs_search2.py</code>, <code>cs_ddg.py</code>), and the live CTFd/terminal probes
+(<code>cs_chall_hints.py</code>, <code>cs_nc_login.py</code>) added no hints — the chain above is the solve.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-entry-point-the-hips-flag-is-the-hint">1. Entry point — the HIPS flag is the hint</a></li><li><a href="#2-the-public-tag-timeline-novavault">2. The public tag timeline (#novavault)</a></li><li><a href="#3-account-lookup-amehracc704">3. Account lookup — @amehraCC704</a></li><li><a href="#4-the-deleted-post-echo39s-github-wayback-machine">4. The deleted post → ECHO&#39;s GitHub (Wayback Machine)</a></li><li><a href="#5-echo39s-github-repo-the-digit-pairs-live-in-the-commit-history">5. ECHO&#39;s GitHub repo — the digit pairs live in the commit history</a></li><li><a href="#6-ordering-the-pairs-the-correction-is-the-challenge">6. Ordering the pairs (the correction is the challenge)</a></li><li><a href="#7-proof-against-the-live-target">7. Proof against the live target</a></li><li><a href="#how-to-reproduce">How to reproduce</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="brew-drew.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">brew&amp;drew</span></a>
+    <a class="wu-pager-link wu-pager-next" href="compiler-i-barely-know-her.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">compiler? I barely know her!</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

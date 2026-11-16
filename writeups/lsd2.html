@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>lsd2 · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A Yosys netlist renders a fractal from the flag; reversing the affine mix block and the Q32.32 Newton core lets each flag chunk be recovered one channel at a time." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>lsd2</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>lsd2 <span class="page-sub">invert a hardware fractal renderer</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{tr1pPy_fr4ctl!}c0de</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{tr1pPy_fr4ctl!}c0de</code></p>
+</blockquote>
+<p><img src="../images/writeups/lsd2-fractal.jpg" alt="The fractal the netlist renders from the flag" width="800" height="800" loading="lazy"></p>
+<p><em>A 500-point reverse of a hardware netlist: you invert a fractal renderer built from Yosys <code>core</code> + <code>mix</code> blocks all the way back into the flag.</em></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The handout is a <strong>Yosys netlist</strong> (<code>core</code> + <code>mix</code>) plus a testbench <code>tb.v</code>. <code>tb.v</code> turns a
+24-character flag into six 32-bit chunks and, for every pixel <code>(x, y)</code>, computes one 8-bit
+&quot;level&quot; per chunk (<code>core</code>) and folds the six levels into RGB (<code>mix</code>) to render a 1024×1024
+image. The shipped <code>chall.png</code> is the author&#39;s render of the real flag, so the challenge is
+exactly <strong>invert &quot;flag → image&quot;</strong>.</p>
+<p>Two things make it tractable:</p>
+<ol>
+<li><code>mix</code> is <strong>GF(2)-affine per channel</strong>, not a colour blend — each output channel is an
+XOR of a constant with a handful of <em>linear</em> maps of individual levels. Each channel
+therefore exposes only a subset of the six levels, which lets you solve the chunks one
+channel at a time.</li>
+<li><code>core</code> is a <strong>Newton-fractal iteration in Q32.32 fixed point</strong> on a cubic whose
+coefficients <em>are</em> the chunk bytes, so each chunk&#39;s level field can be reproduced exactly
+offline in C (~1 µs/level) after it is reversed from a cycle-accurate trace.</li>
+</ol>
+<p>Recovered chunks: <code>d4rk</code> | <code>{tr1</code> | <code>pPy_</code> | <code>fr4c</code> | <code>tl!}</code> | <code>c0de</code> ⇒
+<code>d4rk{tr1pPy_fr4ctl!}c0de</code> (24 chars), confirmed accepted on the scoreboard.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-mix-is-xor-affine-48-bit-24-bit"><a class="wu-anchor" href="#1-mix-is-xor-affine-48-bit-24-bit" aria-hidden="true">#</a>1. <code>mix</code> is XOR-affine (48-bit → 24-bit)</h3>
+<p>Measured with the verilator <code>mix</code> <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> and then proven exact:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">r = 0x60 ^ R0(l0) ^ R3(l3) ^ R5(l5)
+g = 0x00 ^ G1(l1) ^ G3(l3) ^ G4(l4)
+b = 0x60 ^ B2(l2) ^ B4(l4) ^ B5(l5)</code></pre>
+      
+    </figure><p>Each <code>R*/G*/B*</code> is an 8×8 GF(2) map applied to a single level, and the channel output is
+XOR-linear in its contributing levels. Verified on <strong>200/200 random 6-tuples</strong>. So:</p>
+<ul>
+<li>r-channel sees levels <strong>l0, l3, l5</strong></li>
+<li>g-channel sees <strong>l1, l3, l4</strong></li>
+<li>b-channel sees <strong>l2, l4, l5</strong></li>
+</ul>
+<h3 id="2-core-newton-fractal-iteration-in-q3232"><a class="wu-anchor" href="#2-core-newton-fractal-iteration-in-q3232" aria-hidden="true">#</a>2. <code>core</code> = Newton-fractal iteration in Q32.32</h3>
+<p>Reversed from a cycle-accurate trace of the microcoded netlist (<code>op_trace_full.log</code>, produced
+by the verilator harness <code>op_tb_dbg.v</code> + the instrumented netlist copy <code>chall_dbg.v</code>):</p>
+<ul>
+<li>Chunk bytes <code>b3..b0</code> (MSB first) become cubic coefficients
+<code>H_i = (b_i − 79)·178956971</code>, i.e. <code>(b − 79)/24</code> in Q32.32
+(79 = <code>const_rom[0]</code>, 1/24 = <code>const_rom[1]</code>).</li>
+<li><code>z0 = ((px − 512)·7/1024, (py − 512)·7/1024)</code> (<code>const_rom[2]</code> = 512, <code>const_rom[3]</code> = 7/1024).</li>
+<li>Newton&#39;s method on <code>p(z) = H0·z³ + H1·z² + H2·z + H3</code>:
+<code>unit_a</code> is a complex MAC <code>y = a·b + c</code> with <code>m=1</code> ⇒ conjugate form; <code>unit_b</code> is a per-lane
+<code>(a&lt;&lt;32)/b</code>. Iterate <code>z ← z − p(z)/p&#39;(z)</code> until <strong>both</strong> lanes of the step are within
+<code>1/2^20</code> (up to ~255 iterations).</li>
+<li>Colouring: <code>t = step·2^20</code>; <code>u = |t|²</code>; <code>C1 = unit_c(u)</code>; <code>a = 9/8192 − C1</code>;
+<code>b = a·(ln2/2)</code>; <code>C2 = unit_c(b)</code>; <code>c = C2 − 1/4096</code>; <code>d = n/65536 − c</code>; <code>e = d/20</code>;
+<code>f = 0.9922·e</code>; <strong><code>q = floor(sqrt(f_raw))</code></strong> (<code>unit_d</code> = integer sqrt, <code>unit_c</code> = <code>65536·log2(raw)</code>).</li>
+<li>Implemented as <code>op_lvl.c</code> (C, ~1 µs/level). Validated against the verilator <code>core</code> oracle:
+<strong>1200/1200 exact</strong> on random <code>(chunk, px, py)</code> and text-like chunks (<code>op_val_result.json</code>),
+after fixing three details the trace exposed:<ol>
+<li>the complex MAC keeps full precision until one final <code>&gt;&gt;32</code>;</li>
+<li>convergence needs <strong>both</strong> lanes inside <code>1/2^20</code>;</li>
+<li><code>q</code> is clamped/saturated at 255.</li>
+</ol>
+</li>
+</ul>
+<h3 id="3-chunk-recovery-16-pixels-spread-over-challpng"><a class="wu-anchor" href="#3-chunk-recovery-16-pixels-spread-over-challpng" aria-hidden="true">#</a>3. Chunk recovery (16 pixels spread over <code>chall.png</code>)</h3>
+<p>The required values come from <code>chall.png</code>. The flag format is <code>d4rk{...}c0de</code>, so the first
+chunk (<code>d4rk</code> = l0) and the last (<code>c0de</code> = l5) are known <strong>oracle-exact</strong>. The remaining
+chunks fall out one channel at a time (<code>op_solve.c</code>, stages 1/2/3):</p>
+<ul>
+<li><strong>l3</strong> appears only in the r-channel ⇒ brute-force <code>c3</code> (stage 1, <code>94³·…</code> candidates).
+A narrow-charset run (<code>op_s1b.out</code>) yields <strong>three</strong> 16/16 hits — <code>fr4c</code>, <code>gs4d</code>, <code>jy0f</code> —
+because <code>R3</code> has rank 4 (256/16 = 16 level values share every <code>R3</code> image), so collisions are
+expected. Disambiguation is <strong>not</strong> done on the r-channel: it comes from the end-to-end
+oracle check in §4 (only <code>c3 = fr4c</code> makes all three channels reproduce <code>chall.png</code>).
+Result: <code>c3 = &quot;fr4c&quot;</code> (<code>0x66723463</code>).</li>
+<li><strong>l1/l4</strong> appear only in the g-channel ⇒ meet-in-the-middle on <code>G1(l1) ^ G4(l4)</code> (stage 2):
+unique 16/16 hit <strong><code>c1 = &quot;{tr1&quot;</code></strong>, <strong><code>c4 = &quot;tl!}&quot;</code></strong>.</li>
+<li><strong>l2</strong> appears only in the b-channel ⇒ brute-force <code>c2</code> (stage 3): 16/16 hits <code>pPy_</code>
+(<code>0x7050795f</code>) and a decoy <code>.N%?</code>; resolved on 40 fresh oracle pixels (<code>pPy_</code> 40/40, decoy 30/40).</li>
+</ul>
+<h3 id="4-verification-independent-of-the-model-via-the-netlist-oracle"><a class="wu-anchor" href="#4-verification-independent-of-the-model-via-the-netlist-oracle" aria-hidden="true">#</a>4. Verification (independent of the model, via the netlist oracle)</h3>
+<p><code>obj_probe/simprobe</code> (a compiled <code>chall_net.v</code> core) plus the exact <code>mix</code> module:</p>
+<ul>
+<li>flag <code>d4rk{tr1pPy_fr4ctl!}c0de</code> → <strong>120/120 random pixels reproduce <code>chall.png</code> exactly</strong>
+(r, g, b), and <strong>60/60</strong> on a second pixel set.</li>
+<li>every case variant of that flag fails (4/60, 5/60, 3/60, …), except <code>...fr4ctl1}...</code>
+(23/60 ⇒ wrong), so the string is uniquely determined.</li>
+</ul>
+<p>Ad-hoc re-verification (<code>work/op_verify.py</code>, which recompiles the changed sources against
+read-only copies of the netlist oracles in a temp cwd — the shared handout dir is untouched):</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">1. level model vs netlist `core` oracle ....... 400/400 exact
+2. op_solve stage 1 on a synthetic render ..... finds c3=lag_ 16/16 (self-test)
+3. op_solve stage 1 on chall.png .............. unique c3=fr4c 16/16
+4. flag -&gt; oracle levels -&gt; mix -&gt; chall.png .. 50/50 pixels identical
+5. format ..................................... len 24, d4rk{ ... }c0de
+=&gt; ALL CHECKS PASSED. Flag also confirmed ACCEPTED on the scoreboard.</code></pre>
+      
+    </figure><p><code>op_lvl.c</code> now defaults to the validated configuration (<code>DIVMODE 0</code> = floor, <code>EXITMODE 1</code> =
+both step lanes inside <code>1/2^20</code>); that pair is what gives 100 % agreement with the netlist.</p>
+<h3 id="recovered-chunks"><a class="wu-anchor" href="#recovered-chunks" aria-hidden="true">#</a>Recovered chunks</h3>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">d4rk | {tr1 | pPy_ | fr4c | tl!} | c0de</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">d4rk{tr1pPy_fr4ctl!}c0de</code></pre>
+      
+    </figure><h3 id="alternates"><a class="wu-anchor" href="#alternates" aria-hidden="true">#</a>Alternates</h3>
+<ul>
+<li>The deliverable README table lists <code>d4rk{tr1pPy_fr4ct!}</code> (no <code>l</code> in <code>fr4ctl</code>, no <code>c0de</code>
+suffix). The source is authoritative and differs: <code>RESULT-lsd2.md</code> and <code>HANDOFF.md</code> both
+give <code>d4rk{tr1pPy_fr4ctl!}c0de</code> and record it as <strong>accepted on the scoreboard</strong>, and the
+24-character field (<code>d4rk{</code> + <code>tr1pPy_</code> + <code>fr4c</code> + <code>tl!}</code> + <code>c0de</code>) matches <code>tb.v</code>&#39;s
+&quot;24-char flag&quot; exactly. The README value appears to be a truncated/typo&#39;d copy.</li>
+</ul>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong><code>mix</code> is not a colour blend.</strong> It is an XOR-affine bit map; naively &quot;inverting the colour&quot;
+gives nothing. The per-channel structure (r: l0,l3,l5; g: l1,l3,l4; b: l2,l4,l5) is exactly
+what makes a staged search possible.</li>
+<li><strong>r-channel collisions are expected, not a bug.</strong> <code>R3</code> has rank 4, so 16 different level
+values share every <code>R3</code> image — hence three 16/16 hits for <code>c3</code>. You cannot disambiguate on
+the r-channel alone; use the end-to-end oracle reproduction across all three channels.</li>
+<li><strong>The <code>~40 hours</code> render comment in <code>tb.v</code> is wrong.</strong> One level is ~1 µs in C / ~0.2 s in
+verilator, so a full 1024×1024 render is practical.</li>
+<li><strong>Old <code>lsd</code> (year 1) was the same idea.</strong> lsd2 just moved the field to Q32.32 fixed point and
+made the iteration Newton&#39;s method on a cubic whose coefficients <em>are</em> the chunk.</li>
+<li><strong><code>core</code> details that only the trace reveals.</strong> Full-precision complex MAC until one final
+<code>&gt;&gt;32</code>; both-lanes <code>1/2^20</code> exit condition; saturated <code>q</code>. Getting any of these wrong breaks
+agreement with the netlist.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-mix-is-xor-affine-48-bit-24-bit">1. mix is XOR-affine (48-bit → 24-bit)</a></li><li><a href="#2-core-newton-fractal-iteration-in-q3232">2. core = Newton-fractal iteration in Q32.32</a></li><li><a href="#3-chunk-recovery-16-pixels-spread-over-challpng">3. Chunk recovery (16 pixels spread over chall.png)</a></li><li><a href="#4-verification-independent-of-the-model-via-the-netlist-oracle">4. Verification (independent of the model, via the netlist oracle)</a></li><li><a href="#recovered-chunks">Recovered chunks</a></li></ol></li><li><a href="#flags">Flag(s)</a><ol class="wu-toc-sub"><li><a href="#alternates">Alternates</a></li></ol></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="love-is-a-secret-key.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Love is a secret key</span></a>
+    <a class="wu-pager-link wu-pager-next" href="message-from-miku.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Message from miku</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

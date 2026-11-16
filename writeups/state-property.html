@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>State property · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A scrubbed Street View shot is located by recognising the viral 'state property' fishing quote, which names the county and leaks coordinates; the panorama position is the flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>state-property</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>State property <span class="page-sub">a quote places a pond</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-osint">osint</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{37.1960469,-78.1451758}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{37.1960469,-78.1451758}</code></p>
+</blockquote>
+<p><img src="../images/writeups/state-property.jpg" alt="The scrubbed Street View screenshot" width="1200" height="710" loading="lazy"></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A Google Street View screenshot of a rural roadside pond, with the hint <em>&quot;Well, it infact
+was state property.&quot;</em> and flag format <code>d4rk{xx.xxxxxxx,yy.yyyyyyy}</code> — i.e. the <strong>exact
+Street View panorama camera coordinate</strong> to seven decimals.</p>
+<p>The solve turns on reading the hint correctly. It is not a description of the land; it is a
+<strong>quote from a viral fishing video</strong>. Searching the quote finds the video, which names the
+county (NOTTOWAY COUNTY VA) and the owner (Trey Taylor of Crewe Tractor), and shows a
+saved-spot card with the pond&#39;s coordinates on screen for about a second. Reverse-geocoding
+that point lands on Watsons Wood Road, Crewe, Nottoway County, Virginia. The exact panorama
+is then found by pulling Street View metadata for that stretch and matching thumbnails
+against the screenshot; the flag is the matching panorama&#39;s own position, truncated to
+seven decimals.</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-the-artifact"><a class="wu-anchor" href="#1-the-artifact" aria-hidden="true">#</a>1. The artifact</h3>
+<p><code>state_property.webp</code> is a Google Street View screenshot (2432x1438). Metadata is stripped
+apart from an Apple display ICC profile and an XMP <code>exif:UserComment</code> of &quot;Screenshot&quot; —
+<strong>no GPS, no camera EXIF</strong>. What the scene gives:</p>
+<ul>
+<li>a two-lane rural road with a white edge line (no centre line)</li>
+<li>a pond immediately <strong>left</strong> of the road with a small wooden dock on its bank, mowed bank,
+crop (corn) field behind it</li>
+<li>a wooden utility pole with a transformer + meter box on the road side, service lines
+receding along the road</li>
+<li>a block of hardwoods / loblolly pines on the right</li>
+<li>two small white signs on posts at the pond&#39;s far bank — <strong>unreadable at any upscale</strong></li>
+<li>a <code>© 2026 Google</code> watermark, so it is the current capture</li>
+</ul>
+<p>Nothing in the frame names a place, and reverse image search only returns lookalike rural
+roads (the screenshot is the author&#39;s own, so it is not indexed).</p>
+<h3 id="2-the-hint-is-the-solve"><a class="wu-anchor" href="#2-the-hint-is-the-solve" aria-hidden="true">#</a>2. The hint is the solve</h3>
+<p><em>&quot;Well, it in fact was state property&quot;</em> is a line from a viral fishing video. Two anglers
+are fishing a roadside pond when a man in a white pickup pulls up and runs them off:</p>
+<blockquote>
+<p>&quot;He who told you could fish here?&quot; / &quot;I thought it was state property.&quot; /
+&quot;This ain&#39;t no state property. This is priiiivate property.&quot; / &quot;Lock em up!&quot;</p>
+</blockquote>
+<p>Searching the quote finds the video. Two things in it place the pond:</p>
+<ol>
+<li><p>A caption early on reads <strong>NOTTOWAY COUNTY VA</strong>.</p>
+</li>
+<li><p>The man says the owner is <strong>Trey Taylor of Crewe Tractor</strong>, and the short version of the
+clip cuts to a fishing-forecast app with a saved spot named <em>&quot;Lock em up pond. Tray
+Taylor Crewe Tracktor. Priiiiiivate property!&quot;</em>. The coordinates under the name are
+readable in a 720p frame:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">37°11.766' N, 078°08.742' W  =  37.19610, -78.14570</code></pre>
+      
+    </figure></li>
+</ol>
+<p>Reverse geocoding that point gives <strong>Watsons Wood Road, Crewe, Nottoway County, Virginia</strong>.
+The pond sits on the west side of the road.</p>
+<h3 id="3-finding-the-exact-panorama"><a class="wu-anchor" href="#3-finding-the-exact-panorama" aria-hidden="true">#</a>3. Finding the exact panorama</h3>
+<p>The flag wants seven decimals — the precision Google Maps puts in a Street View URL — so the
+answer is the <strong>panorama&#39;s own position</strong>, not the pond. The Street View metadata endpoint
+(<code>maps/photometa/si/v1</code>) was queried around the pond (see <code>state_scan.py</code> / <code>state_scan2.py</code>,
+which POST the <code>pb</code> protobuf and parse the <code>)]}&#39;</code>-prefixed JSON for 22-char panoids and
+lat/lon pairs). It returned 21 panoramas along that stretch, including several captures from
+different years stacked within a few metres of each other (2009, 2016, 2018, 2021, 2023 and
+the current one). A thumbnail of each looking north-west was pulled and compared with the
+screenshot:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">https://streetviewpixels-pa.clients6.google.com/v1/thumbnail?cb_client=maps_sv.tactile
+  &amp;w=640&amp;h=400&amp;pitch=0&amp;panoid=&lt;PID&gt;&amp;yaw=&lt;YAW&gt;&amp;thumbfov=90&amp;hl=en&amp;gl=sg</code></pre>
+      
+    </figure><p>Only one matches on every detail (cloud pattern, mowed bank, the fitting on the service line
+next to the pole, tree shapes):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pano ID</td>
+<td><code>2Sl4oaj53fo2qZ8TrZZINg</code></td>
+</tr>
+<tr>
+<td>Address</td>
+<td>1089 Watsons Wood Rd, Crewe, Virginia</td>
+</tr>
+<tr>
+<td>Position</td>
+<td><code>37.19604691789024, -78.14517581859454</code></td>
+</tr>
+</tbody></table>
+<p>Truncated to seven decimals that is:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">37.1960469,-78.1451758</code></pre>
+      
+    </figure><p>The nearest <strong>wrong</strong> answer is the older capture <code>wgzVCZPERY0q0n7Bz5JOqw</code> at
+37.1960383, -78.1451758, which shows the same view without the fitting on the line and with
+different clouds.</p>
+<h3 id="4-supporting-work-how-the-search-area-was-narrowed"><a class="wu-anchor" href="#4-supporting-work-how-the-search-area-was-narrowed" aria-hidden="true">#</a>4. Supporting work (how the search area was narrowed)</h3>
+<ul>
+<li><strong>Overpass / OSM</strong> (<code>state_overpass.py</code>, <code>state_filter.py</code>, <code>state_scan2.py</code>): enumerate
+<code>natural=water</code> ways in the bbox <code>(37.14,-78.24,37.28,-78.06)</code>, cross-reference against
+<code>highway</code> geometry, and keep ponds whose bank is within ~45 m of a road (matching the
+straight bank beside a two-lane road).</li>
+<li><strong>OSM tile map</strong> (<code>state_osm_map.py</code>) and <strong>ArcGIS satellite mosaic</strong>
+(<code>state_sat.py</code>, z17 5x5 tiles around 37.2142288,-78.1497491) for visual context.</li>
+<li><strong>Video frames</strong> (<code>state_vid/</code>, <code>state_pano.py</code>) for the saved-spot coordinates.</li>
+<li><strong>Street View thumbnail montages</strong> (<code>state_scan*.py</code> → <code>state_scan*_montage.png</code>) for the
+panorama comparison.</li>
+</ul>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">d4rk{37.1960469,-78.1451758}</code></pre>
+      
+    </figure><h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>The first pass went the wrong way.</strong> It treated the hint as a <em>description of the land</em>
+and went looking for state-owned ponds, landing on the <strong>Piedmont State Hospital</strong> area
+near Burkeville (~37.19, -78.20). That is about 6 km from the real spot — close enough to
+feel promising, far enough that a pond-by-pond Street View scan never hit it. The hint was
+a <strong>quote</strong>, and quoting it was the whole challenge.</li>
+<li><strong>Read the description as speech.</strong> When an OSINT prompt reads like something a person
+said, search it as a quote before reading it as a clue about the place.</li>
+<li><strong>Check every frame of the source video</strong>, including app screens and overlays — the
+coordinates were on screen for about a second.</li>
+<li><strong>&quot;Exact coordinates&quot; means the panorama position</strong>, not the pond. Historical panoramas
+sit a metre or two apart and each has different seventh-decimal coordinates, so compare
+<em>all</em> the captures at the spot and pick the one matching on every visual detail.</li>
+<li><strong>No GPS in the file.</strong> EXIF/XMP is stripped (screenshot); OCR of the two pond signs at
+up to 6x was unreadable; reverse image search returns only generic rural-road tags because
+the image is the author&#39;s own and not indexed.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-the-artifact">1. The artifact</a></li><li><a href="#2-the-hint-is-the-solve">2. The hint is the solve</a></li><li><a href="#3-finding-the-exact-panorama">3. Finding the exact panorama</a></li><li><a href="#4-supporting-work-how-the-search-area-was-narrowed">4. Supporting work (how the search area was narrowed)</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="stadia.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Stadia</span></a>
+    <a class="wu-pager-link wu-pager-next" href="the-cup.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">The Cup</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

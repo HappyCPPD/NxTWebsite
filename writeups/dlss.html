@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DLSS · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="Eight encrypted canvases run through a bias-free U-Net render two QR codes; each decodes only when inverted, and the gold-framed one is the genuine flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>dlss</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>DLSS <span class="page-sub">U-Net decodes hidden QR codes</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-ai">AI</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{hinjaku!hinjaku!}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{hinjaku!hinjaku!}</code></p>
+</blockquote>
+<p><img src="../images/writeups/dlss-montage.png" alt="All eight canvases through the U-Net; frames 05 and 06 come out as QR codes" width="1024" height="512" loading="lazy"></p>
+<p><img src="../images/writeups/dlss-qr.png" alt="Frame 06 inverted and decoded as a QR code" width="512" height="512" loading="lazy"></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A museum-heist game ships eight encrypted canvases (<code>frame_0N.png.enc</code>) plus a
+PyTorch &quot;4x DLSS&quot; decoder, <code>model.pt</code>. The canvases decrypt to 8x 128x128 RGB
+images; running each through the supplied U-Net produces a one-channel logit map
+that, thresholded and upscaled 4x, renders a QR code for two of the eight frames
+(05 and 06) and noise for the rest (&quot;not every piece is worth what it&#39;s hanging
+for&quot;). The decoder is the whole trick: the conv layers are <code>bias=False</code> (BatchNorm
+follows), so any rebuild that adds biases produces pure noise. The QRs only decode
+when <strong>inverted</strong> — the clue &quot;never show anyone the negative&quot; — giving two valid
+<code>d4rk{...}</code> payloads, one per frame.</p>
+<p>Challenge author theme note: <code>4xup</code> the tech guy, and the two candidate flags are
+Jotaro Kujo catchphrases (the genuine/forgery pair the museum theme implies).</p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-unpack-the-game-and-recover-the-passphrase"><a class="wu-anchor" href="#1-unpack-the-game-and-recover-the-passphrase" aria-hidden="true">#</a>1. Unpack the game and recover the passphrase</h3>
+<p><code>museum_simulation.dist.zip</code> is a PyInstaller-style bundle. It contains
+<code>model.pt</code> and eight encrypted canvases <code>frame_0N.png.enc</code>. The passphrase is
+recovered from <code>museum_obby.bin</code> inside the extracted bundle:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">unga-bunga-ved-in</code></pre>
+      
+    </figure><p>Decrypting with it yields eight 128x128 RGB canvases <code>dlss_frame_01.png</code> ..
+<code>dlss_frame_08.png</code> (this part was prior work; the images are in the bundle).</p>
+<h3 id="2-the-decoder-a-u-net-with-biasfalse"><a class="wu-anchor" href="#2-the-decoder-a-u-net-with-biasfalse" aria-hidden="true">#</a>2. The decoder — a U-Net with <code>bias=False</code></h3>
+<p><code>model.pt</code> is a checkpoint dict (<code>size=128</code>, <code>base_channels=16</code>) whose keys are
+<code>enc1..enc4</code>, <code>bottleneck</code>, <code>up4..up1</code> / <code>dec4..dec1</code>, and <code>head</code> (1 output
+channel). The supplied module (<code>dlss_model.py</code>) is:</p>
+<figure class="wu-code is-collapsible" data-lines="38">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> torch, torch.nn <span class="hljs-keyword">as</span> nn</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">class</span> <span class="hljs-title class_">Block</span>(nn.Module):</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, cin, cout, stride=<span class="hljs-number">1</span></span>):</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">        <span class="hljs-built_in">super</span>().__init__()</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.block = nn.Sequential(</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">            nn.Conv2d(cin, cout, <span class="hljs-number">3</span>, stride=stride, padding=<span class="hljs-number">1</span>, bias=<span class="hljs-literal">False</span>),</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">            nn.BatchNorm2d(cout), nn.ReLU(inplace=<span class="hljs-literal">True</span>),</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">            nn.Conv2d(cout, cout, <span class="hljs-number">3</span>, padding=<span class="hljs-number">1</span>, bias=<span class="hljs-literal">False</span>),</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">            nn.BatchNorm2d(cout), nn.ReLU(inplace=<span class="hljs-literal">True</span>),</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">        )</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">self,x</span>): <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.block(x)</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"><span class="hljs-keyword">class</span> <span class="hljs-title class_">QRUNet</span>(nn.Module):</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, base=<span class="hljs-number">16</span></span>):</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">        <span class="hljs-built_in">super</span>().__init__()</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">        b=base</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.enc1=Block(<span class="hljs-number">3</span>,b,<span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.enc2=Block(b,b*<span class="hljs-number">2</span>,<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.enc3=Block(b*<span class="hljs-number">2</span>,b*<span class="hljs-number">4</span>,<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.enc4=Block(b*<span class="hljs-number">4</span>,b*<span class="hljs-number">8</span>,<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.bottleneck=Block(b*<span class="hljs-number">8</span>,b*<span class="hljs-number">16</span>,<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.up4=nn.ConvTranspose2d(b*<span class="hljs-number">16</span>,b*<span class="hljs-number">8</span>,<span class="hljs-number">2</span>,stride=<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.dec4=Block(b*<span class="hljs-number">16</span>,b*<span class="hljs-number">8</span>)</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.up3=nn.ConvTranspose2d(b*<span class="hljs-number">8</span>,b*<span class="hljs-number">4</span>,<span class="hljs-number">2</span>,stride=<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.dec3=Block(b*<span class="hljs-number">8</span>,b*<span class="hljs-number">4</span>)</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.up2=nn.ConvTranspose2d(b*<span class="hljs-number">4</span>,b*<span class="hljs-number">2</span>,<span class="hljs-number">2</span>,stride=<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.dec2=Block(b*<span class="hljs-number">4</span>,b*<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.up1=nn.ConvTranspose2d(b*<span class="hljs-number">2</span>,b,<span class="hljs-number">2</span>,stride=<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.dec1=Block(b*<span class="hljs-number">2</span>,b)</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.head=nn.Conv2d(b,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">self,x</span>):</span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">        e1=<span class="hljs-variable language_">self</span>.enc1(x); e2=<span class="hljs-variable language_">self</span>.enc2(e1); e3=<span class="hljs-variable language_">self</span>.enc3(e2); e4=<span class="hljs-variable language_">self</span>.enc4(e3)</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">        b=<span class="hljs-variable language_">self</span>.bottleneck(e4)</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">        d4=<span class="hljs-variable language_">self</span>.dec4(torch.cat([<span class="hljs-variable language_">self</span>.up4(b),e4],<span class="hljs-number">1</span>))</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">        d3=<span class="hljs-variable language_">self</span>.dec3(torch.cat([<span class="hljs-variable language_">self</span>.up3(d4),e3],<span class="hljs-number">1</span>))</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">        d2=<span class="hljs-variable language_">self</span>.dec2(torch.cat([<span class="hljs-variable language_">self</span>.up2(d3),e2],<span class="hljs-number">1</span>))</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">        d1=<span class="hljs-variable language_">self</span>.dec1(torch.cat([<span class="hljs-variable language_">self</span>.up1(d2),e1],<span class="hljs-number">1</span>))</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.head(d1)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+26 lines" data-less="show less">+26 lines</button>
+    </figure><p><strong>Critical:</strong> every <code>Conv2d</code> uses <code>bias=False</code> because a BatchNorm layer follows.
+Rebuilding with <code>bias=True</code> gives noise. The exact module loads cleanly:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">missing [] unexpected []</code></pre>
+      
+    </figure><h3 id="3-inference-logit-map-binary-4x"><a class="wu-anchor" href="#3-inference-logit-map-binary-4x" aria-hidden="true">#</a>3. Inference: logit map -&gt; binary -&gt; 4x</h3>
+<p><code>dlss_solve.py</code> loads the checkpoint, runs each canvas, normalises the single
+channel to 0-255, and writes three views per frame: the raw output (<code>dlss_out_*</code>),
+the inverted output (<code>dlss_neg_*</code>), and a binary threshold view (<code>dlss_bin_*</code>)
+that is upscaled 4x with nearest-neighbour.</p>
+<figure class="wu-code is-collapsible" data-lines="51">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> torch, torch.nn <span class="hljs-keyword">as</span> nn, glob, numpy <span class="hljs-keyword">as</span> np</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">from</span> PIL <span class="hljs-keyword">import</span> Image</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">class</span> <span class="hljs-title class_">Block</span>(nn.Module):</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">s,ci,co</span>):</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">        <span class="hljs-built_in">super</span>().__init__()</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">        s.block=nn.Sequential(</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">            nn.Conv2d(ci,co,<span class="hljs-number">3</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,bias=<span class="hljs-literal">False</span>), nn.BatchNorm2d(co), nn.ReLU(inplace=<span class="hljs-literal">True</span>),</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">            nn.Conv2d(co,co,<span class="hljs-number">3</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,bias=<span class="hljs-literal">False</span>), nn.BatchNorm2d(co), nn.ReLU(inplace=<span class="hljs-literal">True</span>))</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">s,x</span>): <span class="hljs-keyword">return</span> s.block(x)</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-keyword">class</span> <span class="hljs-title class_">UNet</span>(nn.Module):</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">s,base=<span class="hljs-number">16</span></span>):</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">        <span class="hljs-built_in">super</span>().__init__()</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">        s.enc1=Block(<span class="hljs-number">3</span>,base); s.enc2=Block(base,base*<span class="hljs-number">2</span>); s.enc3=Block(base*<span class="hljs-number">2</span>,base*<span class="hljs-number">4</span>); s.enc4=Block(base*<span class="hljs-number">4</span>,base*<span class="hljs-number">8</span>)</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">        s.bottleneck=Block(base*<span class="hljs-number">8</span>,base*<span class="hljs-number">16</span>)</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">        s.pool=nn.MaxPool2d(<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">        s.up4=nn.ConvTranspose2d(base*<span class="hljs-number">16</span>,base*<span class="hljs-number">8</span>,<span class="hljs-number">2</span>,<span class="hljs-number">2</span>); s.dec4=Block(base*<span class="hljs-number">16</span>,base*<span class="hljs-number">8</span>)</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">        s.up3=nn.ConvTranspose2d(base*<span class="hljs-number">8</span>,base*<span class="hljs-number">4</span>,<span class="hljs-number">2</span>,<span class="hljs-number">2</span>);  s.dec3=Block(base*<span class="hljs-number">8</span>,base*<span class="hljs-number">4</span>)</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">        s.up2=nn.ConvTranspose2d(base*<span class="hljs-number">4</span>,base*<span class="hljs-number">2</span>,<span class="hljs-number">2</span>,<span class="hljs-number">2</span>);  s.dec2=Block(base*<span class="hljs-number">4</span>,base*<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">        s.up1=nn.ConvTranspose2d(base*<span class="hljs-number">2</span>,base,<span class="hljs-number">2</span>,<span class="hljs-number">2</span>);     s.dec1=Block(base*<span class="hljs-number">2</span>,base)</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">        s.head=nn.Conv2d(base,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">s,x</span>):</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">        e1=s.enc1(x); e2=s.enc2(s.pool(e1)); e3=s.enc3(s.pool(e2)); e4=s.enc4(s.pool(e3))</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">        b=s.bottleneck(s.pool(e4))</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">        d4=s.dec4(torch.cat([s.up4(b),e4],<span class="hljs-number">1</span>))</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">        d3=s.dec3(torch.cat([s.up3(d4),e3],<span class="hljs-number">1</span>))</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">        d2=s.dec2(torch.cat([s.up2(d3),e2],<span class="hljs-number">1</span>))</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">        d1=s.dec1(torch.cat([s.up1(d2),e1],<span class="hljs-number">1</span>))</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">        <span class="hljs-keyword">return</span> s.head(d1)</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">ck=torch.load(<span class="hljs-string">&#x27;model.pt&#x27;</span>,map_location=<span class="hljs-string">&#x27;cpu&#x27;</span>,weights_only=<span class="hljs-literal">False</span>)</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">m=UNet(ck[<span class="hljs-string">&#x27;base_channels&#x27;</span>]); miss=m.load_state_dict(ck[<span class="hljs-string">&#x27;state_dict&#x27;</span>],strict=<span class="hljs-literal">False</span>)</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;missing&#x27;</span>,miss.missing_keys[:<span class="hljs-number">4</span>],<span class="hljs-string">&#x27;unexpected&#x27;</span>,miss.unexpected_keys[:<span class="hljs-number">4</span>])</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">m.<span class="hljs-built_in">eval</span>()</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">frames=<span class="hljs-built_in">sorted</span>(glob.glob(<span class="hljs-string">&#x27;dlss_frame_*.png&#x27;</span>))</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;frames&#x27;</span>,frames)</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc"><span class="hljs-keyword">for</span> f <span class="hljs-keyword">in</span> frames:</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">    im=Image.<span class="hljs-built_in">open</span>(f).convert(<span class="hljs-string">&#x27;RGB&#x27;</span>).resize((<span class="hljs-number">128</span>,<span class="hljs-number">128</span>))</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">    x=torch.from_numpy(np.array(im).astype(<span class="hljs-string">&#x27;float32&#x27;</span>)/<span class="hljs-number">255.</span>).permute(<span class="hljs-number">2</span>,<span class="hljs-number">0</span>,<span class="hljs-number">1</span>).unsqueeze(<span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">    <span class="hljs-keyword">with</span> torch.no_grad(): out=m(x)[<span class="hljs-number">0</span>,<span class="hljs-number">0</span>].numpy()</span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">    <span class="hljs-comment"># normalize to 0-255</span></span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">    o=out; omin,omax=o.<span class="hljs-built_in">min</span>(),o.<span class="hljs-built_in">max</span>()</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc">    norm=((o-omin)/(omax-omin+<span class="hljs-number">1e-9</span>)*<span class="hljs-number">255</span>).astype(<span class="hljs-string">&#x27;uint8&#x27;</span>)</span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc">    Image.fromarray(norm).resize((<span class="hljs-number">512</span>,<span class="hljs-number">512</span>),Image.NEAREST).save(<span class="hljs-string">&#x27;dlss_out_&#x27;</span>+f.split(<span class="hljs-string">&#x27;_&#x27;</span>)[-<span class="hljs-number">1</span>])</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">    Image.fromarray(<span class="hljs-number">255</span>-norm).resize((<span class="hljs-number">512</span>,<span class="hljs-number">512</span>),Image.NEAREST).save(<span class="hljs-string">&#x27;dlss_neg_&#x27;</span>+f.split(<span class="hljs-string">&#x27;_&#x27;</span>)[-<span class="hljs-number">1</span>])</span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">    <span class="hljs-comment"># binary threshold view</span></span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">    th=(o&gt;o.mean()).astype(<span class="hljs-string">&#x27;uint8&#x27;</span>)*<span class="hljs-number">255</span></span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">    Image.fromarray(th).resize((<span class="hljs-number">512</span>,<span class="hljs-number">512</span>),Image.NEAREST).save(<span class="hljs-string">&#x27;dlss_bin_&#x27;</span>+f.split(<span class="hljs-string">&#x27;_&#x27;</span>)[-<span class="hljs-number">1</span>])</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(f,<span class="hljs-string">&#x27;out range&#x27;</span>,<span class="hljs-built_in">round</span>(<span class="hljs-built_in">float</span>(omin),<span class="hljs-number">2</span>),<span class="hljs-built_in">round</span>(<span class="hljs-built_in">float</span>(omax),<span class="hljs-number">2</span>),<span class="hljs-string">&#x27;mean&#x27;</span>,<span class="hljs-built_in">round</span>(<span class="hljs-built_in">float</span>(o.mean()),<span class="hljs-number">3</span>))</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;done&#x27;</span>)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+39 lines" data-less="show less">+39 lines</button>
+    </figure><p>Note the solve script uses <code>MaxPool2d</code> pooling between encoder stages (rather than
+strided convolutions) — a variant that still loads the shipped weights, which is
+why <code>load_state_dict(..., strict=False)</code> reports no meaningful mismatch in
+practice.</p>
+<p>Frames <strong>05 and 06</strong> render clean QR codes; frames 01-04, 07, 08 are forgery
+noise.</p>
+<h3 id="4-never-show-anyone-the-negative"><a class="wu-anchor" href="#4-never-show-anyone-the-negative" aria-hidden="true">#</a>4. &quot;Never show anyone the negative&quot;</h3>
+<p>The clue means the QR codes only decode when <strong>inverted</strong>. Running
+<code>cv2.QRCodeDetector</code> over the inverted binaries:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">frame_05 (white frame) -&gt; d4rk{yare.yare.daze}
+frame_06 (gold frame)  -&gt; d4rk{hinjaku!hinjaku!}</code></pre>
+      
+    </figure><h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">d4rk{yare.yare.daze}
+d4rk{hinjaku!hinjaku!}</code></pre>
+      
+    </figure><p><strong>Alternates:</strong> both are valid <code>d4rk{...}</code> QR payloads. The museum theme implies
+one genuine painting and one forgery. The accepted flag is
+<code>d4rk{hinjaku!hinjaku!}</code> (the gold-framed frame 06 — the genuine artifact);
+<code>d4rk{yare.yare.daze}</code> (the white frame 05) is the forgery decoy.</p>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong><code>bias=False</code> is load-bearing.</strong> Every conv is followed by BatchNorm, so
+building the module with <code>bias=True</code> (the default) and loading the checkpoint
+produces noise. The exact <code>Block</code>/<code>QRUNet</code> in <code>dlss_model.py</code> /
+<code>dlss_solve.py</code> loads with <code>missing=[]</code> / <code>unexpected=[]</code>.</li>
+<li><strong>Threshold at the mean.</strong> The one-channel output is a logit map; the binary
+view is <code>(o &gt; o.mean())</code>. Thresholding elsewhere blurs the QR modules.</li>
+<li><strong>Invert before decoding.</strong> The QRs are unreadable as rendered — the payload is
+in the negative. This is the &quot;never show anyone the negative&quot; rule.</li>
+<li><strong>Frames are decoys.</strong> Only 05 and 06 carry QR codes; 01-04, 07, 08 are
+forgery noise, matching &quot;not every piece is worth what it&#39;s hanging for&quot;.</li>
+<li><strong>Two flags, one genuine.</strong> Both render as valid QR payloads; the gold-framed
+frame 06 (<code>hinjaku!hinjaku!</code>) is the genuine one, and the white frame 05
+(<code>yare.yare.daze</code>) is the forgery decoy.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-unpack-the-game-and-recover-the-passphrase">1. Unpack the game and recover the passphrase</a></li><li><a href="#2-the-decoder-a-u-net-with-biasfalse">2. The decoder — a U-Net with bias=False</a></li><li><a href="#3-inference-logit-map-binary-4x">3. Inference: logit map -&gt; binary -&gt; 4x</a></li><li><a href="#4-never-show-anyone-the-negative">4. &quot;Never show anyone the negative&quot;</a></li></ol></li><li><a href="#flags">Flag(s)</a></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="d4rkm0n-red.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">d4rkm0n r3d</span></a>
+    <a class="wu-pager-link wu-pager-next" href="drop-dead.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Drop Dead</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

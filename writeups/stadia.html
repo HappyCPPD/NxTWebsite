@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Stadia · h4ckc0n 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A WASM raymarcher truncates its queries to an 8-unit cell, tiling the hidden flag; querying the server SDF directly at full range reads the text card." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/h4ckc0n-2026.html">h4ckc0n-2026</a> <span aria-hidden="true">/</span> <span>stadia</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Stadia <span class="page-sub">SDF oracle behind a truncating client</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">d4rk{w3_br0ught_0urs3lv3s_h3r3_7ars}c0de</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p><code>d4rk{w3_br0ught_0urs3lv3s_h3r3_7ars}c0de</code></p>
+</blockquote>
+<p><em>A 300-point reverse of a distributed raymarcher: the flag lives in the server&#39;s signed-distance field, and the WASM client scrambles every query so you can never see it directly.</em></p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The &quot;game&quot; is a <strong>distributed raymarcher</strong>. <code>client.wasm</code> (4241 bytes) walks rays in the
+browser and asks the server for the scene&#39;s distance at each point — the <strong>server holds the
+scene</strong>. The flag is a 3D-extruded text card inside that server-side distance field, at
+<code>x≈0…134, y≈-2…2, z≈0</code>. The client can never show it plainly because it <strong>truncates every
+coordinate to a period of 8 world units</strong> before sending it, so the text card gets tiled into
+a scrambled &quot;pattern&quot; that looks like a fractal sponge (the challenge&#39;s &quot;secrets behind its
+patterns&quot;). The solve is to reverse the wasm, learn the uplink framing (plaintext count +
+XOR-scrambled points), then talk to the server <strong>directly</strong> with full-range coordinates to read
+the un-tiled object.</p>
+<p>Live target: <code>https://&lt;target&gt;</code></p>
+<h2 id="solution-exploit"><a class="wu-anchor" href="#solution-exploit" aria-hidden="true">#</a>Solution / Exploit</h2>
+<h3 id="1-recon"><a class="wu-anchor" href="#1-recon" aria-hidden="true">#</a>1. Recon</h3>
+<ul>
+<li><code>GET /</code> → page <code>stad1a-3d</code>, <code>&lt;canvas width=128 height=128&gt;</code>, loads <code>glue.js</code>.</li>
+<li><code>GET /glue.js</code> → instantiates <code>client.wasm</code>, opens <code>ws://host/ws</code>, forwards server frames to
+<code>on_frame</code>, drives <code>tick()</code> on rAF, key presses → <code>on_key(code)</code>.</li>
+<li><code>GET /client.wasm</code> → 4241 bytes.</li>
+</ul>
+<p>Route fuzz (<code>ffuf</code>, ~73 paths): only <code>/</code>, <code>/glue.js</code>, <code>/client.wasm</code>, <code>/ws</code> exist.</p>
+<h3 id="2-reversing-clientwasm"><a class="wu-anchor" href="#2-reversing-clientwasm" aria-hidden="true">#</a>2. Reversing <code>client.wasm</code></h3>
+<p><code>wasm-objdump -x</code> / <code>wasm-decompile</code> / <code>wasm2wat</code>.</p>
+<ul>
+<li>Imports: <code>env.present</code>, <code>env.ws_send</code>, <code>env.js_cos</code>, <code>env.js_sin</code>.</li>
+<li>Exports: <code>rx_buf, on_frame, on_key, progress, init, tick</code>.</li>
+<li>One data segment: <code>Z\xd1 7\xc4</code> at <code>0x10000</code> — a 4-byte XOR key.</li>
+</ul>
+<p>Key memory layout (byte addresses, from the <code>.wat</code>):</p>
+<table>
+<thead>
+<tr>
+<th>address</th>
+<th>contents</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0x10000</code></td>
+<td>4-byte XOR key <code>5a d1 37 c4</code></td>
+</tr>
+<tr>
+<td><code>0x18030 / 0x18034 / 0x18038 / 0x1803c</code></td>
+<td>throttle / state / count / iteration</td>
+</tr>
+<tr>
+<td><code>0x10010</code></td>
+<td>rx buffer (server frames)</td>
+</tr>
+<tr>
+<td><code>0x98010</code></td>
+<td>object-id list (uint16)</td>
+</tr>
+<tr>
+<td><code>0x67F20</code></td>
+<td>per-object positions (12 floats each)</td>
+</tr>
+<tr>
+<td><code>0x98040</code></td>
+<td>framebuffer base (128×128×4 RGBA)</td>
+</tr>
+<tr>
+<td><code>0xA80E0</code></td>
+<td>saved camera poses (32 slots × 24 B) + saved frame snapshots</td>
+</tr>
+</tbody></table>
+<p><strong>Uplink framing</strong> (<code>f_g</code>): <code>ws_send(0x2A80B0, 6*count+2)</code>.
+Frame = <code>[count:int16LE, PLAINTEXT]</code> followed by <code>6*count</code> bytes = <code>count</code> × <code>(x,y,z):int16LE</code>,
+<strong>XOR&#39;d with the 4-byte key <code>5a d1 37 c4</code></strong> (payload only; the count is cleartext).</p>
+<p><strong>The truncation bug</strong> (<code>f_g</code>, per coordinate):</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">v = (floor(p*0.125 + 0.5) * -8.0 + p) * 128.0     // = 128 * (p - 8*round(p/8))</code></pre>
+      
+    </figure><p>i.e. the client sends <code>p mod 8</code> (a 128-units-per-world-unit fixed point in <code>[-512,512]</code>). The
+client can therefore only ever sample one 8×8×8 periodic cell — that is the tiling that hides
+the flag.</p>
+<p><strong>Downlink</strong> (<code>on_frame</code>): <code>len == 2*count</code>; each int16 = <code>round(distance * 128)</code> at the
+corresponding query point. The client colours with <code>d/128</code>; it is otherwise a pure SDF <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button>.</p>
+<h3 id="3-talking-to-the-oracle"><a class="wu-anchor" href="#3-talking-to-the-oracle" aria-hidden="true">#</a>3. Talking to the oracle</h3>
+<p>Frame = <code>writeUInt16LE(count)</code> ++ <code>xor(6*count bytes of int16 xyz)</code>. Any valid frame gets a
+reply of <code>2*count</code> bytes (XOR&#39;d with the same key). Raw probes:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">pt [0,0,0]     -&gt; 102   (d = 0.797)
+pt [1,2,3]*128 -&gt;  77   (d = 0.602)
+pt [0.5,.5,.5] -&gt;  38   (d = 0.297)</code></pre>
+      
+    </figure><p>So <code>d = reply/128</code> (world units), clamped to int16. A <code>len</code> not of the form <code>2*count</code> is dropped.</p>
+<h3 id="4-reading-the-scene"><a class="wu-anchor" href="#4-reading-the-scene" aria-hidden="true">#</a>4. Reading the scene</h3>
+<p>2D slice scans of the field (<code>ops/rect.js</code>, <code>ops/scan2.js</code>) render <code>sign/|d|</code> as pixels.</p>
+<ul>
+<li>Slices through <code>z≈0</code> show a rounded-rectangle &quot;card&quot; spanning <code>x≈0…134, y≈-2…2</code>.</li>
+<li>The caption is extruded 3D text.</li>
+<li><code>ops/sdf/full_xy.png</code> (<code>x=-20…145, y=-18…18, z=0</code>) shows it in full; flip it vertically
+(<code>full_xy_flipv.png</code>) because the render maps <code>+y</code> downward.</li>
+<li>High-res halves: <code>ops/sdf/half1_xy_fv.png</code>, <code>ops/sdf/half2_xy_fv.png</code>.</li>
+</ul>
+<p>Read off the card: <code>d4rk{ w3_br0ught_0urs3lv3s_h3r3_7ars } c0de</code></p>
+<ul>
+<li>half1: <code>d4rk{w3_br0ught_0urs</code></li>
+<li>half2: <code>s3lv3s_h3r3_7ars}c0de</code></li>
+</ul>
+<p>Volume checks (<code>ops/sdf/xz_y0_fv.png</code>, <code>yz_x60_fv.png</code>, extent line-scan to x=255) confirm
+this is the <strong>only</strong> object; nothing follows <code>c0de</code>, and there is no second text line.</p>
+<h3 id="5-proof-images"><a class="wu-anchor" href="#5-proof-images" aria-hidden="true">#</a>5. Proof images</h3>
+<p><code>ops/sdf/full_xy.png</code> (flip vertically) / <code>half1_xy_fv.png</code> + <code>half2_xy_fv.png</code>.</p>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">d4rk{w3_br0ught_0urs3lv3s_h3r3_7ars}</code></pre>
+      
+    </figure><h3 id="alternates"><a class="wu-anchor" href="#alternates" aria-hidden="true">#</a>Alternates</h3>
+<ul>
+<li>The literal 3D text line inside the server-side scene reads
+<code>d4rk{w3_br0ught_0urs3lv3s_h3r3_7ars}c0de</code> — the trailing <code>c0de</code> sits <strong>after</strong> the closing
+<code>}</code> and reads as the author/handler tag (<code>d4rk</code> + flag + <code>c0de</code> ⇒ &quot;d4rkc0de&quot;). The glyph
+order in the SDF clearly shows the <code>}</code> before <code>c0de</code>. If the platform rejects the
+brace-delimited form, the only non-guessed alternative is the full literal with the tag
+inside the braces.</li>
+</ul>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>The client is not the game.</strong> All the scene data lives server-side; the wasm is just a
+ray-walker plus an oracle client. Attacking the client alone gets you nothing — you must talk
+to <code>/ws</code> directly.</li>
+<li><strong>The <code>p mod 8</code> truncation is the whole trick.</strong> It is what turns the flag card into a
+fractal-sponge &quot;pattern&quot;. Reversing it means sending full-range coordinates instead of the
+truncated ones.</li>
+<li><strong>Only the payload is encrypted.</strong> The <code>count</code> field is cleartext; only the <code>6*count</code> bytes of
+int16 coordinates are XOR&#39;d with <code>5a d1 37 c4</code>.</li>
+<li><strong>Frame length is a filter.</strong> A reply whose length is not <code>2*count</code> is dropped by the client —
+useful for sanity-checking your own oracle client.</li>
+<li><strong>Flip vertically when reading slices.</strong> The render maps <code>+y</code> downward, so the flag card
+appears upside-down until you flip it (<code>full_xy_flipv.png</code>).</li>
+<li><strong>Exhaustive route fuzz found nothing else.</strong> ~73 paths probed; only <code>/</code>, <code>/glue.js</code>,
+<code>/client.wasm</code>, <code>/ws</code> exist.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#summary">Summary</a></li><li><a href="#solution-exploit">Solution / Exploit</a><ol class="wu-toc-sub"><li><a href="#1-recon">1. Recon</a></li><li><a href="#2-reversing-clientwasm">2. Reversing client.wasm</a></li><li><a href="#3-talking-to-the-oracle">3. Talking to the oracle</a></li><li><a href="#4-reading-the-scene">4. Reading the scene</a></li><li><a href="#5-proof-images">5. Proof images</a></li></ol></li><li><a href="#flags">Flag(s)</a><ol class="wu-toc-sub"><li><a href="#alternates">Alternates</a></li></ol></li><li><a href="#notes-pitfalls">Notes / Pitfalls</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="simple-maze.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Simple Maze</span></a>
+    <a class="wu-pager-link wu-pager-next" href="state-property.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">State property</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>
