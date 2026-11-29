@@ -11,6 +11,8 @@ past the end-of-image marker into a full x86-64 PIE ELF binary. `file`
 on the carved tail confirms it; the ELF header sits at the first
 `\x7fELF` right after `\xff\xd9`.
 
+![The handout yolo.png, a JPEG portrait with an x86-64 ELF appended after the end-of-image marker](../images/writeups/l3m0n-emulason-1.jpg "1122x1402")
+
 ::: spoiler Hint
 JPEG viewers stop reading at EOI. Most other tools, including the ones
 you'd use to inspect a file, don't.

@@ -20,6 +20,8 @@ The flag is split across two private keys, `d1` and `d2`. This is the
 yolo.jpeg` finds an archive appended to the end of the JPEG, which unpacks
 to `output.txt`:
 
+![yolo.jpeg: a lion in a white suit holding a lemon, with a zip archive appended after the image data](../images/writeups/l3m0n-sherubhai-1.jpg "1122x1402")
+
 ```
 line 1: 14 signatures (r, s) made with d1
 line 2: 550 floats from random.random()

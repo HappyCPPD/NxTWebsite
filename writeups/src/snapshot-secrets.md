@@ -9,6 +9,8 @@
 A 50-point warm-up: a cartoon postcard, `postcard.jpg`, that turns out to
 be entirely decorative. The real note sits in the file's own metadata.
 
+![postcard.jpg: a cartoon lemon-valley postcard with nothing hidden in the pixels](../images/writeups/l3m0n-snapshot-secrets-1.jpg "900x560")
+
 ```bash
 exiftool postcard.jpg
 ```

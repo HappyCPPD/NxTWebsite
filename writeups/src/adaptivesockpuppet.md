@@ -85,6 +85,10 @@ The sockpuppet's pinned post is the one it claims it never posted
 anywhere else: "the night everything was still fine," with a photo of a
 green neon sign shot through rain. **Brinehaven Pier.**
 
+![Two of the profile photos: the tagged account's ASHCOVE PIER sign on the left, the sockpuppet's green BRINEHAVEN PIER sign on the right](../images/writeups/l3m0n-adaptivesockpuppet-1.jpg "1570x451")
+
+*Left: @tide_lantern's sign (the decoy). Right: @paper_compass's pinned photo, the answer to Q1.*
+
 ### Q2: "Which summer? Four digits."
 The same account, dated 2025-06-18: "every June i mark it. nine summers
 since that night, and i still don't walk down there." Nine summers back

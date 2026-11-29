@@ -13,6 +13,10 @@ where I lost a lot of time" line - the real technique is clean and
 mechanical, but almost everything else about the file looks suspicious
 enough to chase for hours first.
 
+![challenge.png: the 1200x896 grayscale bioluminescent deep-sea scene that hides the payload](../images/writeups/l3m0n-abyssal-vault-1.jpg "1200x896")
+
+*The handout. Nothing in it looks out of place.*
+
 ::: spoiler Hint
 Six numbers, one repeated. If a stego scheme needed six numbers, what
 would it need them *for*?

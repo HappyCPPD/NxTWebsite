@@ -17,6 +17,10 @@ newspaper. The identification took minutes; the flag encoding took much longer.
 Institute tourists who died in February 1959 near height "1079" in the Ivdel region, Northern
 Urals. `ev.jpg` is the famous search-party photo of the group's cut-open tent on the slope.
 
+![ev.jpg: search party at the half-buried, cut-open tent on a snowy slope](../images/writeups/redreaper-russian-zombi-1.jpg "600x375")
+
+![ev2.jpg: typed Russian case sheet 340 dated 30 April 1959, extending the investigation](../images/writeups/redreaper-russian-zombi-2.jpg "1000x1552")
+
 ::: insight
 Both images point unambiguously at the **Dyatlov Pass incident** (1-2 February 1959). The
 criminal case files behind it are published, in English and Russian, on dyatlovpass.com, sourced

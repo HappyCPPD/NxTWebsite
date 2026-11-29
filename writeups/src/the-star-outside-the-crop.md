@@ -16,6 +16,8 @@ I shipped a flag that was wrong once already. Read "where the first attempt went
 before you go chasing the obvious search-engine answer.
 :::
 
+![Cover art: a monkey comparing a smeared and a sharp film frame of the same star field](../images/writeups/redreaper-the-star-outside-the-crop-1.jpg "1600x900")
+
 ## Two candidate comparisons, and the trap
 
 The first image Hubble returned, 20 May 1990, was an engineering frame shot to help focus the

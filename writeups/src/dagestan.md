@@ -11,6 +11,8 @@ marker proudly holds `L3m0n{00000000000000000000000000000000}` - 32
 zeros. A placeholder, not an answer: the category is Rev, which means
 somewhere in this file is a *program*, not just a picture.
 
+![The handout dagestan.jpeg: an ordinary-looking meme that is also a Python zipapp](../images/writeups/l3m0n-dagestan-1.jpg "727x565")
+
 ::: spoiler Hint
 JPEG viewers stop at the end-of-image marker. Most other tools keep
 reading.

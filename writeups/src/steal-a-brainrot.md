@@ -13,6 +13,10 @@ carrying a band of random black-and-white noise. Each band is one share
 of a visual-cryptography scheme; stacking exactly the right two shares
 reveals the flag.
 
+![desc.jpg: a grayscale ABSOLUTE BRAINROT meme that shipped alongside the video](../images/writeups/l3m0n-steal-a-brainrot-2.jpg "500x411")
+
+*The accompanying desc.jpg, clean under every stego check.*
+
 ::: spoiler Hint
 Whole-video OCR and frame-averaging both fail here on purpose. What kind
 of signal only shows up if you compare a frame to its *neighbors*?
@@ -44,6 +48,10 @@ no real video footage ever produces. Those runs mark solid black frames
 carrying a 720x406 noise band. Searching the whole video for "mostly
 black rows" finds **20** such segments, each 16-19 frames long.
 
+![A normal video frame with the on-screen list, next to two of the black noise-band frames hidden in the clip](../images/writeups/l3m0n-steal-a-brainrot-3.png "830x480")
+
+*One regular frame (left) and two of the noise-band frames (right).*
+
 Twenty noise images, each meaningless in isolation, is the signature of
 visual cryptography: stack the right two and an image appears; stack any
 wrong pair and you get more noise.
@@ -64,7 +72,7 @@ XOR-ing the two bitmaps - and under a small Gaussian blur, the hidden
 text resolves cleanly:
 :::
 
-![The two stacked shares resolving to the hidden flag text through the noise](../images/writeups/l3m0n-steal-a-brainrot-1.png)
+![The two stacked shares resolving to the hidden flag text through the noise](../images/writeups/l3m0n-steal-a-brainrot-1.png "720x406")
 
 ```
 FD88E5A

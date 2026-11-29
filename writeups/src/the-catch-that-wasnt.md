@@ -11,6 +11,8 @@ flight: internal mission number, crew call sign, aircraft marking, and the Greek
 civil designation. The readme's own line about the earlier card does most of the identification
 work for you.
 
+![Retro-futurist monkey archivist with a recovery plane and parachuting capsule, the challenge's cover art](../images/writeups/redreaper-the-catch-that-wasnt-1.jpg "1600x900")
+
 ## Which two flights
 
 August 1960, CORONA recoveries. A camera-less capsule fished out of the ocean is **Discoverer
@@ -41,6 +43,8 @@ aircrew #037 was assigned the code name of **Pelican 9**." The New York Times, 2
 The same memoir calls the plane **#037** (short for serial 51-8037) - the one thing that nearly
 scrubbed the flight was a cylinder change in its left engine. The 6593d crew recovery photo shows
 the same three digits on the nose. Leading zero kept, as the readme asks: `037`.
+
+![6593d recovery crew photo of the C-119 marked 037 on the nose and tail, with the crew's portraits and names beneath](../images/writeups/redreaper-the-catch-that-wasnt-2.jpg "993x632")
 
 ### Greek word
 The contemporary civil-space designation (Harvard/SAO letter-and-number, printed in the

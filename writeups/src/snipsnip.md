@@ -42,6 +42,10 @@ struck-through box reading `SHARD A · REVOKED 2026-10-02` and a truncated
 `L3m0n{r3v0k3d_sh4rd_` - a flag-shaped string that is explicitly labeled
 revoked, right there in the picture.
 
+![The visible 720x300 crop: a chat window with a red struck-through revoked Shard A](../images/writeups/l3m0n-snipsnip-1.png "720x300")
+
+*What the cropped file shows.*
+
 ::: pitfall
 There's also a `tEXt` chunk at offset 81 whose payload decodes, in valid
 PNG metadata, to `L3m0n{m3t4d4t4_1s_n0t_th3_f1l3}` - a real, CRC-valid
@@ -104,6 +108,14 @@ def try_inflate(payload, start):
 Un-filtering and rendering both recovered buffers as raw image rows shows
 two "ACTIVE" vault-shard panels, split across the two leftover streams:
 `SHARD A` carries the front half of the flag, `SHARD B` carries the rest.
+
+![Leftover stream m2 rendered as raw rows: the first crop's pre-crop image with the ACTIVE Shard A panel readable through the filter-byte glitching](../images/writeups/l3m0n-snipsnip-2.png "988x657")
+
+*Recovered from the first leftover stream: Shard A (front half).*
+
+![Leftover stream m3 rendered as raw rows: the original screenshot with a revoked Shard B and the ACTIVE Shard B panel](../images/writeups/l3m0n-snipsnip-3.png "828x733")
+
+*Recovered from the second leftover stream: Shard B (back half).*
 
 ```
 L3m0n{31342dd6b4e3ebab5e4ef4f436884823}

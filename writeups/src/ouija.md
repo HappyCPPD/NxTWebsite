@@ -11,6 +11,11 @@ thirteen-column rows, `0`-`9` below, `GOODBYE` at the bottom - with a planchette
 over it. Nothing else moves. The hint says the planchette pauses deliberately on some letters:
 find the pauses, read the letters.
 
+![seance.gif, the handout: the planchette ring drifting across the Ouija board and stopping on certain letters](../images/writeups/redreaper-ouija-seance.gif "600x410")
+
+*The handout as shipped (downscaled). Watch where the ring stops for about a second. You can
+solve it by eye before reading on.*
+
 ## Finding the pauses
 
 152 frames, 820x560. Dumping frame durations answers the question immediately:
@@ -21,6 +26,8 @@ Counter({90: 141, 990: 11})
 
 Eleven frames hold roughly ten times longer than the rest - the planchette stopping. Those
 eleven are the only ones carrying information; everything else is just travel between letters.
+
+![The Ouija board with the yellow planchette ring paused over R, from frame 9 of seance.gif](../images/writeups/redreaper-ouija-1.png "820x560")
 
 ## Locating the planchette
 

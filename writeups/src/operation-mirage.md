@@ -38,6 +38,10 @@ SOF0 claims height 360; the real picture is 720. Patching the height in
 the header reveals the lower half of the frame - the "beyond the frame"
 the description hints at.
 
+![The fully repaired 1280x720 frame: Operation Mirage dossier panel, damaged QR badge and the four-step access protocol](../images/writeups/l3m0n-operation-mirage-1.png "1280x720")
+
+*Restored frame after fixing the magic, the quantization table and the height.*
+
 ### Step 4: read the auxiliary token
 The APP2 marker's payload, XORed with `0x5A`, decodes directly to a
 second secret:
@@ -54,6 +58,10 @@ corners, and rendering it clean gives:
 ```
 CODENAME: MIRAGE-PHANTOM-9472
 ```
+
+![Left: the QR badge as shipped with three solid black finder squares. Right: the same modules with canonical finder patterns rewritten, which decodes](../images/writeups/l3m0n-operation-mirage-2.png "558x264")
+
+*Badge before and after the finder patterns are rebuilt.*
 
 ### Step 6: open the appended vault
 1552 bytes sit after the real End-Of-Image marker. Its ZIP local-file

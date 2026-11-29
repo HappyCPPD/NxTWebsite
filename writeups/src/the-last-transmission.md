@@ -15,6 +15,8 @@
 A JPEG and an HTML page. The OSINT tag and the whole "dead source" story
 read like a prompt to go search forums and social media for a handle.
 
+![intercepted_signal.jpg: the handout photograph of noisy cyan waveforms](../images/writeups/l3m0n-the-last-transmission-1.jpg "640x400")
+
 ::: insight
 That framing is theater. The whole challenge is self-contained in
 `last-transmission_1.html`, which embeds four AES-GCM ciphertext blocks

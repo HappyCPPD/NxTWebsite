@@ -28,6 +28,8 @@ client_04__round_02__fc1.weight   reported 0.895678   stored 1.003184   (+12.00%
 
 Something wrote into those two tensors *after* the client logged them.
 
+![Bar chart of stored versus reported L2 norm for all 128 tensors, flat except two client_04 fc1.weight bars at about +12 percent](../images/writeups/redreaper-gradient-ghost-1.png "990x396")
+
 ## Where the write landed
 
 The metadata names the sampler - `numpy.random.default_rng(1979290018)`, 64 coordinates per

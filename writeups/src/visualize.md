@@ -11,6 +11,10 @@ The Mentalist case files, episode 4. `Visualize.zip` holds a "circular"
 mostly two-digit values ranging 12-98, plus seven standout **three-digit**
 codes (149, 154, 261, 317, 339, 645, 727) scattered through it.
 
+![Page 1 of circular_71.pdf (the founder's letter) beside page 3, the numeric grid headed FOR THE INNER ROOMS](../images/writeups/l3m0n-visualize-1.png "1540x990")
+
+*The handout: the circular's front page and the first page of the number grid.*
+
 ::: spoiler Hint
 Most codes stand for one letter. The seven unusual ones don't - they
 stand for something bigger.

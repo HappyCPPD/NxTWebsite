@@ -10,6 +10,8 @@ A live service, no binary shipped. The blurb describes a monkey DJ running a "si
 three booths, a 24-beat clock, archived cue cards, a stage policy. "Connect to the competition
 instance and type `help` at the DJ's console."
 
+![Cover art: a monkey DJ with headphones at a mixing desk under a disco ball](../images/writeups/redreaper-the-silent-syscall-1.jpg "1000x563")
+
 ## It looks dead
 
 `nc host port` connects and the socket closes with zero bytes, every time. I burned a while

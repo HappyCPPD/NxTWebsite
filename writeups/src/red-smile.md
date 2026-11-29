@@ -81,7 +81,7 @@ contents are trustworthy as evidence: nothing in the picture itself was
 ever altered, only the container around it.
 :::
 
-![The repaired exhibit: a red dripping smiley on the wall, evidence tent markers 1 and 2, and the readable evidence seal card](../images/writeups/l3m0n-red-smile-1.jpg)
+![The repaired exhibit: a red dripping smiley on the wall, evidence tent markers 1 and 2, and the readable evidence seal card](../images/writeups/l3m0n-red-smile-1.jpg "1440x960")
 
 The repaired photo shows a red dripping smiley on the wall, two evidence
 tent markers, and the evidence seal card itself:

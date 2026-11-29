@@ -28,6 +28,10 @@ missed trick. The organizers re-uploaded the correct one as
 `v2/trapped_sonic_v2.zip`, password `L3m0np455`.
 :::
 
+![A frame assembled from the wrong handout's own sprites: a Flappy Bird clone with a yellow bird between green pipes](../images/writeups/l3m0n-trapped-s0n1c-1.png "576x1024")
+
+*Not the challenge: the sprites shipped in the first, wrong build (Over-Flapped), recomposed from its extracted textures.*
+
 ## Dumping the real build
 
 Unity 6000.5.10f1 IL2CPP, metadata version 107 - new enough that the

@@ -84,7 +84,7 @@ channel as the paste mask. A quick sanity check - all 96 decoded indices
 land under 96 with no repeats - confirms `EncodedOrder` really is a true
 permutation before trusting the layout.
 
-![The reconstructed 16x6 flag grid, rendered offline from the game's own texture assets](../images/writeups/l3m0n-stranded-shallow-1.png)
+![The reconstructed 16x6 flag grid, rendered offline from the game's own texture assets](../images/writeups/l3m0n-stranded-shallow-1.png "1280x600")
 
 ::: pitfall
 Reading the handwriting correctly cost several wrong submissions:

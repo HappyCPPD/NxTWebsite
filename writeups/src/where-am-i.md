@@ -12,6 +12,8 @@
 The handout is `image.png`, 1392x958: a GeoGuessr round with... nothing. A beige gradient, the
 minimap and "PLACE YOUR PIN ON THE MAP". That's it.
 
+![image.png as shipped: a near-empty beige GeoGuessr round with only the minimap and the pin button](../images/writeups/l3m0n-where-am-i-1.jpg "1392x958")
+
 ::: spoiler Hint 1
 "Someone has already found the country." Who finds countries from nothing at all?
 :::
@@ -33,6 +35,8 @@ $ convert image.png -equalize eq.png
 
 The alpha channel is fully opaque, and equalizing only shows the sand gradient, two rotated
 "© 2023 Google" Street View watermarks and the GeoGuessr UI.
+
+![The equalized image: banded sand gradient, a rotated Google watermark and the GeoGuessr UI, nothing else](../images/writeups/l3m0n-where-am-i-2.jpg "1392x958")
 
 ::: insight
 So the file isn't hiding data. The task is to work out *which round this is*. "Someone has

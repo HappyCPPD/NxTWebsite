@@ -26,6 +26,8 @@ and no actual news coverage of the real incident uses this picture. The
 brief's own hints about "terminal architecture" and "apron geometries"
 are a dead end; the real way in is plain news search.
 
+![flights_collide.png: an Air India A320neo taxiing at a Mumbai-looking apron, with no metadata and no link to the real incident](../images/writeups/l3m0n-deadlock-1.jpg "799x590")
+
 ## Finding the real event
 
 Searching for an Air India / IndiGo taxiway face-off turns up one

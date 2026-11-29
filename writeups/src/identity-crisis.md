@@ -30,6 +30,8 @@ open("repaired.png", "wb").write(d)
 The repaired file opens as an ordinary 900x300 image with the flag
 drawn right across it.
 
+![The repaired 900x300 PNG with the flag drawn across it](../images/writeups/l3m0n-identity-crisis-1.png "900x300")
+
 ```
 L3m0n{f11018bdfd3753a668238892d9fe236a}
 ```
