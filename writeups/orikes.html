@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ORIKES · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A boss-fight binary's entire AES decryption path is unreachable dead code with a 32-bit keyed seed; brute-forcing the seed and emulating the binary's own machine code recovers both a hidden QR codename and the flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>orikes</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>ORIKES <span class="page-sub">dead code decrypts a QR codename via Unicorn brute force</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{44b23d1aa03f4d10db66b82e0f683761}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A raylib game: <code>bossfight</code>, plus assets and a bundled <code>libraylib.so</code>. The
+brief is one Sekiro line - &quot;Hesitation Is Defeat!!!&quot; - and the boss fight
+itself is a Gyoubu reskin. Buried in the dialogue table is the actual
+hint: &quot;Look Close Shinobi, You might learn something you need.&quot;</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>If the binary contains a full AES S-box and inverse S-box, something in
+it decrypts data - the question is what ever calls it.</p>
+</div>
+    </details>
+<h2 id="a-decryptor-nobody-calls"><a class="wu-anchor" href="#a-decryptor-nobody-calls" aria-hidden="true">#</a>A decryptor nobody calls</h2>
+<p>The usual passes (PNG chunks, <code>zsteg</code>, trailing data after assets) all
+come back clean. <code>strings</code> turns up dialogue and raylib noise, but
+<code>.rodata</code> holds a complete AES S-box and inverse S-box. Disassembling
+around it finds a textbook tiny-AES implementation (KeyExpansion,
+InvShiftRows, InvSubBytes, InvMixColumns) with a clear call chain: a key
+derivation function, a blob-assembly function, and the AES decrypt
+itself.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>None of those four functions - the decrypt driver, the key mixer, or
+either blob-assembly helper - are ever called from anywhere in the
+binary. No direct <code>call</code>, no relocation, no function-pointer table entry.
+The whole decryption path is dead code. <code>main</code> only ever draws a mangled
+string. The challenge is to run that unreachable code <em>yourself</em>.</p>
+
+    </div>
+<h2 id="reassembling-the-ciphertext"><a class="wu-anchor" href="#reassembling-the-ciphertext" aria-hidden="true">#</a>Reassembling the ciphertext</h2>
+<p>The blob-assembly function walks a linked list (24-byte nodes: data
+pointer, length, padding, next pointer) rooted in <code>.data.rel.ro</code>. Four
+nodes, lengths <code>13+13+13+12 = 51</code> bytes, concatenated in list order spell
+<code>&quot;aes&quot;</code> followed by exactly 3 AES blocks (48 bytes) - which also
+satisfies the decryptor&#39;s own length sanity check (<code>len &amp; 0xf == 3</code>).</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The chunks are deliberately cut across 16-byte <code>.rodata</code> slot boundaries,
+and several individual slots happen to <em>start</em> with the <code>&quot;aes&quot;</code> tag
+themselves. Reading each 16-byte slot as its own standalone ciphertext
+produces a buffer with stray <code>&quot;aes&quot;</code> sitting in the middle of a block -
+plausible-looking garbage. The linked list order is the only authority
+on how the pieces actually concatenate.</p>
+
+    </div>
+<p>The key comes from a 32-bit integer run through a small mixer:</p>
+<figure class="wu-code" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">c</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-c"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">a1 = rol32(k, <span class="hljs-number">7</span>) + <span class="hljs-number">0x13579bdf</span>;</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">a0 = k ^ <span class="hljs-number">0x6d3a91c5</span>;</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">t  = k ^ a1;</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">a2 = ror32(t, <span class="hljs-number">19</span>) ^ <span class="hljs-number">0xa5c31e27</span>;</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">a3 = (a0 + a2) ^ ror32(a1, <span class="hljs-number">15</span>);</span></span></code></pre>
+      
+    </figure><h2 id="a-decoy-clue-confirmed-as-a-decoy"><a class="wu-anchor" href="#a-decoy-clue-confirmed-as-a-decoy" aria-hidden="true">#</a>A decoy clue, confirmed as a decoy</h2>
+<p>When the boss dies, <code>main</code> draws an altered version of a real Sekiro
+quote, with extra characters spliced in:
+<code>&quot; MHgyMjIw&quot;</code>, which base64-decodes to <code>0x2220</code>. Tempting - it looks like
+the seed. But <code>0x2220</code> is actually the PLT stub address for <code>IsKeyDown</code>,
+and running the mixer on it decrypts the blob to pure noise. It confirms
+&quot;look closely at this string&quot; as a direction, nothing more.</p>
+<h2 id="brute-forcing-the-real-32-bit-key"><a class="wu-anchor" href="#brute-forcing-the-real-32-bit-key" aria-hidden="true">#</a>Brute-forcing the real 32-bit key</h2>
+<p>With the decoy ruled out, the seed space is just 32 bits - small enough
+for a straight C/OpenSSL brute force (24 threads, decrypt the first
+block, check for a printable or <code>L3m0n{</code> prefix), landing in about 2.5
+minutes:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">HIT k=91cecbb4 (2446248884) : L3m0n{44b23d1aa03f4d10db66b82e0f683761}
+AES key   715af4fc2776bdfa497371d2c0382a23
+plaintext &quot;L3m0n{44b23d1aa03f4d10db66b82e0f683761}&quot; + 9x0x09 PKCS#7 pad</code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">L3m0n{44b23d1aa03f4d10db66b82e0f683761}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Verification ran the <strong>binary&#39;s own machine code</strong> under Unicorn rather
+than reimplementing AES - mapping the real PT_LOAD segments and directly
+calling the key-mixer, blob-assembler, and decrypt functions in place.
+Because the decrypt routine NUL-terminates right where the PKCS#7 pad
+begins, only <em>after</em> validating that pad, seeing a clean <code>0x00</code> followed
+by eight <code>0x09</code> bytes in the output is itself proof the padding checked
+out - not just a side effect of string printing.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#a-decryptor-nobody-calls">A decryptor nobody calls</a></li><li><a href="#reassembling-the-ciphertext">Reassembling the ciphertext</a></li><li><a href="#a-decoy-clue-confirmed-as-a-decoy">A decoy clue, confirmed as a decoy</a></li><li><a href="#brute-forcing-the-real-32-bit-key">Brute-forcing the real 32-bit key</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="hrmmmm.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Hrmmmm</span></a>
+    <a class="wu-pager-link wu-pager-next" href="layers-of-the-onion.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Layers of the Onion</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

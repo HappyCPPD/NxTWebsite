@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Passgen Epoch · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A custom XOR stream cipher reseeds Python's random with int(time.time()); narrowing the seed to one known month makes the whole keyspace brute-forceable in well under a minute." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>passgen-epoch</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Passgen Epoch <span class="page-sub">Unix timestamp as a stream-cipher seed</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{7f81a007e85aee91ded410d1cef3cfcf}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A &quot;rogue developer&quot; encrypted a classified record with their own stream
+cipher before leaving. You get <code>encrypted_3.txt</code> (the ciphertext) and
+<code>generator_5.py</code> (the whole tool, source included). Telemetry pins the
+run to October 2026.</p>
+<figure class="wu-code" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">encrypt</span>(<span class="hljs-params">data: <span class="hljs-built_in">bytes</span>, seed: <span class="hljs-built_in">int</span></span>) -&gt; <span class="hljs-built_in">bytes</span>:</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    random.seed(seed)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    keystream = <span class="hljs-built_in">bytes</span>(random.randint(<span class="hljs-number">0</span>, <span class="hljs-number">255</span>) <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-built_in">len</span>(data)))</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(d ^ k <span class="hljs-keyword">for</span> d, k <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(data, keystream))</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-comment"># Example usage when developer executed the tool:</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-comment"># seed = int(time.time())  # Redacted: executed during October 2026</span></span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The whole &quot;cipher&quot; is Python&#39;s <code>random</code> module reseeded with a Unix
+timestamp, used as a one-time XOR keystream. <code>random.seed(int)</code> is fully
+deterministic, and a month is only 2,678,400 seconds - a brute-forceable
+seed space once you know the range to search. &quot;Redacted&quot; doesn&#39;t mean
+unknown here, just narrowed to one month.</p>
+
+    </div>
+<h2 id="brute-forcing-the-timestamp"><a class="wu-anchor" href="#brute-forcing-the-timestamp" aria-hidden="true">#</a>Brute-forcing the timestamp</h2>
+<figure class="wu-code" data-lines="16">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> datetime, random</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">UTC = datetime.timezone.utc</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">START = <span class="hljs-built_in">int</span>(datetime.datetime(<span class="hljs-number">2026</span>, <span class="hljs-number">10</span>, <span class="hljs-number">1</span>, tzinfo=UTC).timestamp())</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">END   = <span class="hljs-built_in">int</span>(datetime.datetime(<span class="hljs-number">2026</span>, <span class="hljs-number">11</span>, <span class="hljs-number">1</span>, tzinfo=UTC).timestamp())</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">decrypt</span>(<span class="hljs-params">seed, n</span>):</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    random.seed(seed)</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(CT[i] ^ random.randint(<span class="hljs-number">0</span>, <span class="hljs-number">255</span>) <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n))</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"><span class="hljs-keyword">for</span> seed <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(START, END):</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    <span class="hljs-keyword">if</span> <span class="hljs-built_in">all</span>(<span class="hljs-number">32</span> &lt;= b &lt;= <span class="hljs-number">126</span> <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> decrypt(seed, <span class="hljs-number">8</span>)):   <span class="hljs-comment"># cheap printable-ASCII prune</span></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">        pt = decrypt(seed, <span class="hljs-built_in">len</span>(CT))</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-string">b&quot;L3m0n{&quot;</span> <span class="hljs-keyword">in</span> pt:</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">            <span class="hljs-built_in">print</span>(seed, pt)</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">            <span class="hljs-keyword">break</span></span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The obvious filter is &quot;the whole decrypted file should be printable
+ASCII&quot; - and that&#39;s wrong, which costs the correct seed if you apply it
+over the whole buffer. The real report contains a UTF-8 em dash
+(<code>0xE2 0x80 0x94</code>) at offset 11, which isn&#39;t ASCII-printable at all. Prune
+on just a short prefix (8 bytes was enough here) and confirm with a plain
+<code>L3m0n{</code> substring search over the full decrypt, rather than demanding
+the entire file pass a printable check.</p>
+
+    </div>
+<p>2.7 million seeds is small enough to brute force directly in plain Python
+in well under a minute; the correct seed falls out, the timestamp decodes
+to a specific second in October 2026, and the decrypted record contains:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">L3m0n{7f81a007e85aee91ded410d1cef3cfcf}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The &quot;security&quot; here was obscurity, not cryptography: the seed looked
+secret because it was &quot;redacted,&quot; but a Unix timestamp constrained to a
+known month has only a few million possibilities - nowhere near enough
+keyspace for a real stream cipher.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#brute-forcing-the-timestamp">Brute-forcing the timestamp</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="the-vantage-signal-chain-of-locks.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">The Vantage Signal — Chain of Locks</span></a>
+    <a class="wu-pager-link wu-pager-next" href="sour-pointer.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Sour Pointer</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

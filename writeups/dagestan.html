@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dagestan · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A JPEG with an appended Python zipapp runs a code-block VM whose later stages are encrypted by a key derived from the correct flag prefix; z3 solves each 16-byte block in turn." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>dagestan</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Dagestan <span class="page-sub">JPEG-appended Python zipapp, self-decrypting VM</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{41b89874dfd0e7d00b3ec0b0d3aafdbc}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>One handout, <code>dagestan.jpeg</code>. <code>file</code> calls it a JPEG, and its comment
+marker proudly holds <code>L3m0n{00000000000000000000000000000000}</code> - 32
+zeros. A placeholder, not an answer: the category is Rev, which means
+somewhere in this file is a <em>program</em>, not just a picture.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>JPEG viewers stop at the end-of-image marker. Most other tools keep
+reading.</p>
+</div>
+    </details>
+<h2 id="the-polyglot"><a class="wu-anchor" href="#the-polyglot" aria-hidden="true">#</a>The polyglot</h2>
+<p>Past the last image segment sits a second file entirely: a Python
+zipapp. A zip local header (<code>PK\x03\x04</code>) appears at a fixed offset, and
+the end-of-central-directory record sits at the very end of the file -
+so <code>python3 dagestan.jpeg</code> just runs. Python doesn&#39;t care that the file
+also happens to be a valid JPEG; it finds the zip structure appended at
+the end and executes <code>__main__.py</code> from it.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p><code>binwalk</code>-style carving from &quot;everything after EOI&quot; fails here with
+<code>Invalid argument</code>, because the zip&#39;s central directory stores offsets
+<em>absolute to the whole file</em>, JPEG header included - not relative to
+wherever you started slicing. Carve starting from the real <code>PK\x03\x04</code>
+offset, not from the end of the image data.</p>
+
+    </div>
+<h2 id="self-decrypting-on-its-own-filename"><a class="wu-anchor" href="#self-decrypting-on-its-own-filename" aria-hidden="true">#</a>Self-decrypting on its own filename</h2>
+<p>The zipapp&#39;s loader reads the first 65536 bytes of the file it was
+<em>launched from</em> (the JPEG header itself), hashes them with SHA-256, and
+uses that digest as a keystream to XOR-decrypt a 38,993-byte <code>PAYLOAD</code>
+embedded in the source, then <code>exec()</code>s the result. This is exactly why
+the entry point only works when the file keeps its original name and
+content: <code>sys.argv[0]</code> resolves back to the same JPEG bytes that seed the
+decryption key.</p>
+<h2 id="the-vm-is-a-self-referential-crackme"><a class="wu-anchor" href="#the-vm-is-a-self-referential-crackme" aria-hidden="true">#</a>The VM is a self-referential crackme</h2>
+<p>The decrypted payload is a small stack VM over 128-bit values. Its
+program, 5103 words from a 33-word vocabulary, maps each word to an
+opcode index that&#39;s further XORed against another keystream derived
+from the same JPEG prefix, with a <code>rot</code>/<code>advance</code> state machine
+permuting which opcode each token decodes to as execution proceeds.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The key opcode is <code>DECRYPT</code>: it pops a <code>(unit_len, tag)</code> pair, checks
+<code>tag == sha256(sha256(flag[:16*(i+1)]))[:4]</code>, and only on success
+decrypts the <em>next</em> block of the token stream and re-seeds the opcode
+environment from that key. The program&#39;s own later code is encrypted
+with a key derived from the correct flag prefix - so the flag is
+literally the key that unlocks the code that checks the flag, one
+16-byte block gating one code block at a time.</p>
+
+    </div>
+<h2 id="solving-each-block-with-z3"><a class="wu-anchor" href="#solving-each-block-with-z3" aria-hidden="true">#</a>Solving each block with z3</h2>
+<p>Stage 0 is straight-line code: build a 128-bit constant, XOR in
+<code>flag[0:16]</code>, run a long chain of <code>x ^= x &lt;&lt; k</code> / <code>x ^= x &gt;&gt; k</code> /
+multiply / rotate mixing, then one final <code>EQ</code> against a hardcoded
+constant. No data-dependent branches before that compare - the whole
+stage is one invertible 128-bit function of the first 16 flag bytes.
+Modeling it directly in <button type="button" class="wu-gloss" data-def="An SMT solver: give it symbolic variables and constraints and it finds a satisfying assignment or proves none exists.">z3</button> as a 128-bit bit-vector, with the flag bytes
+constrained to printable ASCII, finds a unique solution:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">L3m0n{41b89874df</code></pre>
+      
+    </figure><p>Feeding that prefix back in makes the stage-0 <code>EQ</code> pass, satisfies the
+<code>DECRYPT</code> tag check, and unlocks the next code block - which does the
+exact same thing for <code>flag[16:32]</code>, giving <code>d0e7d00b3ec0b0d3</code>, then a
+third block gives the tail.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The <em>last</em> block has to be solved <strong>without</strong> the printable-ASCII
+constraint. It decodes to <code>aafdbc}</code> followed by nine zero-padding bytes,
+and forcing all 16 bytes to printable ASCII makes that particular z3
+query come back UNSAT. Drop the constraint for the final block once you
+know it&#39;s the tail.</p>
+
+    </div>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">L3m0n{41b89874dfd0e7d00b3ec0b0d3aafdbc}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Each <code>EQ</code> only pins down 128 bits of state per 16-byte block - this
+isn&#39;t a hash preimage search at any stage, since every mixing step is
+invertible. z3 just solves the equation directly rather than searching;
+the only real work is correctly modeling the mix operations as bit-vector
+constraints.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#the-polyglot">The polyglot</a></li><li><a href="#self-decrypting-on-its-own-filename">Self-decrypting on its own filename</a></li><li><a href="#the-vm-is-a-self-referential-crackme">The VM is a self-referential crackme</a></li><li><a href="#solving-each-block-with-z3">Solving each block with z3</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="delos-console.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Delos Console</span></a>
+    <a class="wu-pager-link wu-pager-next" href="babel-signal.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Babel Signal</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

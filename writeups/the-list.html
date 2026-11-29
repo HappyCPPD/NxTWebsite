@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>THE LIST · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A memory-forensics chain recovers three competing saves of a notes app document from a LiME capture; the correct, most-recent save (found by its save counter, not by how easy it was to find) unseals the next file." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>the-list</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>THE LIST <span class="page-sub">Quire save-file forensics, Mentalist ep5</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-misc">misc</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{132d56d014b8597603f8974641be1691}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>The Mentalist case files, episode 5. &quot;Professional Standards has named
+the woman the last file&#39;s subject answered to. She keeps a list, for
+someone the Visualize papers only ever call &#39;him.&#39;&quot; Unseals with episode
+4&#39;s reference (<code>3c43df8c1215bb123c1a2bdf7e5512bb</code>) and name
+(<code>JUDITH CAIRNS</code>), releasing a reduced memory capture
+(<code>CAIRNS-LT_20150922.lime</code>) plus process and VAD listings.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>In September 2015 agents searching the house found her closing something
+on a laptop screen the moment they arrived. What was on that screen, and
+did it really get destroyed when she closed it?</p>
+</div>
+    </details>
+<h2 id="finding-the-right-process"><a class="wu-anchor" href="#finding-the-right-process" aria-hidden="true">#</a>Finding the right process</h2>
+<p>The target process is <code>Quire.exe</code> (PID 5712) - a note-taking app, whose
+recent-files list names three documents: <code>the list.qre</code>,
+<code>September room 2015.qre</code>, and <code>Ridge House accounts.qre</code>. &quot;The list&quot; is
+the obvious one to chase.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>Quire&#39;s own file format is mechanical once mapped: <code>QUIREDOC</code> magic,
+version, header length, a 16-byte document id, a <strong>save counter</strong>, a
+record count, a FILETIME, a UTF-16 title, then a zlib-compressed body.
+Inside that body, records carry a length, type, index, field count, and
+then UTF-16 fields, each closing with a CRC32 - and every record in the
+memory dump passes its own CRC. That matters, because it means every
+recovered save is internally self-consistent, not a half-overwritten
+fragment.</p>
+
+    </div>
+<h2 id="three-copies-two-of-them-stale"><a class="wu-anchor" href="#three-copies-two-of-them-stale" aria-hidden="true">#</a>Three copies, two of them stale</h2>
+<p>The memory dump holds <strong>three</strong> separate revisions of the same document:</p>
+
+<div class="wu-tabs" id="wu-tabs-2">
+      
+      <div class="wu-tabs-nav" role="tablist"><button type="button" class="wu-tab is-current" role="tab" aria-selected="true" id="wu-tabs-2-tab-0" aria-controls="wu-tabs-2-panel-0" data-tab="0">Save 52 (decoy, older)</button><button type="button" class="wu-tab" role="tab" aria-selected="false" id="wu-tabs-2-tab-1" aria-controls="wu-tabs-2-panel-1" data-tab="1">Save 53 (the real, last-kept save)</button></div>
+      <div class="wu-tabs-body"><div class="wu-tabpanel is-current" role="tabpanel" id="wu-tabs-2-panel-0" aria-labelledby="wu-tabs-2-tab-0" data-tab="0"><p>Found in a freed memory page, and again duplicated in Quire&#39;s own
+&quot;revert to previous save&quot; buffer. Word recovered: <code>EAGLE RUBY</code>. The
+field for the next name reads <code>NOT YET KNOWN</code> - this save predates the
+information the challenge actually needs.</p>
+</div><div class="wu-tabpanel" role="tabpanel" id="wu-tabs-2-panel-1" aria-labelledby="wu-tabs-2-tab-1" data-tab="1"><p>Sitting in Quire&#39;s live heap, timestamped 21 Sep 2015 23:05 PDT - the
+night before the search. Its own <code>QUIREDOC</code> magic header happens to be
+overwritten by unrelated heap metadata, so it has to be located by
+searching for the <strong>document id</strong> instead of the magic string. Word
+recovered: <code>GRANARY ECHO</code>, next name: <code>ELLIS WARREN</code>.</p>
+</div></div>
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>Trusting the older save (52) just because it was easier to find - sitting
+in a cleanly freed page rather than buried under heap metadata - would
+have handed over a word (<code>EAGLE RUBY</code>) that unseals nothing, since it&#39;s
+genuinely the stale revision the subject had already replaced. The save
+counter embedded in each file&#39;s header is what actually orders them;
+&quot;easier to recover&quot; and &quot;most current&quot; aren&#39;t the same thing.</p>
+
+    </div>
+<p>Unsealing the next file with the recovered word and name:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">unseal.py certificate.sealed --seal &quot;GRANARY ECHO&quot; --name &quot;ELLIS WARREN&quot;</code></pre>
+      
+    </figure><p>gives Certificate DFS-2026-0419, reference <code>132d56d014b8597603f8974641be1691</code>.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">L3m0n{132d56d014b8597603f8974641be1691}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>A separate decoy sits in an HTML comment inside a cached browser page
+recovered from the same image: <code>L3m0n{cl0s3d_1s_n0t_g0n3}</code>. It reads
+almost like thematic commentary on the challenge itself (closing a
+laptop doesn&#39;t actually destroy what was on it) - which is exactly why
+it&#39;s worth a second look before submitting, and exactly why it isn&#39;t the
+real answer.</p>
+
+    </div>
+<p>Next file carries forward under the name <strong>ELLIS WARREN</strong>.</p>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#finding-the-right-process">Finding the right process</a></li><li><a href="#three-copies-two-of-them-stale">Three copies, two of them stale</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="encoding-onion.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Encoding Onion</span></a>
+    <a class="wu-pager-link wu-pager-next" href="where-am-i.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Where Am I?</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

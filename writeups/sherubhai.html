@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SheruBhai · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="ECDSA over P-384 with nonces drawn from Python's Mersenne Twister; 550 leaked floats plus 14 early signatures (one with an unusually weak nonce) recover two private keys via lattice reduction and brute force." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>sherubhai</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>SheruBhai <span class="page-sub">ECDSA nonces leak through a flawed PRNG</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{T4dpan_7adpan_Tad4p_k3_Mar4_kh4de_h0_k3_Mar4!!!!!!!}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p>&quot;Aise thodi khulega Sheru Bhai ka locker dost... Locker kholne ke chakkar
+mein tadap tadap ke maroge!&quot;</p>
+</blockquote>
+<p>ECDSA over P-384, nonces drawn from Python&#39;s <code>random</code> (<button type="button" class="wu-gloss" data-def="A fast, long-period pseudo-random generator (Python's `random`), but not cryptographically secure.">Mersenne Twister</button>).
+The flag is split across two private keys, <code>d1</code> and <code>d2</code>. This is the
+&quot;longest 20 minutes&quot; challenge of the event - it took a lot more than
+20 minutes, but every stage is a distinct, satisfying trick.</p>
+<h2 id="what-you-get"><a class="wu-anchor" href="#what-you-get" aria-hidden="true">#</a>What you get</h2>
+<p><code>yolo.jpeg</code>, a picture of a lion in a white suit holding a lemon. <code>unzip -l yolo.jpeg</code> finds an archive appended to the end of the JPEG, which unpacks
+to <code>output.txt</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">line 1: 14 signatures (r, s) made with d1
+line 2: 550 floats from random.random()
+line 3: 5 signatures made with d2</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The generator leaks the message hash <code>z1</code> <strong>inside the nonce itself</strong>:</p>
+<figure class="wu-code" data-lines="12">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">sign_prequel</span>(<span class="hljs-params">n=<span class="hljs-number">14</span></span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n):</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">        hi = random.getrandbits(<span class="hljs-number">192</span>)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">        lo = random.getrandbits(<span class="hljs-number">160</span>)</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">        k  = (hi &lt;&lt; <span class="hljs-number">192</span>) | (z1 &lt;&lt; <span class="hljs-number">160</span>) | lo       <span class="hljs-comment"># z1 embedded in the nonce!</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">        sigs.append(sign(z1, d1, k))</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    floats = [random.random() <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">550</span>)]</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">sign_original</span>():</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(urandom_18bit):                 <span class="hljs-comment"># hidden skip N &lt; 2^18</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">        random.getrandbits(<span class="hljs-number">32</span>)</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    <span class="hljs-keyword">return</span> [sign(z2, d2, random.getrandbits(<span class="hljs-number">384</span>)) <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">5</span>)]</span></span></code></pre>
+      
+    </figure><p>That&#39;s a real bug, but a minor one compared to the actual flaw: nonces
+coming from a PRNG whose internal state is mostly recoverable from other
+public outputs of the same stream.</p>
+
+    </div>
+<h2 id="pinning-down-the-mersenne-twister-state"><a class="wu-anchor" href="#pinning-down-the-mersenne-twister-state" aria-hidden="true">#</a>Pinning down the Mersenne Twister state</h2>
+<p>Every bit of a <code>random.random()</code> float is a GF(2)-linear function of the
+624-word <button type="button" class="wu-gloss" data-def="The standard Mersenne Twister PRNG: a 624-word state and a fixed output transform, fully predictable once enough output is seen.">MT19937</button> state. Building that system from 550 floats and running
+Gaussian elimination over GF(2):</p>
+<ul>
+<li>7513 variables, rank 6752, leaving a <strong>761-dimensional kernel</strong> - a real
+ambiguity, not a solver limitation. Any kernel vector added to the state
+still reproduces all 550 floats exactly.</li>
+<li>Words 154..623 come out fully determined.</li>
+<li>Word 0 of the stream has 31 free bits; words 1-7 are fully known; words
+8-153 each carry the <em>same</em> 5-dimensional XOR ambiguity
+(31 + 146x5 = 761, which accounts for the whole kernel).</li>
+</ul>
+<p>So the floats alone can&#39;t produce the later nonces either - 730 of those
+761 free dimensions change the forward output stream. The early
+signatures are the only lever left.</p>
+
+<div class="wu-steps">
+      
+      <div class="wu-steps-nav" role="tablist" aria-label="Steps"><button type="button" class="wu-step-dot" role="tab" aria-selected="true" data-step="0">1</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="1">2</button></div>
+      <div class="wu-steps-body"><section class="wu-step is-current" data-step="0">
+          <h4 class="wu-step-title"><span class="wu-step-num">1/2</span>Stage 1: the one weak nonce</h4>
+          <p>Nonce 0 is built from MT words 0-10. Word 0 has 31 unknown bits, words 1-5
+are known, words 6-7 are known, and words 8-10 each have 5 unknown bits -
+<strong>46 unknown MT bits total</strong> feeding <code>k0</code>. The signature equation is</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">s0 * k0 ≡ z1 + r0 * d1   (mod Q)</code></pre>
+      
+    </figure><p><code>d1</code> is 48 bytes of flag starting with the known <code>L3m0n{</code>, and <code>z1</code> is 4
+printable bytes. Altogether roughly 350 bits of small, structured
+unknowns against one 384-bit modular equation - about 34 bits of slack.</p>
+<p>The 5-bit XOR ambiguities in words 8, 9, 10 aren&#39;t integer-linear, so
+brute-force them directly: 32^3 = 2^15 cases. With those three words
+fixed, everything else <em>is</em> integer-linear - word 0 (32 bits), 4 printable
+bytes of <code>z1</code>, 42 printable bytes of <code>d1</code> - and goes into a dimension-50
+lattice via a centred Kannan embedding (shift every variable to the
+midpoint of its range, scale to a common weight, put the modular equation
+in a heavily weighted column). Plain <button type="button" class="wu-gloss" data-def="Lenstra-Lenstra-Lovasz reduction: finds short, nearly orthogonal vectors of an integer lattice in polynomial time.">LLL</button> is enough per case, run as 20
+parallel workers at roughly 30 cases/sec/core.</p>
+<p>A candidate only counts if it satisfies <strong>all 14</strong> early signatures. Hit
+at <code>(m8, m9, m10) = (16, 3, 6)</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">z1 = b'SHER'
+d1 = b'L3m0n{T4dpan_7adpan_Tad4p_k3_Mar4_kh4de_h0_k3_Ma'</code></pre>
+      
+    </figure>
+        </section><section class="wu-step" data-step="1">
+          <h4 class="wu-step-title"><span class="wu-step-num">2/2</span>Stage 2: rebuild the state, recover d2</h4>
+          <p>With <code>d1</code> and <code>z1</code> known, every <code>k_i = (z1 + r_i*d1)/s_i</code> is computable,
+giving exact MT output words 0..153. Untempering those plus the
+float-solved words 154..623 gives the complete 624-word state - verified
+by re-deriving all 550 floats and all 14 early signatures.</p>
+<p>Running the generator forward, try every skip <code>N &lt; 2^18</code>. For each <code>N</code>,
+build 5 candidate nonces and solve for <code>d2</code> from signatures 0 and 1:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">d2 = (s0*k0 - s1*k1) / (r0 - r1)
+z2 = s0*k0 - r0*d2</code></pre>
+      
+    </figure><p>Accept <code>N</code> only if signatures 2-4 also satisfy the equation. Hit at
+<strong>N = 256791</strong>:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">d2   = b'r4!!!!!!!}' + b'&amp;'*38     # PKCS#7-style padding to 96 bytes
+msg2 = b'Sheru Bhai se bachke rehna warna tadap ke mara!!'</code></pre>
+      
+    </figure><p><code>unpad(d1 || d2, 96)</code> is the flag.</p>
+
+        </section></div>
+      <div class="wu-steps-controls">
+        <button type="button" class="wu-step-prev">&larr; prev</button>
+        <button type="button" class="wu-step-showall">show all</button>
+        <button type="button" class="wu-step-next">next &rarr;</button>
+      </div>
+    </div>
+
+<div class="wu-tabs" id="wu-tabs-7">
+      
+      <div class="wu-tabs-nav" role="tablist"><button type="button" class="wu-tab is-current" role="tab" aria-selected="true" id="wu-tabs-7-tab-0" aria-controls="wu-tabs-7-panel-0" data-tab="0">Dead ends that cost real time</button><button type="button" class="wu-tab" role="tab" aria-selected="false" id="wu-tabs-7-tab-1" aria-controls="wu-tabs-7-panel-1" data-tab="1">Why the one-nonce approach wins</button></div>
+      <div class="wu-tabs-body"><div class="wu-tabpanel is-current" role="tabpanel" id="wu-tabs-7-panel-0" aria-labelledby="wu-tabs-7-tab-0" data-tab="0"><ul>
+<li><strong>Additive-delta HNP</strong>: modelled the kernel shifts as integer deltas
+added to each word. They&#39;re XOR shifts, not addition, so carries break
+the model silently.</li>
+<li><strong>One big 32-bit-per-word lattice over all 14 signatures</strong>: eliminating
+<code>d1</code> and treating every uncertain word as a free 32-bit integer throws
+away the 5-bit structure. The Gaussian-heuristic margin disappears and
+LLL/BKZ find nothing.</li>
+<li><strong>Exact 13-binary-variable model across 2-4 signatures</strong>: more
+principled, but the resulting lattice&#39;s Gaussian-heuristic ratio sits
+around 0.5-0.6 - too dense for LLL or BKZ-30 to reduce.</li>
+<li><strong><button type="button" class="wu-gloss" data-def="An SMT solver: give it symbolic variables and constraints and it finds a satisfying assignment or proves none exists.">z3</button> over the full 384-bit multiplications</strong>: ran out of memory or
+never finished.</li>
+<li><strong>Assuming <code>d1</code> is <code>L3m0n{</code> + hex digits</strong>: worked on simulated test
+data, failed on the real data for every candidate length. The actual
+model is &quot;printable bytes,&quot; not &quot;hex digits&quot; - a plausible but wrong
+guess cost real debugging time until both stage-1 variants were
+re-checked against simulated instances with known flags first.</li>
+</ul>
+</div><div class="wu-tabpanel" role="tabpanel" id="wu-tabs-7-panel-1" aria-labelledby="wu-tabs-7-tab-1" data-tab="1"><p>Attacking all 14 signatures at once &quot;because more data sounds better&quot; is
+exactly backwards here. The least-unknown nonce, combined with a known
+plaintext <em>format</em> for <code>d1</code> (starts with <code>L3m0n{</code>, printable bytes), makes
+a far smaller, far denser-friendly lattice than one assembled from every
+signature at once.</p>
+</div></div>
+    </div>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Key takeaways: brute-force the bits that aren&#39;t integer-linear (the XOR
+ambiguity) and let the lattice handle everything that is. And validate any
+attack strategy on simulated data with a known answer before trusting it
+on the real signatures - that step is what caught the hex-vs-printable
+mistake.</p>
+
+    </div>
+
+<details class="wu-spoiler">
+      <summary>Reproduce</summary>
+      <div class="wu-spoiler-body"><figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-built_in">cd</span> work</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-comment"># fpylll lives in user site-packages, so run without -I</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">for</span> p <span class="hljs-keyword">in</span> $(<span class="hljs-built_in">seq</span> 0 19); <span class="hljs-keyword">do</span> python3 lat_d1b.py <span class="hljs-variable">$p</span> 20 &gt; bf/p<span class="hljs-variable">$p</span>.txt &amp; <span class="hljs-keyword">done</span>; <span class="hljs-built_in">wait</span>   <span class="hljs-comment"># writes sol_d1.pkl</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">python3 phase2b.py                                                           <span class="hljs-comment"># prints the flag</span></span></span></code></pre>
+      
+    </figure><p><code>mt.pkl</code> caches the GF(2) system for <code>lat_d1b.py</code>. <code>phase2b.py</code> rebuilds
+it itself if missing, which takes about two minutes.</p>
+</div>
+    </details>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#what-you-get">What you get</a></li><li><a href="#pinning-down-the-mersenne-twister-state">Pinning down the Mersenne Twister state</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="deadlock.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">DEADLOCK</span></a>
+    <a class="wu-pager-link wu-pager-next" href="the-vantage-signal.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">The Vantage Signal</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

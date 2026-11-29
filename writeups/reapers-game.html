@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Reaper's Game · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A Nim variant that also allows splitting a heap needs its own Sprague-Grundy table (plain Nim shifted at every 4k boundary); winning fifteen rounds straight needs the move finder re-run every single turn, not once per round." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>reapers-game</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Reaper's Game <span class="page-sub">Nim with a split move, fifteen rounds live</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-misc">misc</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{4beb88b6-f5ee-421a-9c66-0855db939d48}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A live TCP service, 451 points. The banner describes a Nim variant: on your turn, either take
+any number of stones from one heap, or split one heap into two non-empty heaps; take the last
+stone to win a round. Win 15 rounds back to back, moving first, against a Reaper that &quot;never
+misplays.&quot; Lose one and the session ends.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The split move is what makes this interesting. Plain Nim is a solved XOR game; here you can also
+<em>create</em> heaps, so the reachable heap sizes aren&#39;t just &quot;smaller&quot; ones.</p>
+
+    </div>
+<h2 id="working-out-the-value-of-a-heap"><a class="wu-anchor" href="#working-out-the-value-of-a-heap" aria-hidden="true">#</a>Working out the value of a heap</h2>
+<p>Moves act on one heap at a time and the position is a disjoint sum of heaps - impartial game, so
+one Sprague-Grundy number per heap size is enough:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">G(n) = mex( { G(n-c) : 1 &lt;= c &lt;= n }            # take c stones
+          U { G(a) ^ G(n-a) : a + n-a = n } )   # split into two non-empty heaps</code></pre>
+      
+    </figure><p>The take move alone reproduces plain Nim (<code>G(n)=n</code>); the split move layers <code>G(a)^G(b)</code> pairs on
+top. Computing it up to a few thousand settles into a tidy closed form:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">G(n) = n, except pairs (3,4), (7,8), (11,12), ... are swapped
+     = n + 1  if n % 4 == 3
+     = n - 1  if n % 4 == 0</code></pre>
+      
+    </figure><p>Almost Nim, shifted at every 4k boundary. The win condition follows immediately: XOR the <code>G</code> of
+every heap; if nonzero, move so it becomes zero, and the opponent is always the one facing a
+lost position.</p>
+<h2 id="two-things-the-wire-taught-me"><a class="wu-anchor" href="#two-things-the-wire-taught-me" aria-hidden="true">#</a>Two things the wire taught me</h2>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p><strong>Heap indexing.</strong> The server prints <code>Heaps: 20 3 15 11</code> with no indices, and guessing wrong
+about 0- vs 1-based is fatal - an out-of-range heap counts as illegal and ends the run. Since
+each connection starts a fresh Round 1, I burned one throwaway connection on a deliberate probe:
+<code>1 1</code>. Under 0-based this hits the second heap; under 1-based, the first. The echo (and the
+Reaper&#39;s own &quot;removes 13 from heap 3&quot; matching the fourth entry) confirmed <strong>0-based</strong>.</p>
+<p><strong>A round is not a move.</strong> My first pass assumed one move per round and looped 15 times. Every
+move was a genuine winning move - but 15 moves only gets through about four rounds, because a
+round lasts as long as there are stones left to remove. The fix: stop counting moves and just
+play until the flag appears, feeding whatever heaps the server hands back into the same move
+finder every turn.</p>
+
+    </div>
+<h2 id="result"><a class="wu-anchor" href="#result" aria-hidden="true">#</a>Result</h2>
+<p><code>solve_final.py</code> recomputes the winning move from the current heaps every single turn, never
+losing the XOR invariant:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">Flawless. The Reaper bows.
+RxR{4beb88b6-f5ee-421a-9c66-0855db939d48}</code></pre>
+      
+    </figure><p><code>solve.py</code> holds the reusable pieces (Grundy table, move finder, socket client, a <code>probe</code>
+subcommand for the indexing question); <code>solve_final.py</code> is the end-to-end run, <code>raw.log</code> its
+full transcript.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">RxR{4beb88b6-f5ee-421a-9c66-0855db939d48}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#working-out-the-value-of-a-heap">Working out the value of a heap</a></li><li><a href="#two-things-the-wire-taught-me">Two things the wire taught me</a></li><li><a href="#result">Result</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="grave-automaton.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Grave automaton</span></a>
+    <a class="wu-pager-link wu-pager-next" href="reapers-cipher.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Reaper's Cipher</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

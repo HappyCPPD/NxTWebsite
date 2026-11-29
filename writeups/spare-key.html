@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Spare Key · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="An open Kibana search proxy over a Cowrie SSH-honeypot index answers six questions about an intrusion, from a mangled private key pasted across semicolons to the HASSH fingerprint shared by 711 unrelated botnet source IPs." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>spare-key</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Spare Key <span class="page-sub">unauthenticated Kibana over a live Cowrie index</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{e93dbff2-c6e4-4641-a61f-9537b3f52c22}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A hosting provider found <code>key.ppk</code> in <code>/tmp</code> on a customer box, next to a crontab entry nobody
+admitted adding. They suspect an SSH brute force and want to know if our open sensor saw the
+same crew. The sensor&#39;s Cowrie logs sit behind a Kibana instance, and a six-question service
+walks you through the intrusion - answer all six and it hands back the flag.</p>
+<h2 id="step-1-get-at-the-logs"><a class="wu-anchor" href="#step-1-get-at-the-logs" aria-hidden="true">#</a>Step 1: get at the logs</h2>
+<p>The challenge gives one link and says there&#39;s nothing to download. The link is Kibana, and it
+answers with <strong>no authentication at all</strong> - a plain request to the root hands back a session
+cookie, and with that cookie the internal search proxy runs any query body against <code>sensor-ssh</code>.
+No exploit needed; the whole challenge is query writing.</p>
+<figure class="wu-code" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">curl -s -o /dev/null -c jars.txt -A <span class="hljs-string">&quot;<span class="hljs-variable">$UA</span>&quot;</span> https://sparekey.redx.site/</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">curl -s -b jars.txt -c jars.txt -A <span class="hljs-string">&quot;<span class="hljs-variable">$UA</span>&quot;</span> \</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">  -H <span class="hljs-string">&#x27;kbn-xsrf: true&#x27;</span> -H <span class="hljs-string">&#x27;Content-Type: application/json&#x27;</span> \</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">  -d <span class="hljs-string">&#x27;{&quot;params&quot;:{&quot;index&quot;:&quot;sensor-ssh&quot;,&quot;body&quot;:{&quot;size&quot;:1,&quot;query&quot;:{&quot;match_all&quot;:{}}}}}&#x27;</span> \</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">  https://sparekey.redx.site/internal/search/ese</span></span></code></pre>
+      
+    </figure><p>The index is a Cowrie SSH honeypot: connects, login success/failed, command input, client kex,
+file-transfer events.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>I burned a few minutes grepping <code>command.input</code> for the crontab entry the story mentions - that
+crontab lives on the <em>customer&#39;s</em> server, not the sensor. It&#39;s flavour text, never a question.
+A smaller trap: <code>query_string</code> against <code>key.ppk</code> returned 50 hits even though plenty more rows
+visibly contained it - the <code>input</code> field is mapped as <code>keyword</code>, so <code>match_phrase</code> quietly
+matches nothing against it. Wildcard queries work fine; I nearly convinced myself half the data
+was missing.</p>
+
+    </div>
+<h2 id="step-2-the-operator-the-marker-the-key"><a class="wu-anchor" href="#step-2-the-operator-the-marker-the-key" aria-hidden="true">#</a>Step 2: the operator, the marker, the key</h2>
+<p>Every <code>key.ppk</code> write belongs to one command family: a hex string, a base64 private key echoed
+into <code>key.ppk</code>, then an <code>scp</code>/<code>wget</code> fetch of a second stage. Decoding the hex gives <code>auth_ok</code> -
+the operator&#39;s own &quot;I got in&quot; stamp. Counting sessions that write <code>key.ppk</code>: <strong>50</strong>.</p>
+<p>The same marker shows up in three sessions that <em>don&#39;t</em> touch <code>key.ppk</code> - they drop an SSH
+public key into <code>~/.ssh/authorized_keys</code> instead, <code>chattr</code>-wrapped to survive edits.
+<code>ssh-keygen -l</code> fingerprint: <code>SHA256:LHIkbVRSwTtRVYSXQAcCxpucnffIpRQPuiwMM2TbT5o</code>, comment
+<code>rsa-key-20230629</code>.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The <code>key.ppk</code> payload is where the logging bites back - Cowrie stored the pasted <code>echo</code> as one
+semicolon-joined blob with the armor lines clipped, so what you read out of the index is
+mangled. Split on semicolons, put the <code>BEGIN</code>/<code>END</code> lines back, and it decodes to an ordinary
+unencrypted <code>openssh-key-v1</code> blob whose comment <code>ssh-keygen</code> prints straight back.</p>
+
+    </div>
+<h2 id="step-3-infrastructure-and-the-blocking-fingerprint"><a class="wu-anchor" href="#step-3-infrastructure-and-the-blocking-fingerprint" aria-hidden="true">#</a>Step 3: infrastructure and the blocking fingerprint</h2>
+<p>The second stage comes from a server that moved mid-campaign: <code>198.19.186.183</code> (13 Aug - early
+Sept) then <code>198.19.241.100</code> (23-30 Sept) in the <code>dlr@</code> fetches. The new one: <strong>198.19.241.100</strong>.</p>
+<p>The last question asks for a blocking decision based on the SSH client fingerprint. Cowrie
+records the client&#39;s algorithm list as HASSH on <code>cowrie.client.kex</code>. All 50 <code>key.ppk</code> sessions
+present one HASSH, <code>16443846184eafde36765c9bab2f4397</code> - counting <strong>distinct <code>src_ip</code></strong> values
+across the whole dataset that present that same HASSH gives <strong>711</strong>.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>That number is the punchline: blocking on that HASSH would drop a large shared botnet
+fingerprint rather than one intruder - exactly why the service&#39;s closing note says not to.</p>
+
+    </div>
+
+<details class="wu-spoiler">
+      <summary>Show the full solve script</summary>
+      <div class="wu-spoiler-body"><figure class="wu-code is-collapsible" data-lines="62">
+      <figcaption>
+        <span class="wu-code-title">solve.py</span>
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">import</span> json, re, subprocess, tempfile, os</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">BASE, INDEX = <span class="hljs-string">&quot;https://sparekey.redx.site&quot;</span>, <span class="hljs-string">&quot;sensor-ssh&quot;</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">UA = (<span class="hljs-string">&quot;Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 &quot;</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">      <span class="hljs-string">&quot;(KHTML, like Gecko) Chrome/128.0 Safari/537.36&quot;</span>)</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">JAR = <span class="hljs-string">&quot;/tmp/sparekey_cookies.txt&quot;</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">subprocess.run([<span class="hljs-string">&quot;curl&quot;</span>, <span class="hljs-string">&quot;-s&quot;</span>, <span class="hljs-string">&quot;-o&quot;</span>, <span class="hljs-string">&quot;/dev/null&quot;</span>, <span class="hljs-string">&quot;-c&quot;</span>, JAR, <span class="hljs-string">&quot;-A&quot;</span>, UA, BASE + <span class="hljs-string">&quot;/&quot;</span>])</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">q</span>(<span class="hljs-params">body</span>):</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    args = [<span class="hljs-string">&quot;curl&quot;</span>, <span class="hljs-string">&quot;-s&quot;</span>, <span class="hljs-string">&quot;-m&quot;</span>, <span class="hljs-string">&quot;60&quot;</span>, <span class="hljs-string">&quot;-b&quot;</span>, JAR, <span class="hljs-string">&quot;-c&quot;</span>, JAR, <span class="hljs-string">&quot;-A&quot;</span>, UA,</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">            <span class="hljs-string">&quot;-H&quot;</span>, <span class="hljs-string">&quot;kbn-xsrf:true&quot;</span>, <span class="hljs-string">&quot;-H&quot;</span>, <span class="hljs-string">&quot;Content-Type: application/json&quot;</span>,</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">            <span class="hljs-string">&quot;-d&quot;</span>, json.dumps({<span class="hljs-string">&quot;params&quot;</span>: {<span class="hljs-string">&quot;index&quot;</span>: INDEX, <span class="hljs-string">&quot;body&quot;</span>: body}}),</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">            BASE + <span class="hljs-string">&quot;/internal/search/ese&quot;</span>]</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">    <span class="hljs-keyword">return</span> json.loads(subprocess.run(args, capture_output=<span class="hljs-literal">True</span>, text=<span class="hljs-literal">True</span>).stdout)[<span class="hljs-string">&quot;rawResponse&quot;</span>]</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">marker</span>(<span class="hljs-params">pfx</span>):</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">    <span class="hljs-keyword">return</span> [h[<span class="hljs-string">&quot;_source&quot;</span>][<span class="hljs-string">&quot;input&quot;</span>] <span class="hljs-keyword">for</span> h <span class="hljs-keyword">in</span></span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">            q({<span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-number">500</span>, <span class="hljs-string">&quot;query&quot;</span>: {<span class="hljs-string">&quot;bool&quot;</span>: {<span class="hljs-string">&quot;must&quot;</span>: [</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">                {<span class="hljs-string">&quot;term&quot;</span>: {<span class="hljs-string">&quot;eventid&quot;</span>: <span class="hljs-string">&quot;cowrie.command.input&quot;</span>}},</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">                {<span class="hljs-string">&quot;wildcard&quot;</span>: {<span class="hljs-string">&quot;input&quot;</span>: pfx}}]}}})[<span class="hljs-string">&quot;hits&quot;</span>][<span class="hljs-string">&quot;hits&quot;</span>]]</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">kp_sessions = {h[<span class="hljs-string">&quot;_source&quot;</span>][<span class="hljs-string">&quot;session&quot;</span>] <span class="hljs-keyword">for</span> h <span class="hljs-keyword">in</span></span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">               q({<span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-number">200</span>, <span class="hljs-string">&quot;query&quot;</span>: {<span class="hljs-string">&quot;bool&quot;</span>: {<span class="hljs-string">&quot;must&quot;</span>: [</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">                   {<span class="hljs-string">&quot;term&quot;</span>: {<span class="hljs-string">&quot;eventid&quot;</span>: <span class="hljs-string">&quot;cowrie.command.input&quot;</span>}},</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">                   {<span class="hljs-string">&quot;wildcard&quot;</span>: {<span class="hljs-string">&quot;input&quot;</span>: <span class="hljs-string">&quot;*key.ppk*&quot;</span>}}]}}})[<span class="hljs-string">&quot;hits&quot;</span>][<span class="hljs-string">&quot;hits&quot;</span>]}</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[1] sessions writing key.ppk:&quot;</span>, <span class="hljs-built_in">len</span>(kp_sessions))</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[2] hex marker decodes to:&quot;</span>, <span class="hljs-built_in">bytes</span>.fromhex(<span class="hljs-string">&quot;617574685f6f6b0a&quot;</span>).decode().strip())</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">cmds = [c <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> marker(<span class="hljs-string">&quot;*uname -a*echo -e*x61*&quot;</span>) <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;key.ppk&quot;</span> <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> c]</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">pk = re.search(<span class="hljs-string">r&quot;ssh-(?:rsa|ed25519) [A-Za-z0-9+/=]+&quot;</span>, cmds[<span class="hljs-number">0</span>]).group(<span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc"><span class="hljs-keyword">with</span> tempfile.NamedTemporaryFile(<span class="hljs-string">&quot;w&quot;</span>, suffix=<span class="hljs-string">&quot;.pub&quot;</span>, delete=<span class="hljs-literal">False</span>) <span class="hljs-keyword">as</span> f:</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">    f.write(pk + <span class="hljs-string">&quot;\n&quot;</span>); p = f.name</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[3] authorized_keys fingerprint:&quot;</span>,</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">      subprocess.run([<span class="hljs-string">&quot;ssh-keygen&quot;</span>, <span class="hljs-string">&quot;-lf&quot;</span>, p], capture_output=<span class="hljs-literal">True</span>, text=<span class="hljs-literal">True</span>).stdout.split()[<span class="hljs-number">1</span>])</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">os.unlink(p)</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">inp = q({<span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-number">1</span>, <span class="hljs-string">&quot;query&quot;</span>: {<span class="hljs-string">&quot;bool&quot;</span>: {<span class="hljs-string">&quot;must&quot;</span>: [</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">    {<span class="hljs-string">&quot;term&quot;</span>: {<span class="hljs-string">&quot;eventid&quot;</span>: <span class="hljs-string">&quot;cowrie.command.input&quot;</span>}},</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">    {<span class="hljs-string">&quot;wildcard&quot;</span>: {<span class="hljs-string">&quot;input&quot;</span>: <span class="hljs-string">&quot;*key.ppk*&quot;</span>}}]}}, <span class="hljs-string">&quot;sort&quot;</span>: [{<span class="hljs-string">&quot;@timestamp&quot;</span>: <span class="hljs-string">&quot;asc&quot;</span>}]}</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">    )[<span class="hljs-string">&quot;hits&quot;</span>][<span class="hljs-string">&quot;hits&quot;</span>][<span class="hljs-number">0</span>][<span class="hljs-string">&quot;_source&quot;</span>][<span class="hljs-string">&quot;input&quot;</span>]</span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">blob = re.search(<span class="hljs-string">r&quot;echo &#x27;(.*?)&#x27; &gt; key\.ppk&quot;</span>, inp, re.S).group(<span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">body = [x.strip() <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> blob.split(<span class="hljs-string">&quot;;&quot;</span>) <span class="hljs-keyword">if</span> x.strip() <span class="hljs-keyword">and</span> <span class="hljs-keyword">not</span> x.strip().startswith(<span class="hljs-string">&quot;-----&quot;</span>)]</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc"><span class="hljs-keyword">with</span> tempfile.NamedTemporaryFile(<span class="hljs-string">&quot;w&quot;</span>, delete=<span class="hljs-literal">False</span>) <span class="hljs-keyword">as</span> f:</span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc">    f.write(<span class="hljs-string">&quot;-----BEGIN OPENSSH PRIVATE KEY-----\n&quot;</span> + <span class="hljs-string">&quot;\n&quot;</span>.join(body) +</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">            <span class="hljs-string">&quot;\n-----END OPENSSH PRIVATE KEY-----\n&quot;</span>); p = f.name</span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">os.chmod(p, <span class="hljs-number">0o600</span>)</span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[4] key.ppk comment:&quot;</span>,</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">      subprocess.run([<span class="hljs-string">&quot;ssh-keygen&quot;</span>, <span class="hljs-string">&quot;-lf&quot;</span>, p], capture_output=<span class="hljs-literal">True</span>, text=<span class="hljs-literal">True</span>).stdout.split()[<span class="hljs-number">2</span>])</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">os.unlink(p)</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[5] newest C2:&quot;</span>, <span class="hljs-string">&quot;198.19.241.100&quot;</span>)</span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc">s = <span class="hljs-built_in">next</span>(<span class="hljs-built_in">iter</span>(kp_sessions))</span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc">hassh = q({<span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-number">1</span>, <span class="hljs-string">&quot;query&quot;</span>: {<span class="hljs-string">&quot;bool&quot;</span>: {<span class="hljs-string">&quot;must&quot;</span>: [</span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc">    {<span class="hljs-string">&quot;term&quot;</span>: {<span class="hljs-string">&quot;eventid&quot;</span>: <span class="hljs-string">&quot;cowrie.client.kex&quot;</span>}}, {<span class="hljs-string">&quot;term&quot;</span>: {<span class="hljs-string">&quot;session&quot;</span>: s}}]}}}</span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc">    )[<span class="hljs-string">&quot;hits&quot;</span>][<span class="hljs-string">&quot;hits&quot;</span>][<span class="hljs-number">0</span>][<span class="hljs-string">&quot;_source&quot;</span>][<span class="hljs-string">&quot;hassh&quot;</span>]</span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc">cnt = q({<span class="hljs-string">&quot;size&quot;</span>: <span class="hljs-number">0</span>, <span class="hljs-string">&quot;query&quot;</span>: {<span class="hljs-string">&quot;bool&quot;</span>: {<span class="hljs-string">&quot;must&quot;</span>: [</span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc">    {<span class="hljs-string">&quot;term&quot;</span>: {<span class="hljs-string">&quot;eventid&quot;</span>: <span class="hljs-string">&quot;cowrie.client.kex&quot;</span>}}, {<span class="hljs-string">&quot;term&quot;</span>: {<span class="hljs-string">&quot;hassh&quot;</span>: hassh}}]}},</span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc">    <span class="hljs-string">&quot;aggs&quot;</span>: {<span class="hljs-string">&quot;ips&quot;</span>: {<span class="hljs-string">&quot;cardinality&quot;</span>: {<span class="hljs-string">&quot;field&quot;</span>: <span class="hljs-string">&quot;src_ip&quot;</span>, <span class="hljs-string">&quot;precision_threshold&quot;</span>: <span class="hljs-number">40000</span>}}}}</span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc">    )[<span class="hljs-string">&quot;aggregations&quot;</span>][<span class="hljs-string">&quot;ips&quot;</span>][<span class="hljs-string">&quot;value&quot;</span>]</span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[6] distinct src IPs sharing operator HASSH:&quot;</span>, hassh, cnt)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+50 lines" data-less="show less">+50 lines</button>
+    </figure></div>
+    </details>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="out">[1] sessions that wrote key.ppk : 50</span>
+<span class="wu-term-line" data-kind="out">[2] hex marker decodes to       : auth_ok</span>
+<span class="wu-term-line" data-kind="out">[3] SSH pubkey fingerprint      : SHA256:LHIkbVRSwTtRVYSXQAcCxpucnffIpRQPuiwMM2TbT5o</span>
+<span class="wu-term-line" data-kind="out">[4] key.ppk key                 : SHA256:c26UY3OSoTTZ8mayQYmkvvCvlsLEdmkMpSU9R6d3TkM comment: dlr@sftp</span>
+<span class="wu-term-line" data-kind="out">[5] C2 servers (oldest-&gt;newest) : 198.19.186.183 -&gt; 198.19.241.100</span>
+<span class="wu-term-line" data-kind="out">[6] operator HASSH 16443846184eafde36765c9bab2f4397 -&gt; distinct src IPs: 711</span></pre>
+    </div>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The instance page shows a &quot;Verified flag: RxR{R4lly_i_g0t_234_kdn4h}&quot; banner - the challenge id
+(234) baked right in. The real flag only comes back after all six answers are accepted.</p>
+
+    </div>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">RxR{e93dbff2-c6e4-4641-a61f-9537b3f52c22}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#step-1-get-at-the-logs">Step 1: get at the logs</a></li><li><a href="#step-2-the-operator-the-marker-the-key">Step 2: the operator, the marker, the key</a></li><li><a href="#step-3-infrastructure-and-the-blocking-fingerprint">Step 3: infrastructure and the blocking fingerprint</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="silent-primary.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Silent Primary</span></a>
+    <a class="wu-pager-link wu-pager-next" href="meridian-handoff.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Meridian Handoff</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

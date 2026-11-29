@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Almost Random · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="AES-256-CTR reused with a fixed nonce and counter turns five log messages into a two-time pad; four known plaintexts leak the keystream that decrypts the fifth." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>almost-random</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Almost Random <span class="page-sub">AES-CTR with a fixed nonce, four known plaintexts</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{n0nc3_r3us3_1s_d4ng3r0us}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>AES-256-CTR with a fixed nonce and a fresh cipher object per message. Five
+log entries come out encrypted, four of them boring &quot;SYSTEM: ...&quot; lines
+whose plaintext is sitting right there in the source. That&#39;s enough to
+leak the keystream and decrypt the fifth entry - the flag - for free.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>CTR mode turns a block cipher into a stream cipher. Stream ciphers and
+two-time pads are old enemies.</p>
+</div>
+    </details>
+<h2 id="reading-the-script"><a class="wu-anchor" href="#reading-the-script" aria-hidden="true">#</a>Reading the script</h2>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">nonce = <span class="hljs-string">b&quot;\x00&quot;</span> * <span class="hljs-number">8</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">cipher = AES.new(key, AES.MODE_CTR, nonce=nonce)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">return</span> cipher.encrypt(plaintext)</span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p><code>AES.new(key, MODE_CTR, nonce=nonce)</code> defaults <code>initial_value=0</code>. With the
+key and nonce both fixed and the counter restarting at zero on every
+call, the keystream is a pure function of those three values and is
+<strong>identical across every message encrypted this way</strong>. The five
+ciphertexts are all XORed against the exact same keystream - a textbook
+two-time pad, just spread across more than two messages. The flavor text
+(&quot;fixed nonce ensures consistent message ordering in the archive&quot;) is the
+decoy explanation for a very real bug.</p>
+
+    </div>
+<h2 id="recovering-the-keystream"><a class="wu-anchor" href="#recovering-the-keystream" aria-hidden="true">#</a>Recovering the keystream</h2>
+<p>The first four entries are SYSTEM log lines, and their plaintext is
+hardcoded in <code>challenge.py</code>:</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">known = [</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    <span class="hljs-string">b&quot;SYSTEM: Server started at 2024-01-15T08:00:00Z&quot;</span>,</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    <span class="hljs-string">b&quot;SYSTEM: Authentication successful for user admin&quot;</span>,</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-string">b&quot;SYSTEM: Backup job finished with status SUCCESS&quot;</span>,</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    <span class="hljs-string">b&quot;SYSTEM: Config update applied to all nodes OK!!&quot;</span>,</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">]</span></span></code></pre>
+      
+    </figure><p>XOR any one against its ciphertext and the keystream falls out. All four
+agree on their first 46 bytes - more than enough to cover the 31-byte flag
+entry:</p>
+<figure class="wu-code" data-lines="12">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> re</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">txt = <span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;output.txt&quot;</span>).read()</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">cts = {<span class="hljs-built_in">int</span>(m.group(<span class="hljs-number">1</span>)): <span class="hljs-built_in">bytes</span>.fromhex(m.group(<span class="hljs-number">2</span>))</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">       <span class="hljs-keyword">for</span> m <span class="hljs-keyword">in</span> re.finditer(<span class="hljs-string">r&quot;ct\[(\d+)\]\s*=\s*([0-9a-fA-F]+)&quot;</span>, txt)}</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">streams = [xor(cts[i], known[i]) <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-built_in">len</span>(known))]</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">ks = <span class="hljs-built_in">max</span>(streams, key=<span class="hljs-built_in">len</span>)</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">flag_ct = cts[<span class="hljs-built_in">max</span>(cts)]</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">flag = <span class="hljs-built_in">bytes</span>(c ^ k <span class="hljs-keyword">for</span> c, k <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(flag_ct, ks))</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-built_in">print</span>(flag.decode())</span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Independent confirmation before trusting the decryption: if the nonce
+really were unique per message, <code>ct_i ^ ct_j</code> would equal <code>pt_i ^ pt_j</code>
+only coincidentally, if at all. Here, every log line overlaps by at least
+46 bytes, and <code>ct[i] ^ ct[j]</code> equals <code>known[i] ^ known[j]</code> over that
+overlap for <strong>every</strong> pair <code>(i, j)</code> - the keystream really is shared
+across all five messages, not just a lucky two-message collision.</p>
+
+    </div>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">L3m0n{n0nc3_r3us3_1s_d4ng3r0us}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>Worth flagging for anyone replaying this: CTR mode&#39;s safety depends
+entirely on the <code>(key, nonce, counter)</code> triple never repeating. A fresh
+<code>AES.new()</code> call per message looks safe at a glance - new cipher object!</p>
+<ul>
+<li>but if the nonce argument is constant and the initial counter always
+defaults to 0, &quot;fresh object&quot; buys you nothing.</li>
+</ul>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#reading-the-script">Reading the script</a></li><li><a href="#recovering-the-keystream">Recovering the keystream</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="the-lemon-grove-leak.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">The Lemon Grove Leak</span></a>
+    <a class="wu-pager-link wu-pager-next" href="miami-metro.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Miami Metro</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

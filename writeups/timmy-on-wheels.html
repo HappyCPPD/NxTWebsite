@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Timmy on Wheels · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A Unity 6 IL2CPP platformer encrypts three outcome messages with a seed derived from scene physics constants; reading those constants directly from the scene files (not playing the game) recovers the flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>timmy-on-wheels</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Timmy on Wheels <span class="page-sub">Unity IL2CPP physics seed, no gameplay needed</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{gr4v1ty_1s_ju5t_4_sugg3st10n}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p>&quot;My friend has been building a game... There&#39;s one level left. A ramp,
+a gap, and a platform way up in the sky... Timmy has been stuck at the
+bottom of that ramp ever since.&quot;</p>
+</blockquote>
+<p>A Unity 6 IL2CPP Windows build (<code>Sad_wheels.exe</code>). The whole &quot;get Timmy
+up the ramp&quot; framing is a decoy for a player - everything needed is in
+the game data, no playing (or even running under Wine) required.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>Three different outcomes are baked into the game&#39;s logic, not just one.
+What decides which text you&#39;d actually see?</p>
+</div>
+    </details>
+<h2 id="dumping-the-il2cpp-metadata"><a class="wu-anchor" href="#dumping-the-il2cpp-metadata" aria-hidden="true">#</a>Dumping the IL2CPP metadata</h2>
+<p><code>global-metadata.dat</code> reports version 107 (Unity 6000.5.5f1+), which the
+mainstream Il2CppDumper build rejects outright - a newer fork targeting
+.NET 10 handles it and dumps <code>Assembly-CSharp</code>&#39;s types cleanly, including
+<code>FlagZone</code>, <code>BikeController</code>, and <code>SpringMath</code>.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p><code>FlagZone.OnTriggerEnter2D</code> picks one of <strong>three</strong> different encrypted
+byte-array curves depending on physics state at the moment Timmy crosses
+the trigger: crashed into the ramp (a hardcoded debug taunt), high slip
+(<code>F0</code>), tampered gravity (<code>F1</code>), or the legit clean landing (<code>F2</code>). All
+three ciphertexts, plus a plaintext decoy string
+(<code>&quot;s0_cl0s3_but_n0t_qu1t3_th3r3&quot;</code>), sit in <code>global-metadata.dat</code>&#39;s
+field-default-value region - reachable without ever launching the
+executable.</p>
+
+    </div>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">get_A    = (int)( transform.position.y * 100.0 )
+get_B    = (int)( _ramp.eulerAngles.z * 500.0 / 3.0 )
+get_Salt = (uint)( _suspension.suspension.frequency * 2000.0 )</code></pre>
+      
+    </figure><p>Each result feeds <code>SpringMath.Settle(curve, A, B, Salt)</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">seed = (A*0x0466f45d) ^ (B*0x0127409f) ^ Salt
+       (with a 0x9e3779b9 fallback if the two halves happen to collide)
+# xorshift32: x ^= x&lt;&lt;13; x ^= x&gt;&gt;17; x ^= x&lt;&lt;5  (advance before use)
+out[i] = curve[i] ^ (byte)(state &amp; 0xff)</code></pre>
+      
+    </figure><h2 id="deriving-the-inputs-from-the-scene-not-from-play"><a class="wu-anchor" href="#deriving-the-inputs-from-the-scene-not-from-play" aria-hidden="true">#</a>Deriving the inputs from the scene, not from play</h2>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>My first pass brute-forced the seed directly against the three
+ciphertexts&#39; expected printable-ASCII range - over 2^32 candidates, with
+a false-positive probability around <code>1e-33</code> for all three decrypting to
+printable text simultaneously. It&#39;s a sound approach, but it&#39;s also
+unnecessary work: the actual scene values are sitting in the Unity scene
+files themselves. <code>A</code>, <code>B</code>, and <code>Salt</code> are scene constants, not runtime
+player state - loading <code>level0</code>/<code>sharedassets0.assets</code> with UnityPy and
+reading the <code>FlagZone</code> MonoBehaviour&#39;s GameObject transform, the <code>_ramp</code>
+Transform it references, and the <code>_suspension</code>&#39;s <code>JointSuspension2D</code>
+frequency gives every input directly:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">transform.position.y = 3.0          -&gt; A = 300
+_ramp.eulerAngles.z  = 15 degrees   -&gt; B = 2500
+suspension.frequency = 5.0          -&gt; Salt = 10000</code></pre>
+      
+    </figure>
+    </div>
+<p>Computing the seed from those exact values and decrypting all three
+curves gives printable output for every single one - the confirmation
+that the scene-read values, not a brute-forced guess, are correct:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">F2 (28 bytes, clean landing: no slip, normal gravity) = gr4v1ty_1s_ju5t_4_sugg3st10n   &lt;- flag
+F0 (20 bytes, slip &gt; 1)                               = th4t_w4s_0n3_b1g_h0p
+F1 (31 bytes, gravity tampered below -9.8)             = n1c3_try_but_gr4v1ty_n3v3r_l13s</code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">L3m0n{gr4v1ty_1s_ju5t_4_sugg3st10n}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p><code>F0</code> and <code>F1</code> are also real decoded messages, not noise - they&#39;re what
+the game would show you for the <em>wrong</em> physics outcome (slipping the
+wheels, or tampering with gravity to clear the gap). Only <code>F2</code>, tied to
+the clean, intended jump, decodes to the actual flag. All three decoding
+to readable English at once is itself strong confirmation that the seed
+and blob boundaries were recovered correctly.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#dumping-the-il2cpp-metadata">Dumping the IL2CPP metadata</a></li><li><a href="#deriving-the-inputs-from-the-scene-not-from-play">Deriving the inputs from the scene, not from play</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="crooked-crown.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Crooked Crown</span></a>
+    <a class="wu-pager-link wu-pager-next" href="chain-of-custody.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">CHAIN OF CUSTODY</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

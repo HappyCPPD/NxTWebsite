@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Restricted Node · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A Kipple interpreter blocks operators glued to the input stack; repeated non-popping addition (a+0, a+a) builds a weighted checksum entirely out of unary addition to beat the filter." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>restricted-node</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Restricted Node <span class="page-sub">Kipple esolang builds a checksum from addition alone</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-pwn">pwn</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{a4a0c52c728e291597439519bd7efaaa}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>&quot;A new node. A few restrictions. Something doesn&#39;t quite add up.&quot; A
+live-only service, no handout. Connecting reveals a Kipple interpreter
+(an obscure 2003 esolang) that pushes 16 random bytes onto an input
+stack, runs whatever program you submit, and compares what ends up on
+the output stack against a weighted checksum of those 16 bytes. A text
+filter rejects any operator glued directly onto the <code>i</code> (input) stack
+name - <code>i&gt;</code>, <code>i+</code>, <code>(i</code>, all blocked outright.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>Kipple&#39;s <code>+</code> operator doesn&#39;t consume what it adds. What happens if you
+add a stack&#39;s own top value to itself, repeatedly?</p>
+</div>
+    </details>
+<h2 id="kipple-in-thirty-seconds"><a class="wu-anchor" href="#kipple-in-thirty-seconds" aria-hidden="true">#</a>Kipple in thirty seconds</h2>
+<p>Kipple has 26 named stacks (<code>a</code>-<code>z</code>), the special input/output stacks
+<code>i</code>/<code>o</code>, <code>@</code> to convert a number to its decimal digits, and
+<code>(stack ...)</code> to loop while a stack is non-empty. Pinning down exactly
+what each operator does, directly against the live node (safer than
+trusting memory of an obscure language):</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">a &lt; 5 a+0 a &gt; o a &gt; o a &gt; o a &gt; o        -&gt; 00 00 05 05
+     a = {5,5}  -- a+0 appended a copy of the top; the empty pops after give 0x00
+a &lt; 3 a &lt; 4 a+a a &gt; o a &gt; o a &gt; o a &gt; o  -&gt; 00 00 03 07
+     a = {3,7}  -- a+a folded the top into the one below, leaving the original on top
+0&gt;c a &lt; 5 a+0 a+0 a+a a+a c+a c&gt;@ (@&gt;o)  -&gt; &quot;15&quot;
+     3 x 5, printed in decimal via @</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p><code>a+0</code> pushes a <strong>second copy</strong> of <code>a</code>&#39;s current top without popping the
+first - so <code>w-1</code> repeats of <code>a+0</code> turn one value into <code>w</code> identical
+copies sitting on the stack. <code>a+a</code> then folds two adjacent copies into
+their sum without consuming the stack underneath, which is exactly how
+&quot;multiply a byte by a small integer weight&quot; gets built entirely out of
+unary addition operators, with no multiplication primitive required at
+all.</p>
+
+    </div>
+<h2 id="beating-the-filter"><a class="wu-anchor" href="#beating-the-filter" aria-hidden="true">#</a>Beating the filter</h2>
+<p>The filter only blocks an operator glued directly onto <code>i</code> - so every
+use of <code>i</code> just needs a space before the next character
+(<code>i &gt; a</code>, never <code>i&gt;a</code>). Reading one byte off <code>i</code>, duplicating it <code>w-1</code>
+times with <code>a+0</code>, folding those copies together with <code>a+a</code>, and adding
+the result into an accumulator stack <code>c</code> builds the whole weighted sum
+one input byte at a time, entirely in text the filter is happy with:</p>
+<figure class="wu-code" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">WEIGHTS = [<span class="hljs-number">3</span>, <span class="hljs-number">2</span>, <span class="hljs-number">1</span>, <span class="hljs-number">4</span>, <span class="hljs-number">3</span>, <span class="hljs-number">2</span>, <span class="hljs-number">4</span>, <span class="hljs-number">1</span>, <span class="hljs-number">2</span>, <span class="hljs-number">3</span>, <span class="hljs-number">1</span>, <span class="hljs-number">4</span>, <span class="hljs-number">2</span>, <span class="hljs-number">4</span>, <span class="hljs-number">1</span>, <span class="hljs-number">3</span>]</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">CONST = <span class="hljs-number">91537</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">program</span>(<span class="hljs-params">weights=WEIGHTS, const=CONST</span>):</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    parts = [<span class="hljs-string">&quot;%d&gt;c&quot;</span> % const]</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    <span class="hljs-keyword">for</span> w <span class="hljs-keyword">in</span> <span class="hljs-built_in">reversed</span>(weights):            <span class="hljs-comment"># i is a stack: bytes come out LIFO</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">        parts.append(<span class="hljs-string">&quot;i &gt; a&quot;</span> + <span class="hljs-string">&quot; a+0&quot;</span> * (w - <span class="hljs-number">1</span>) + <span class="hljs-string">&quot; a+a&quot;</span> * (w - <span class="hljs-number">1</span>) + <span class="hljs-string">&quot; c+a&quot;</span>)</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-string">&quot; &quot;</span>.join(parts) + <span class="hljs-string">&quot; c&gt;@ (@&gt;o)&quot;</span></span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The 16 random bytes come off <code>i</code> in <strong>LIFO</strong> order (last pushed, first
+popped), so the weight list has to be walked in reverse to pair the
+right weight with the right byte. Getting that order backwards produces
+a checksum that&#39;s wrong in a way that still looks plausible - every
+weight gets applied to <em>some</em> byte, just the wrong one.</p>
+
+    </div>
+<p>Running the generated program against the live node:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">L3m0n{a4a0c52c728e291597439519bd7efaaa}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Worth knowing before chasing a stale port: the flag is a property of
+<em>the node</em>, not of the random input it hands out each connection -
+running the identical program against the same node repeatedly returns
+the identical flag every time, even though the 16 bytes on <code>i</code> differ on
+every connection. But a port that has rotated away still answers TCP and
+still happily prints its <em>old</em> flag, which the platform then rejects. Do
+not cache a port once found - always re-check which instance is
+currently the one the platform is actually tracking before trusting a
+connection&#39;s output.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#kipple-in-thirty-seconds">Kipple in thirty seconds</a></li><li><a href="#beating-the-filter">Beating the filter</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="strings-attached.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Strings Attached</span></a>
+    <a class="wu-pager-link wu-pager-next" href="curly-zest.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Curly Zest</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

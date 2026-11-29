@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Oracle's Lattice v2.0 · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="An LWE oracle's 256-dimensional lattice is a decoy; the per-sample noise comes from a 30-bit PRNG seed, brute-forced via a cheap null-space parity filter before an exact linear solve." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>the-oracles-lattice-v2-0</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>The Oracle's Lattice v2.0 <span class="page-sub">LWE noise from a 30-bit PRNG seed</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{2d1bddb899ed4ed5f9ff16bd8038b643}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>The vault hands out LWE samples <code>b = &lt;a,s&gt; + e mod q</code> with a 256-dimensional
+secret, and the blurb swears that dimension is enough to kill <button type="button" class="wu-gloss" data-def="Lenstra-Lenstra-Lovasz reduction: finds short, nearly orthogonal vectors of an integer lattice in polynomial time.">LLL</button> and BKZ.
+That part is a decoy: the actual weakness isn&#39;t in the lattice at all, it&#39;s
+in how the noise is generated.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>The noise isn&#39;t noise if you can predict it. What generates <code>e</code>, and how
+much entropy does it actually have?</p>
+</div>
+    </details>
+<h2 id="reading-the-oracle"><a class="wu-anchor" href="#reading-the-oracle" aria-hidden="true">#</a>Reading the oracle</h2>
+<p><code>challenge.py</code> is short. The secret is <code>FLAG.ljust(256, b&#39;_&#39;)</code>, <code>q = 65537</code>,
+<code>n = 256</code>, and each sample is:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">a = [secrets.randbelow(q) <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n)]</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">e = <span class="hljs-variable language_">self</span>.noise_gen.randint(-<span class="hljs-number">100</span>, <span class="hljs-number">100</span>)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">b = (<span class="hljs-built_in">sum</span>(x * y <span class="hljs-keyword">for</span> x, y <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(a, <span class="hljs-variable language_">self</span>.secret)) + e) % q</span></span></code></pre>
+      
+    </figure><p>Two details matter: <code>e</code> is <strong>one scalar for the entire 256-long sample</strong>,
+not one per coordinate, and <code>noise_gen</code> is an <code>XorShift32</code> seeded with</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-variable language_">self</span>.seed = <span class="hljs-built_in">int</span>.from_bytes(os.urandom(<span class="hljs-number">4</span>), <span class="hljs-string">&#x27;big&#x27;</span>) &amp; <span class="hljs-number">0x3FFFFFFF</span>   <span class="hljs-comment"># 30 bits</span></span></span></code></pre>
+      
+    </figure><p>Every <code>e_i</code> is a deterministic function of that one 30-bit seed.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The obvious LWE move is to subtract two samples and hope the secret
+cancels: <code>b_i - b_0 = &lt;a_i - a_0, s&gt; + (e_i - e_0) (mod q)</code>. That removes
+<code>s</code>, but <code>e_i - e_0</code> is still there. I spent a while treating that
+difference as noise that should just vanish, solved the resulting system
+anyway, and got a residual of -16698 on the real data - nowhere near the
++/-100 range the challenge promises. Each sample&#39;s noise is independent,
+so it never cancels between samples. Wrong instinct, but a useful one to
+rule out early: the noise is <em>reproducible</em>, not small, and reproducible
+is the real opening.</p>
+
+    </div>
+<h2 id="killing-the-noise-instead-of-cancelling-it"><a class="wu-anchor" href="#killing-the-noise-instead-of-cancelling-it" aria-hidden="true">#</a>Killing the noise instead of cancelling it</h2>
+<p>If the seed is known, every <code>e_i</code> is known, and <code>A s = (b - e) (mod q)</code> is
+an exact linear system. The problem is searching 2^30 seeds without
+paying for a full linear solve on each one.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>A cheap filter falls out of the matrix shape itself. Take the first 257
+samples: <code>A</code> is then 257x256, which has a one-dimensional left null
+space - a vector <code>w</code> with <code>w^T A = 0 (mod q)</code>. Multiply the samples by
+<code>w</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">w . b = w . (A s + e) = w . e   (mod q)</code></pre>
+      
+    </figure><p>The secret cancels completely. For a candidate seed, predict
+<code>e_0..e_256</code>, compute <code>w . e</code>, and compare against the known <code>w . b</code>. A
+wrong seed only passes by coincidence with probability <code>1/q</code>, so out of
+2^30 candidates about <code>2^30 / 65537 ~ 16368</code> survive - small enough to
+filter further, large enough that this stage alone doesn&#39;t nail the
+answer.</p>
+
+    </div>
+<h2 id="running-the-scan"><a class="wu-anchor" href="#running-the-scan" aria-hidden="true">#</a>Running the scan</h2>
+<p>2^30 seeds, each replaying 257 xorshift steps, is about 2.7x10^11 inner
+loop iterations - hours in plain Python. Written as a small OpenMP C loop
+and run on 24 threads, it finishes in about 33 seconds and writes 16368
+candidate seeds to disk.</p>
+<p>Those survivors are then filtered with the <strong>9-dimensional</strong> left null
+space of the full 265x256 matrix - nine independent congruences of the
+same form. Applied to the candidate list, exactly one seed survives:
+<code>801158434</code>.</p>
+<h2 id="recovering-the-flag"><a class="wu-anchor" href="#recovering-the-flag" aria-hidden="true">#</a>Recovering the flag</h2>
+<p>Predict every <code>e_i</code> from the winning seed, solve <code>A s = (b - e) mod q</code> by
+Gaussian elimination over <code>F_q</code>, and verify: the recovered secret
+reproduces all 265 samples with residual 0, and reads as the flag
+followed by 217 trailing underscores (the <code>ljust(256, b&#39;_&#39;)</code> padding).</p>
+
+<details class="wu-spoiler">
+      <summary>Show the full solve script</summary>
+      <div class="wu-spoiler-body"><figure class="wu-code is-collapsible" data-lines="115">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-comment"># The Oracle&#x27;s Lattice v2.0</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">import</span> json, subprocess</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">Q, N = <span class="hljs-number">65537</span>, <span class="hljs-number">256</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">A, b, cur = [], [], <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> <span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;output.txt&quot;</span>):</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    line = line.strip()</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    <span class="hljs-keyword">if</span> line.startswith(<span class="hljs-string">&quot;a = &quot;</span>):</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">        cur = json.loads(line[<span class="hljs-number">4</span>:])</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    <span class="hljs-keyword">elif</span> line.startswith(<span class="hljs-string">&quot;b = &quot;</span>):</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">        A.append(cur); b.append(<span class="hljs-built_in">int</span>(line[<span class="hljs-number">4</span>:]))</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">A, b = np.array(A, dtype=np.int64), np.array(b, dtype=np.int64)</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">null_space</span>(<span class="hljs-params">M</span>):</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;basis of { w : w^T M == 0 mod Q }&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">    rows, cols = M.shape</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">    W = [[<span class="hljs-built_in">int</span>(M[j][i]) % Q <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(rows)] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(cols)]</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">    piv, r = [], <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">    <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(rows):</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">        p = <span class="hljs-built_in">next</span>((x <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(r, cols) <span class="hljs-keyword">if</span> W[x][c] % Q), <span class="hljs-literal">None</span>)</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">        <span class="hljs-keyword">if</span> p <span class="hljs-keyword">is</span> <span class="hljs-literal">None</span>:</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">            <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">        W[r], W[p] = W[p], W[r]</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">        inv = <span class="hljs-built_in">pow</span>(W[r][c], Q - <span class="hljs-number">2</span>, Q)</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">        W[r] = [(x * inv) % Q <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> W[r]]</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">        <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(cols):</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">            <span class="hljs-keyword">if</span> x != r <span class="hljs-keyword">and</span> W[x][c] % Q:</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">                f = W[x][c]</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">                W[x] = [(W[x][k] - f * W[r][k]) % Q <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(rows)]</span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">        piv.append(c); r += <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">    out = []</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">    <span class="hljs-keyword">for</span> fc <span class="hljs-keyword">in</span> [c <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(rows) <span class="hljs-keyword">if</span> c <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> piv]:</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">        v = [<span class="hljs-number">0</span>] * rows; v[fc] = <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">        <span class="hljs-keyword">for</span> i, pc <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(piv):</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">            v[pc] = (-W[i][fc]) % Q</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">        out.append(v)</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">    <span class="hljs-keyword">return</span> np.array(out, dtype=np.int64)</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">noise</span>(<span class="hljs-params">seed, n</span>):</span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">    st = seed &amp; <span class="hljs-number">0xFFFFFFFF</span> <span class="hljs-keyword">or</span> <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">    out = []</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc">    <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n):</span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc">        st ^= (st &lt;&lt; <span class="hljs-number">13</span>) &amp; <span class="hljs-number">0xFFFFFFFF</span></span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">        st ^= (st &gt;&gt; <span class="hljs-number">17</span>) &amp; <span class="hljs-number">0xFFFFFFFF</span></span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">        st ^= (st &lt;&lt; <span class="hljs-number">5</span>) &amp; <span class="hljs-number">0xFFFFFFFF</span></span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">        out.append(-<span class="hljs-number">100</span> + st % <span class="hljs-number">201</span>)</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">    <span class="hljs-keyword">return</span> out</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc"><span class="hljs-comment"># stage 1: one parity check on 257 samples -&gt; OpenMP scan of 2^30 seeds</span></span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc">w1 = null_space(A[:<span class="hljs-number">257</span>])[<span class="hljs-number">0</span>]</span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">np.savetxt(<span class="hljs-string">&quot;w.txt&quot;</span>, w1, fmt=<span class="hljs-string">&quot;%d&quot;</span>); np.savetxt(<span class="hljs-string">&quot;b.txt&quot;</span>, b[:<span class="hljs-number">257</span>], fmt=<span class="hljs-string">&quot;%d&quot;</span>)</span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc"><span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;brute.c&quot;</span>, <span class="hljs-string">&quot;w&quot;</span>).write(<span class="hljs-string">r&#x27;&#x27;&#x27;</span></span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc"><span class="hljs-string">#include &lt;stdio.h&gt;</span></span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc"><span class="hljs-string">#include &lt;stdint.h&gt;</span></span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc"><span class="hljs-string">#define Q 65537LL</span></span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc"><span class="hljs-string">#define NS 257</span></span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc"><span class="hljs-string">static long long w[NS], bv[NS];</span></span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc"><span class="hljs-string">static inline uint32_t xs(uint32_t s){ s^=s&lt;&lt;13; s^=s&gt;&gt;17; s^=s&lt;&lt;5; return s; }</span></span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc"><span class="hljs-string">int main(void){</span></span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc"><span class="hljs-string">    FILE*f=fopen(&quot;w.txt&quot;,&quot;r&quot;); for(int i=0;i&lt;NS;i++) fscanf(f,&quot;%lld&quot;,&amp;w[i]); fclose(f);</span></span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc"><span class="hljs-string">    f=fopen(&quot;b.txt&quot;,&quot;r&quot;);      for(int i=0;i&lt;NS;i++) fscanf(f,&quot;%lld&quot;,&amp;bv[i]); fclose(f);</span></span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc"><span class="hljs-string">    long long T=0; for(int i=0;i&lt;NS;i++) T=(T+(w[i]%Q)*(bv[i]%Q))%Q;</span></span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc"><span class="hljs-string">    FILE*o=fopen(&quot;cand.txt&quot;,&quot;w&quot;);</span></span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc"><span class="hljs-string">    #pragma omp parallel</span></span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc"><span class="hljs-string">    {</span></span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc"><span class="hljs-string">        char buf[1&lt;&lt;16]; size_t bl=0;</span></span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc"><span class="hljs-string">        #pragma omp for schedule(static)</span></span></span>
+<span class="wu-line" data-line="70"><span class="wu-ln">70</span><span class="wu-lc"><span class="hljs-string">        for(long seed=0; seed&lt;(1L&lt;&lt;30); seed++){</span></span></span>
+<span class="wu-line" data-line="71"><span class="wu-ln">71</span><span class="wu-lc"><span class="hljs-string">            uint32_t s=(uint32_t)seed; if(!s) s=1;</span></span></span>
+<span class="wu-line" data-line="72"><span class="wu-ln">72</span><span class="wu-lc"><span class="hljs-string">            long long acc=0;</span></span></span>
+<span class="wu-line" data-line="73"><span class="wu-ln">73</span><span class="wu-lc"><span class="hljs-string">            for(int i=0;i&lt;NS;i++){ s=xs(s); acc+=w[i]*(long long)(-100+(int)(s%201)); }</span></span></span>
+<span class="wu-line" data-line="74"><span class="wu-ln">74</span><span class="wu-lc"><span class="hljs-string">            if(((acc%Q)+Q)%Q==T){ int n=snprintf(buf+bl,sizeof(buf)-bl,&quot;%ld\n&quot;,seed);</span></span></span>
+<span class="wu-line" data-line="75"><span class="wu-ln">75</span><span class="wu-lc"><span class="hljs-string">                if(n&gt;0) bl+=n;</span></span></span>
+<span class="wu-line" data-line="76"><span class="wu-ln">76</span><span class="wu-lc"><span class="hljs-string">                if(bl&gt;sizeof(buf)-32){</span></span></span>
+<span class="wu-line" data-line="77"><span class="wu-ln">77</span><span class="wu-lc"><span class="hljs-string">                    #pragma omp critical</span></span></span>
+<span class="wu-line" data-line="78"><span class="wu-ln">78</span><span class="wu-lc"><span class="hljs-string">                    { fwrite(buf,1,bl,o); bl=0; }</span></span></span>
+<span class="wu-line" data-line="79"><span class="wu-ln">79</span><span class="wu-lc"><span class="hljs-string">                } }</span></span></span>
+<span class="wu-line" data-line="80"><span class="wu-ln">80</span><span class="wu-lc"><span class="hljs-string">        }</span></span></span>
+<span class="wu-line" data-line="81"><span class="wu-ln">81</span><span class="wu-lc"><span class="hljs-string">        #pragma omp critical</span></span></span>
+<span class="wu-line" data-line="82"><span class="wu-ln">82</span><span class="wu-lc"><span class="hljs-string">        if(bl) fwrite(buf,1,bl,o);</span></span></span>
+<span class="wu-line" data-line="83"><span class="wu-ln">83</span><span class="wu-lc"><span class="hljs-string">    }</span></span></span>
+<span class="wu-line" data-line="84"><span class="wu-ln">84</span><span class="wu-lc"><span class="hljs-string">    fclose(o); return 0;</span></span></span>
+<span class="wu-line" data-line="85"><span class="wu-ln">85</span><span class="wu-lc"><span class="hljs-string">}</span></span></span>
+<span class="wu-line" data-line="86"><span class="wu-ln">86</span><span class="wu-lc"><span class="hljs-string">&#x27;&#x27;&#x27;</span>)</span></span>
+<span class="wu-line" data-line="87"><span class="wu-ln">87</span><span class="wu-lc">subprocess.run([<span class="hljs-string">&quot;gcc&quot;</span>,<span class="hljs-string">&quot;-O3&quot;</span>,<span class="hljs-string">&quot;-march=native&quot;</span>,<span class="hljs-string">&quot;-fopenmp&quot;</span>,<span class="hljs-string">&quot;-o&quot;</span>,<span class="hljs-string">&quot;brute&quot;</span>,<span class="hljs-string">&quot;brute.c&quot;</span>], check=<span class="hljs-literal">True</span>)</span></span>
+<span class="wu-line" data-line="88"><span class="wu-ln">88</span><span class="wu-lc">subprocess.run([<span class="hljs-string">&quot;./brute&quot;</span>], check=<span class="hljs-literal">True</span>)</span></span>
+<span class="wu-line" data-line="89"><span class="wu-ln">89</span><span class="wu-lc">cands = [<span class="hljs-built_in">int</span>(x) <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> <span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;cand.txt&quot;</span>)]</span></span>
+<span class="wu-line" data-line="90"><span class="wu-ln">90</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;candidates:&quot;</span>, <span class="hljs-built_in">len</span>(cands))</span></span>
+<span class="wu-line" data-line="91"><span class="wu-ln">91</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="92"><span class="wu-ln">92</span><span class="wu-lc"><span class="hljs-comment"># stage 2: nine more congruences on all 265 samples -&gt; one seed</span></span></span>
+<span class="wu-line" data-line="93"><span class="wu-ln">93</span><span class="wu-lc">W = null_space(A)</span></span>
+<span class="wu-line" data-line="94"><span class="wu-ln">94</span><span class="wu-lc">E = np.array([noise(sd, <span class="hljs-built_in">len</span>(b)) <span class="hljs-keyword">for</span> sd <span class="hljs-keyword">in</span> cands])</span></span>
+<span class="wu-line" data-line="95"><span class="wu-ln">95</span><span class="wu-lc">hit = np.where((((b[<span class="hljs-literal">None</span>, :] - E) % Q) @ W.T % Q == <span class="hljs-number">0</span>).<span class="hljs-built_in">all</span>(axis=<span class="hljs-number">1</span>))[<span class="hljs-number">0</span>]</span></span>
+<span class="wu-line" data-line="96"><span class="wu-ln">96</span><span class="wu-lc">seed = cands[hit[<span class="hljs-number">0</span>]]</span></span>
+<span class="wu-line" data-line="97"><span class="wu-ln">97</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;seed:&quot;</span>, seed)</span></span>
+<span class="wu-line" data-line="98"><span class="wu-ln">98</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="99"><span class="wu-ln">99</span><span class="wu-lc"><span class="hljs-comment"># stage 3: exact solve</span></span></span>
+<span class="wu-line" data-line="100"><span class="wu-ln">100</span><span class="wu-lc">e = noise(seed, <span class="hljs-built_in">len</span>(b))</span></span>
+<span class="wu-line" data-line="101"><span class="wu-ln">101</span><span class="wu-lc">c = ((b - e) % Q).tolist()</span></span>
+<span class="wu-line" data-line="102"><span class="wu-ln">102</span><span class="wu-lc">M = [[<span class="hljs-built_in">int</span>(A[i][j]) % Q <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N)] + [c[i]] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N)]</span></span>
+<span class="wu-line" data-line="103"><span class="wu-ln">103</span><span class="wu-lc"><span class="hljs-keyword">for</span> col <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N):</span></span>
+<span class="wu-line" data-line="104"><span class="wu-ln">104</span><span class="wu-lc">    p = <span class="hljs-built_in">next</span>(r <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(col, N) <span class="hljs-keyword">if</span> M[r][col] % Q)</span></span>
+<span class="wu-line" data-line="105"><span class="wu-ln">105</span><span class="wu-lc">    M[col], M[p] = M[p], M[col]</span></span>
+<span class="wu-line" data-line="106"><span class="wu-ln">106</span><span class="wu-lc">    inv = <span class="hljs-built_in">pow</span>(M[col][col], Q - <span class="hljs-number">2</span>, Q)</span></span>
+<span class="wu-line" data-line="107"><span class="wu-ln">107</span><span class="wu-lc">    M[col] = [(x * inv) % Q <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> M[col]]</span></span>
+<span class="wu-line" data-line="108"><span class="wu-ln">108</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N):</span></span>
+<span class="wu-line" data-line="109"><span class="wu-ln">109</span><span class="wu-lc">        <span class="hljs-keyword">if</span> r != col <span class="hljs-keyword">and</span> M[r][col] % Q:</span></span>
+<span class="wu-line" data-line="110"><span class="wu-ln">110</span><span class="wu-lc">            f = M[r][col]</span></span>
+<span class="wu-line" data-line="111"><span class="wu-ln">111</span><span class="wu-lc">            M[r] = [(M[r][k] - f * M[col][k]) % Q <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N + <span class="hljs-number">1</span>)]</span></span>
+<span class="wu-line" data-line="112"><span class="wu-ln">112</span><span class="wu-lc">s = [M[i][N] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N)]</span></span>
+<span class="wu-line" data-line="113"><span class="wu-ln">113</span><span class="wu-lc"><span class="hljs-keyword">assert</span> <span class="hljs-built_in">max</span>((<span class="hljs-built_in">sum</span>(<span class="hljs-built_in">int</span>(A[j][i]) * s[i] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N)) + e[j] - <span class="hljs-built_in">int</span>(b[j])) % Q</span></span>
+<span class="wu-line" data-line="114"><span class="wu-ln">114</span><span class="wu-lc">           <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-built_in">len</span>(b))) == <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="115"><span class="wu-ln">115</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-built_in">bytes</span>(s).split(<span class="hljs-string">b&quot;_&quot;</span>)[<span class="hljs-number">0</span>].decode())</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+103 lines" data-less="show less">+103 lines</button>
+    </figure></div>
+    </details>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">candidates: 16368
+seed: 801158434
+L3m0n{2d1bddb899ed4ed5f9ff16bd8038b643}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The 256-dimensional lattice never had to be touched. The giveaway in
+hindsight: whenever a lattice challenge goes out of its way to mention a
+&quot;custom&quot; or &quot;lightweight&quot; noise generator, check whether that generator&#39;s
+seed space is small enough to brute-force before reaching for LLL/BKZ.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#reading-the-oracle">Reading the oracle</a></li><li><a href="#killing-the-noise-instead-of-cancelling-it">Killing the noise instead of cancelling it</a></li><li><a href="#running-the-scan">Running the scan</a></li><li><a href="#recovering-the-flag">Recovering the flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="steal-a-brainrot.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Steal a Brainrot</span></a>
+    <a class="wu-pager-link wu-pager-next" href="greeting-card.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Greeting Card</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

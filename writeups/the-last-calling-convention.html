@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Last Calling Convention · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="No binary at all - a per-connection oracle hands out a randomised calling-convention declaration and nine captured traces; classifying the healthy, clobbered and misaligned ones correctly earns the flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>the-last-calling-convention</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>The Last Calling Convention <span class="page-sub">SysV ABI logic quiz over a socket</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-pwn">pwn</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{b555344b-45f2-4c56-b4a8-b2466c5fb816}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>No binary here - a single-connection logic <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button>. The service hands you a randomised SysV x86-64
+ABI quiz each time you connect: an assigned function declaration plus nine captured call traces,
+and you have to work out which trace is healthy, which clobbers a saved register, and which only
+botches stack alignment, then submit a five-field report on the same socket.</p>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p><code>Verified flag: RxR{R4lly_i_g0t_216_kdn4h}</code> sits on the instance banner with the challenge id
+baked in - bait, as usual. The real flag only comes back from the oracle after an accepted
+report, and it&#39;s a per-instance UUID that regenerates at container boot.</p>
+
+    </div>
+<h2 id="the-console"><a class="wu-anchor" href="#the-console" aria-hidden="true">#</a>The console</h2>
+<figure class="wu-code wu-code-output" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">abi               Read the rules used by the examiner.
+exam              Find the assigned declaration.
+index             List declarations and captures.
+signature &lt;id&gt;    Read a declaration's ordered argument cards.
+trace &lt;id&gt;        Read the captured caller and entry state.
+return &lt;id&gt;       Compare entry and return register markers.
+report &lt;healthy-trace&gt; &lt;first-spill&gt; &lt;preserve-fault&gt; &lt;saved-reg&gt; &lt;alignment-fault&gt;</code></pre>
+      
+    </figure><h2 id="the-abi-model-as-abi-states-it"><a class="wu-anchor" href="#the-abi-model-as-abi-states-it" aria-hidden="true">#</a>The ABI model, as <code>abi</code> states it</h2>
+<ul>
+<li>Six GP argument lanes (<code>rdi,rsi,rdx,rcx,r8,r9</code>), eight SSE lanes (<code>xmm0..xmm7</code>).</li>
+<li>A declaration&#39;s <code>return=&lt;tok&gt;</code> names a hidden return-buffer token that occupies <strong>GP lane 0</strong>
+before any listed argument is processed - so only 5 GP lanes remain for real arguments.</li>
+<li><code>I</code> consumes one GP lane, <code>F</code> one SSE lane. <code>M</code> consumes one GP <em>and</em> one SSE lane together; if
+either is unavailable, <strong>both</strong> words of that <code>M</code> spill to the stack, using neither lane.</li>
+<li>Stack words are listed in declaration order (I word first for a spilled <code>M</code>).</li>
+<li>Caller pre-call residue = 0 mod 16, callee entry residue = 8 mod 16.</li>
+<li>The variadic stub records the occupied SSE-lane count in <code>al</code> - audit it.</li>
+<li>The return sheet watches RBX, R12, R13, RAX; the first three must match before/after, RAX may
+change.</li>
+</ul>
+
+<div class="wu-steps">
+      
+      <div class="wu-steps-nav" role="tablist" aria-label="Steps"><button type="button" class="wu-step-dot" role="tab" aria-selected="true" data-step="0">1</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="1">2</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="2">3</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="3">4</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="4">5</button></div>
+      <div class="wu-steps-body"><section class="wu-step is-current" data-step="0">
+          <h4 class="wu-step-title"><span class="wu-step-num">1/5</span>Gather the puzzle</h4>
+          <p><code>exam</code> + <code>index</code> give the target declaration id and the fixed set of nine trace ids
+(<code>T13 T21 T32 T46 T57 T62 T74 T86 T94</code>).</p>
+
+        </section><section class="wu-step" data-step="1">
+          <h4 class="wu-step-title"><span class="wu-step-num">2/5</span>Compute the correct layout</h4>
+          <p><code>signature &lt;target&gt;</code> gives the declaration; apply the GP/SSE/stack assignment algorithm above by
+hand to get the expected lane and stack layout.</p>
+
+        </section><section class="wu-step" data-step="2">
+          <h4 class="wu-step-title"><span class="wu-step-num">3/5</span>Read all nine traces</h4>
+          <p><code>trace &lt;T&gt;</code> and <code>return &lt;T&gt;</code> for each of the nine ids.</p>
+
+        </section><section class="wu-step" data-step="3">
+          <h4 class="wu-step-title"><span class="wu-step-num">4/5</span>Classify</h4>
+          <ul>
+<li><strong>healthy</strong>: gp/sse/stack match exactly, residues 0/8, <code>al</code> = correct SSE count, RBX/R12/R13
+unchanged.</li>
+<li><strong>first-spill</strong>: that trace&#39;s first stack token.</li>
+<li><strong>preserve-fault</strong>: correct everywhere except exactly one of RBX/R12/R13 changed.</li>
+<li><strong>saved-reg</strong>: which register changed.</li>
+<li><strong>alignment-fault</strong>: correct everywhere except residues aren&#39;t 0/8.</li>
+</ul>
+
+        </section><section class="wu-step" data-step="4">
+          <h4 class="wu-step-title"><span class="wu-step-num">5/5</span>Report</h4>
+          <p><code>report &lt;healthy&gt; &lt;first-spill&gt; &lt;preserve-fault&gt; &lt;saved-reg&gt; &lt;alignment-fault&gt;</code>, on the same
+socket the puzzle was read from.</p>
+
+        </section></div>
+      <div class="wu-steps-controls">
+        <button type="button" class="wu-step-prev">&larr; prev</button>
+        <button type="button" class="wu-step-showall">show all</button>
+        <button type="button" class="wu-step-next">next &rarr;</button>
+      </div>
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>Send-then-read-to-the-next-prompt per command, not all commands batched and read once - the
+service&#39;s own prompt (<code>abi&gt; </code>) separates replies, and batching collapses them into one read. Also:
+the trace ids are a fixed set, but the <strong>target</strong> and every token name re-randomise per
+connection - never replay a previous session&#39;s answer, and <code>chmod +x</code> the practice binary before
+running it locally.</p>
+
+    </div>
+<p>Verified both locally (<code>Report accepted. Practice complete.</code>) and live, one shot each.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">RxR{b555344b-45f2-4c56-b4a8-b2466c5fb816}</code></pre>
+      
+    </figure><p>Per-instance UUID, regenerates at container boot.</p>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#the-console">The console</a></li><li><a href="#the-abi-model-as-abi-states-it">The ABI model, as abi states it</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="echoes-of-memory.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Echoes of Memory</span></a>
+    <a class="wu-pager-link wu-pager-next" href="russian-zombi.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Russian zombi</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

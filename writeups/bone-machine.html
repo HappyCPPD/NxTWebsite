@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Bone Machine · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A PTRACE_TRACEME anti-debug flips the salt that decrypts one of two VM bytecode programs; the reachable one (not the plausible-looking decoy) inverts to the real flag in one pass." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>bone-machine</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Bone Machine <span class="page-sub">ptrace-gated stack VM, two decrypted programs</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{p4ss1ng_k1ll_m00n_283852}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>&quot;An old machine rattles in the ossuary.&quot; A 26 KB statically linked, stripped x86-64 ELF, non-PIE.
+One line of input, format <code>RxR{...}</code>.</p>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">./bone_machine</span></span>
+<span class="wu-term-line" data-kind="out">== BONE MACHINE ==</span>
+<span class="wu-term-line" data-kind="out">feed it the right words: Denied.</span></pre>
+    </div>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p><code>strings</code> shows almost none of the usual libc error table, which is the first sign that most of
+the interesting bytes are obfuscated rather than literal.</p>
+
+    </div>
+<h2 id="the-anti-debug-and-the-two-encrypted-programs"><a class="wu-anchor" href="#the-anti-debug-and-the-two-encrypted-programs" aria-hidden="true">#</a>The anti-debug and the two encrypted programs</h2>
+<p>The prologue hashes 16 bytes at <code>.data:0x407040</code> with <button type="button" class="wu-gloss" data-def="A simple, fast non-cryptographic hash: XOR each input byte into a running value, then multiply by a fixed prime.">FNV-1a</button> and compares to <code>0xede6c641</code>. On
+match, two globals - a length and a pointer, shipped as <code>0x17</code> / <code>0x4051f0</code> - get overwritten with
+<code>0x126</code> / <code>0x4050c0</code>. So there are <strong>two</strong> byte programs in <code>.rodata</code>, and the hash picks which
+one the machine runs.</p>
+<p>Right after that, before reading anything:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">asm</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-asm"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">4010<span class="hljs-built_in">dd</span>: <span class="hljs-keyword">call</span>   <span class="hljs-number">0x40183a</span>          # -&gt; <span class="hljs-keyword">syscall</span>(<span class="hljs-number">101</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>) == ptrace(PTRACE_TRACEME)</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">4010e2: <span class="hljs-keyword">cmp</span>    <span class="hljs-built_in">rax</span>, -<span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">4010e6: <span class="hljs-keyword">jne</span>    <span class="hljs-number">0x4010f2</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">4010e8: <span class="hljs-keyword">xor</span>    <span class="hljs-built_in">DWORD</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-number">0x407024</span>], <span class="hljs-number">0xb0e000</span></span></span></code></pre>
+      
+    </figure><p>If <code>PTRACE_TRACEME</code> fails - which it does under any tracer - a salt dword gets XORed. That salt
+feeds the stack-VM&#39;s opcode decryption, so a debugged run decrypts a <strong>different</strong> program.
+Static analysis only from here.</p>
+<h2 id="a-stack-vm-and-its-decryption-key"><a class="wu-anchor" href="#a-stack-vm-and-its-decryption-key" aria-hidden="true">#</a>A stack VM, and its decryption key</h2>
+<p>The VM fetch function (<code>0x401560</code>) decrypts each opcode as <code>mix(pc) ^ prog[pc]</code>, where <code>mix</code>
+mixes the untraced salt <code>0x5eed0b0e</code> through a multiply-shift chain. With the salt known, both
+programs decode cleanly in Python into a small ISA (<code>PUSH_LEN</code>, <code>PUSH_IMM</code>, <code>LOAD_IN</code>, <code>XOR</code>,
+<code>ADD</code>/<code>SUB</code>/<code>MUL</code>/<code>AND</code>, <code>NEQ</code>, <code>PUSH_R12</code>/<code>INC_R12</code>/<code>JLT_R12</code>, <code>ORACC</code>, <code>HALT</code>). Success is &quot;the
+accumulator is still zero at <code>HALT</code>.&quot;</p>
+<h2 id="the-decoy-branch"><a class="wu-anchor" href="#the-decoy-branch" aria-hidden="true">#</a>The decoy branch</h2>
+<p><code>main</code> points at the 294-byte program (<code>0x4050c0</code>, len <code>0x126</code>) first. It decodes to 32 copies of
+<code>input[i] == A ^ B</code>, and inverting it gives immediately:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">RxR{p4ss1ng_h4unt_sh4d0w_d0f690}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>Correct prefix, correct brace, plausible leet phrase - I nearly stopped there. Two checks saved
+me. First, recomputing the FNV hash by hand over the <em>shipped</em> 16 bytes gives <code>0x2e947566</code>, not
+<code>0xede6c641</code> - the gate&#39;s <code>jne</code> is <strong>always</strong> taken on the real binary, so this 294-byte program
+never loads; it&#39;s dead code. Second, running the string against the unmodified binary just prints
+<code>Denied.</code> A tidy decrypted program with a tidy output is not the same thing as a reachable one.</p>
+
+    </div>
+<h2 id="the-real-check"><a class="wu-anchor" href="#the-real-check" aria-hidden="true">#</a>The real check</h2>
+<p>The program actually resident at boot (<code>0x4051f0</code>, 23 bytes) pins the length to 29
+(<code>byte[0x407050] == 0x1d</code>) and runs an OR-accumulator loop:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">acc |= ((input[r12] ^ ks(r12)) + 0x19*r12 - T51[r12]) &amp; 0xff</code></pre>
+      
+    </figure><p>with <code>ks(i) = seed[8+(i&amp;7)] ^ k64[(i&amp;7)]</code> for the 8-byte table at <code>0x407048</code> XORed against
+<code>0x2369302c2ea705a2</code>, and <code>T51</code> the 29 bytes at <code>0x407051</code>. Every term depends on one byte alone,
+so it inverts in a single pass:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">input[i] = ((T51[i] - 0x19*i) &amp; 0xff) ^ ks(i &amp; 7)</code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">RxR{p4ss1ng_k1ll_m00n_283852}</code></pre>
+      
+    </figure><h2 id="verification"><a class="wu-anchor" href="#verification" aria-hidden="true">#</a>Verification</h2>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">printf 'RxR{p4ss1ng_k1ll_m00n_283852}\n' | ./bone_machine</span></span>
+<span class="wu-term-line" data-kind="out">== BONE MACHINE ==</span>
+<span class="wu-term-line" data-kind="out">feed it the right words: The machine rattles and opens. That is your flag.</span>
+<span class="wu-term-line" data-kind="out">&nbsp;</span>
+<span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">printf 'RxR{p4ss1ng_h4unt_sh4d0w_d0f690}\n' | ./bone_machine     # dead-branch bait</span></span>
+<span class="wu-term-line" data-kind="out">feed it the right words: Denied.</span></pre>
+    </div><p>Under <code>strace</code>, <code>PTRACE_TRACEME</code> returns <code>-1 EPERM</code>, the salt flips, and the correct flag stops
+working - solve it traced and you get a different, self-consistent string that only the traced
+build accepts.</p>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Two other reverse challenges in this event (Grave Digger, Puppeteer) ship the same skeleton: a
+16-byte <code>.data</code> blob hashed FNV-1a style against <code>0xede6c641</code> to pick between a tidy decoy
+checker and the one that really runs, with <code>ptrace</code>/<code>TracerPid</code> flipping the answer under a
+debugger. In both, the gated branch is the trap, and the shipped bytes never actually match the
+constant - worth checking the gate by hand before inverting anything.</p>
+
+    </div>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">RxR{p4ss1ng_k1ll_m00n_283852}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#the-anti-debug-and-the-two-encrypted-programs">The anti-debug and the two encrypted programs</a></li><li><a href="#a-stack-vm-and-its-decryption-key">A stack VM, and its decryption key</a></li><li><a href="#the-decoy-branch">The decoy branch</a></li><li><a href="#the-real-check">The real check</a></li><li><a href="#verification">Verification</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="signal-fire.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Signal Fire</span></a>
+    <a class="wu-pager-link wu-pager-next" href="puppeteer.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Puppeteer</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

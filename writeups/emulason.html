@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>emulaSON · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="An ELF appended after a JPEG's EOI marker runs a 496-tick bytecode VM and a 4-round Feistel network over the flag; inverting the Feistel chain and brute-forcing each VM block recovers it byte by byte." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>emulason</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>emulaSON <span class="page-sub">JPEG-appended ELF runs a bytecode VM</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{0d2bbd654d34219219e49382f2171cea}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>One handout, <code>yolo.png</code>. It opens fine as a JPEG - and then keeps going
+past the end-of-image marker into a full x86-64 PIE ELF binary. <code>file</code>
+on the carved tail confirms it; the ELF header sits at the first
+<code>\x7fELF</code> right after <code>\xff\xd9</code>.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>JPEG viewers stop reading at EOI. Most other tools, including the ones
+you&#39;d use to inspect a file, don&#39;t.</p>
+</div>
+    </details>
+<p>The binary is stripped and takes the flag on <code>argv[1]</code> or stdin: checks
+the <code>L3m0n{</code> prefix, checks <code>strlen == 0x27</code> (so the inner part is 32
+bytes), checks the trailing <code>}</code>, then runs a <strong>496-tick bytecode VM</strong>
+over those 32 bytes, feeds the VM&#39;s 32 output bytes into a <strong>4-round
+Feistel network</strong>, and compares the result against 32 bytes baked into
+the binary.</p>
+<h2 id="decoding-the-vm39s-instruction-stream"><a class="wu-anchor" href="#decoding-the-vm39s-instruction-stream" aria-hidden="true">#</a>Decoding the VM&#39;s instruction stream</h2>
+<p>Each instruction is 4 bytes, and the opcode isn&#39;t stored directly -
+it&#39;s derived at runtime:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">op = (insn ^ tick ^ state[insn &amp; 7]) &amp; 0x1f</code></pre>
+      
+    </figure><p>where <code>state</code> is an 8-byte array that starts as <code>SON\x11\x22\x33\x44\x55</code>
+and mutates every tick.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>I spent a while convinced <code>state[0]</code> changes from <code>&#39;S&#39;</code> to <code>&#39;R&#39;</code> partway
+through, because of a <code>mov al, dl; add al, 0x52</code> sequence where <code>dl</code>
+comes from a <code>setne</code>. If the flag matched and <code>strncmp</code> returned 0,
+<code>setne</code> would give 0 and <code>al</code> would become <code>0x52</code>, flipping the state to
+read <code>RON</code>. That reasoning is wrong: the <code>setne</code> right before it doesn&#39;t
+actually look at the <code>strncmp</code> result at all - it looks at the flags
+left by an unrelated <code>add r12, 0x1</code> (r12 is a ptrace return value, always
+0), which leaves ZF clear, so <code>setne</code> gives 1 and <code>al</code> becomes <code>0x53</code>.
+The state stays <code>SON</code> the whole time. Decoding with the wrong <code>RON</code>
+reading produces a stream full of invalid high-numbered opcodes and only
+16 loads where there should be 32 - a strong tell that something
+upstream was misread, well before the Feistel stage even comes into
+play.</p>
+<p>Also: an absolute breakpoint on the state-write address never hits,
+because this is a PIE binary and the disassembly offsets are file
+offsets, not runtime addresses. Stepping from <code>starti</code> and adding the
+real load base fixes it.</p>
+
+    </div>
+<p>With the correct <code>SON</code> state, the stream decodes cleanly into 32
+<code>LOAD...STORE</code> blocks plus one halt at tick 496: each block is one byte
+in (<code>LOAD</code> copies <code>input[i]</code> into register 0), a short sequence of
+XOR/ROL/ADD/ROR/XOR operations across eight carried registers, and one
+byte out (<code>STORE</code> writes register 0 to the output buffer).</p>
+<h2 id="inverting-the-feistel"><a class="wu-anchor" href="#inverting-the-feistel" aria-hidden="true">#</a>Inverting the Feistel</h2>
+<p>The 32 VM outputs feed a 4-round Feistel keyed by themselves:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">feistel_round</span>(<span class="hljs-params">k, r</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(rol8(k[i], ((r + i) % <span class="hljs-number">7</span>) + <span class="hljs-number">1</span>) ^ <span class="hljs-string">b&quot;SON&quot;</span>[(r + i) % <span class="hljs-number">3</span>]</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">                 <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>))</span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>My first reading treated the XOR partner at each round as a fixed
+constant - the first 16 outputs. Wrong: the recurrence is CBC-like, each
+round&#39;s key feeding forward into the next (<code>K1 = F(K0,0) ^ P</code>,
+<code>K2 = F(K1,1) ^ K0</code>, <code>K3 = F(K2,2) ^ K1</code>, <code>K4 = F(K3,3) ^ K2</code>). Once that
+clicked, the whole chain runs backwards cleanly: the binary&#39;s comparison
+target is <code>K3 || K4</code>, both known, so
+<code>K2 = F(K3,3) ^ K4</code>, <code>K1 = F(K2,2) ^ K3</code>, <code>K0 = F(K1,1) ^ K2</code>, and
+<code>P = F(K0,0) ^ K1</code> recover all 32 VM outputs with zero guessing. A
+forward round-trip check (<code>feistel_round</code> applied forward from <code>P</code>
+reproduces <code>K3 || K4</code> exactly) confirms it before trusting the result.</p>
+
+    </div>
+<h2 id="recovering-the-input-byte-by-byte"><a class="wu-anchor" href="#recovering-the-input-byte-by-byte" aria-hidden="true">#</a>Recovering the input byte-by-byte</h2>
+<p>With all 32 VM outputs now known, each of the 32 blocks has exactly one
+unknown left: its single input byte. Walking the blocks in order,
+brute-forcing all 256 candidates per block, and keeping the register
+state carried forward from the previous block (so each block is cheap)
+recovers the full 32-byte inner flag with no ambiguity:</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">for</span> i, blk <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(blocks):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">256</span>):</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">        <span class="hljs-keyword">if</span> run_block(blk, regs, b)[<span class="hljs-number">0</span>] == outputs[i]:</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">            inner.append(b)</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">            regs = run_block(blk, regs, b)</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">            <span class="hljs-keyword">break</span></span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">L3m0n{0d2bbd654d34219219e49382f2171cea}</code></pre>
+      
+    </figure>
+<details class="wu-spoiler">
+      <summary>Show the full solve script</summary>
+      <div class="wu-spoiler-body"><figure class="wu-code is-collapsible" data-lines="98">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;emulaSON - self-contained solve.</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-string"></span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-string">yolo.png is a JPEG with an x86-64 ELF appended. The ELF runs a 496-tick</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-string">bytecode VM over the 32 bytes inside L3m0n{...}, then a 4-round Feistel</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-string">over the VM&#x27;s 32 outputs, and compares against a blob in .rodata.</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-keyword">import</span> sys</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">SON = <span class="hljs-string">b&quot;SON&quot;</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">rol8</span>(<span class="hljs-params">b, n</span>):</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    n &amp;= <span class="hljs-number">7</span></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    <span class="hljs-keyword">return</span> ((b &lt;&lt; n) | (b &gt;&gt; (<span class="hljs-number">8</span> - n))) &amp; <span class="hljs-number">0xFF</span> <span class="hljs-keyword">if</span> n <span class="hljs-keyword">else</span> b &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">ror8</span>(<span class="hljs-params">b, n</span>):</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">    n &amp;= <span class="hljs-number">7</span></span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">    <span class="hljs-keyword">return</span> ((b &gt;&gt; n) | (b &lt;&lt; (<span class="hljs-number">8</span> - n))) &amp; <span class="hljs-number">0xFF</span> <span class="hljs-keyword">if</span> n <span class="hljs-keyword">else</span> b &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">carve_elf</span>(<span class="hljs-params">png_path</span>):</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">    data = <span class="hljs-built_in">open</span>(png_path, <span class="hljs-string">&quot;rb&quot;</span>).read()</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">    eoi = data.rfind(<span class="hljs-string">b&quot;\xff\xd9&quot;</span>)</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    off = data.find(<span class="hljs-string">b&quot;\x7fELF&quot;</span>, eoi)</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">    <span class="hljs-keyword">return</span> data[off:]</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">decode_stream</span>(<span class="hljs-params">elf</span>):</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">    program = elf[<span class="hljs-number">0x20C0</span>:]</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">    state = <span class="hljs-built_in">bytearray</span>(<span class="hljs-string">b&quot;SON\x11\x22\x33\x44\x55&quot;</span>)</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">    stream = []</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">    tick = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">    <span class="hljs-keyword">while</span> tick &lt; <span class="hljs-number">0x1F0</span>:</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">        insn = program[<span class="hljs-number">4</span> * tick]</span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">        r13 = program[<span class="hljs-number">4</span> * tick + <span class="hljs-number">1</span>]</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">        r9 = program[<span class="hljs-number">4</span> * tick + <span class="hljs-number">2</span>]</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">        cl = program[<span class="hljs-number">4</span> * tick + <span class="hljs-number">3</span>]</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">        op = (insn ^ tick ^ state[insn &amp; <span class="hljs-number">7</span>]) &amp; <span class="hljs-number">0x1F</span></span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">        stream.append((op, r13, r9, cl))</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">        <span class="hljs-keyword">if</span> op == <span class="hljs-number">15</span>:</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">            <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">        a = insn &amp; <span class="hljs-number">7</span></span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">        state[(a + <span class="hljs-number">1</span>) &amp; <span class="hljs-number">7</span>] ^= (r13 + op) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">        state[(a + <span class="hljs-number">3</span>) &amp; <span class="hljs-number">7</span>] = (state[(a + <span class="hljs-number">3</span>) &amp; <span class="hljs-number">7</span>] + r9) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">        tick += <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">    <span class="hljs-keyword">return</span> stream</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">split_blocks</span>(<span class="hljs-params">stream</span>):</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">    blocks, cur = [], []</span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">    <span class="hljs-keyword">for</span> ev <span class="hljs-keyword">in</span> stream:</span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">        cur.append(ev)</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">        <span class="hljs-keyword">if</span> ev[<span class="hljs-number">0</span>] == <span class="hljs-number">1</span>:</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">            blocks.append(cur)</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">            cur = []</span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc">    <span class="hljs-keyword">return</span> blocks</span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">run_block</span>(<span class="hljs-params">block, regs, byte</span>):</span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc">    regs = <span class="hljs-built_in">list</span>(regs)</span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc">    <span class="hljs-keyword">for</span> op, r13, r9, cl <span class="hljs-keyword">in</span> block:</span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc">        d, s = r13 &amp; <span class="hljs-number">7</span>, r9 &amp; <span class="hljs-number">7</span></span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc">        <span class="hljs-keyword">if</span> op == <span class="hljs-number">0</span>: regs[d] = byte</span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">2</span>: regs[d] ^= regs[s]</span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">3</span>: regs[d] = (regs[d] + regs[s]) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">4</span>: regs[d] = (regs[d] - regs[s]) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">5</span>: regs[d] = rol8(regs[d], cl)</span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">6</span>: regs[d] = ror8(regs[d], cl)</span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">7</span>: regs[d], regs[s] = regs[s], regs[d]</span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">8</span>: regs[d] ^= cl</span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">9</span>: regs[d] = (regs[d] + cl) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">10</span>: regs[d] = regs[s]</span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">11</span>: regs[d] = <span class="hljs-number">1</span> <span class="hljs-keyword">if</span> regs[s] == regs[d] <span class="hljs-keyword">else</span> <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">12</span>: regs[d] = (regs[d] + <span class="hljs-number">1</span>) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="70"><span class="wu-ln">70</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">13</span>: regs[d] = (regs[d] - <span class="hljs-number">1</span>) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="71"><span class="wu-ln">71</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> op == <span class="hljs-number">14</span>: regs[d] &amp;= cl</span></span>
+<span class="wu-line" data-line="72"><span class="wu-ln">72</span><span class="wu-lc">    <span class="hljs-keyword">return</span> regs</span></span>
+<span class="wu-line" data-line="73"><span class="wu-ln">73</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="74"><span class="wu-ln">74</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">feistel_round</span>(<span class="hljs-params">k, r</span>):</span></span>
+<span class="wu-line" data-line="75"><span class="wu-ln">75</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(rol8(k[i], ((r + i) % <span class="hljs-number">7</span>) + <span class="hljs-number">1</span>) ^ SON[(r + i) % <span class="hljs-number">3</span>] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>))</span></span>
+<span class="wu-line" data-line="76"><span class="wu-ln">76</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="77"><span class="wu-ln">77</span><span class="wu-lc">path = sys.argv[<span class="hljs-number">1</span>] <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(sys.argv) &gt; <span class="hljs-number">1</span> <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;yolo.png&quot;</span></span></span>
+<span class="wu-line" data-line="78"><span class="wu-ln">78</span><span class="wu-lc">elf = carve_elf(path)</span></span>
+<span class="wu-line" data-line="79"><span class="wu-ln">79</span><span class="wu-lc">blocks = split_blocks(decode_stream(elf))</span></span>
+<span class="wu-line" data-line="80"><span class="wu-ln">80</span><span class="wu-lc">expected = elf[<span class="hljs-number">0x20A0</span>:<span class="hljs-number">0x20C0</span>]</span></span>
+<span class="wu-line" data-line="81"><span class="wu-ln">81</span><span class="wu-lc">k3, k4 = expected[:<span class="hljs-number">16</span>], expected[<span class="hljs-number">16</span>:<span class="hljs-number">32</span>]</span></span>
+<span class="wu-line" data-line="82"><span class="wu-ln">82</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="83"><span class="wu-ln">83</span><span class="wu-lc">k2 = <span class="hljs-built_in">bytes</span>(a ^ b <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(feistel_round(k3, <span class="hljs-number">3</span>), k4))</span></span>
+<span class="wu-line" data-line="84"><span class="wu-ln">84</span><span class="wu-lc">k1 = <span class="hljs-built_in">bytes</span>(a ^ b <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(feistel_round(k2, <span class="hljs-number">2</span>), k3))</span></span>
+<span class="wu-line" data-line="85"><span class="wu-ln">85</span><span class="wu-lc">k0 = <span class="hljs-built_in">bytes</span>(a ^ b <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(feistel_round(k1, <span class="hljs-number">1</span>), k2))</span></span>
+<span class="wu-line" data-line="86"><span class="wu-ln">86</span><span class="wu-lc">prev = <span class="hljs-built_in">bytes</span>(a ^ b <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(feistel_round(k0, <span class="hljs-number">0</span>), k1))</span></span>
+<span class="wu-line" data-line="87"><span class="wu-ln">87</span><span class="wu-lc">outputs = prev + k0</span></span>
+<span class="wu-line" data-line="88"><span class="wu-ln">88</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="89"><span class="wu-ln">89</span><span class="wu-lc">regs = [<span class="hljs-number">0</span>] * <span class="hljs-number">8</span></span></span>
+<span class="wu-line" data-line="90"><span class="wu-ln">90</span><span class="wu-lc">inner = <span class="hljs-built_in">bytearray</span>()</span></span>
+<span class="wu-line" data-line="91"><span class="wu-ln">91</span><span class="wu-lc"><span class="hljs-keyword">for</span> i, blk <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(blocks):</span></span>
+<span class="wu-line" data-line="92"><span class="wu-ln">92</span><span class="wu-lc">    <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">256</span>):</span></span>
+<span class="wu-line" data-line="93"><span class="wu-ln">93</span><span class="wu-lc">        <span class="hljs-keyword">if</span> run_block(blk, regs, b)[<span class="hljs-number">0</span>] == outputs[i]:</span></span>
+<span class="wu-line" data-line="94"><span class="wu-ln">94</span><span class="wu-lc">            inner.append(b)</span></span>
+<span class="wu-line" data-line="95"><span class="wu-ln">95</span><span class="wu-lc">            regs = run_block(blk, regs, b)</span></span>
+<span class="wu-line" data-line="96"><span class="wu-ln">96</span><span class="wu-lc">            <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="97"><span class="wu-ln">97</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="98"><span class="wu-ln">98</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;L3m0n{&quot;</span> + inner.decode() + <span class="hljs-string">&quot;}&quot;</span>)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+86 lines" data-less="show less">+86 lines</button>
+    </figure></div>
+    </details>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#decoding-the-vm39s-instruction-stream">Decoding the VM&#39;s instruction stream</a></li><li><a href="#inverting-the-feistel">Inverting the Feistel</a></li><li><a href="#recovering-the-input-byte-by-byte">Recovering the input byte-by-byte</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="greeting-card.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Greeting Card</span></a>
+    <a class="wu-pager-link wu-pager-next" href="metronome.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Metronome</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

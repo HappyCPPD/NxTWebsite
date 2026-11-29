@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kill Chain · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="Base32 DNS exfil gives FRAG1 and a steghide key, the stego note gives FRAG2, a ZIP carved from the JPEG holds an agent binary whose XORed .rodata gives FRAG3, and the live checkpoint returns FRAG4 with the assembled flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>kill-chain</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Kill Chain <span class="page-sub">Four-stage pcap kill chain, five decoys</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-misc">misc</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{3279053d355c17fca70d53d0126cbaa2}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p>L3mOn Corp caught an intrusion and dumped the traffic. Somewhere in it is a four-part
+clearance flag, but the operators scattered decoys everywhere, and the last fragment was
+never written to disk at all.</p>
+</blockquote>
+<p>The rules are spelled out: only <code>FRAG#=...</code> values are real, every complete <code>L3m0n{...}</code> lying
+around is a decoy (there are <strong>five</strong>), and the live instance is a checkpoint that hands over
+the flag once you show it the three fragments from the capture. The flag is the four 8-hex
+fragments glued together.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint 1</summary>
+      <div class="wu-spoiler-body"><p>The pcap has two channels: a DNS burst and one HTTP download. Each stage gives you one
+fragment <em>and</em> the key to the next stage.</p>
+</div>
+    </details>
+
+<details class="wu-spoiler">
+      <summary>Hint 2</summary>
+      <div class="wu-spoiler-body"><p>Base32, steghide, an appended ZIP, then a tiny ELF. Four stages, four different tools.</p>
+</div>
+    </details>
+<h2 id="recon"><a class="wu-anchor" href="#recon" aria-hidden="true">#</a>Recon</h2>
+<p>25 packets, about 7.6 ms of traffic:</p>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">tshark -r capture.pcap -T fields -e frame.number -e ip.dst -e tcp.dstport -e _ws.col.Info</span></span></pre>
+    </div><p>Five <code>A</code> queries to <code>*.l3m0n-corp.net</code> with Base32-looking labels, and one
+<code>GET /assets/badge.jpg</code>. <code>strings | grep L3m0n</code> finds plenty of flags, and every one of them is
+a decoy. The challenge is built to punish that shortcut.</p>
+
+<div class="wu-steps">
+      
+      <div class="wu-steps-nav" role="tablist" aria-label="Steps"><button type="button" class="wu-step-dot" role="tab" aria-selected="true" data-step="0">1</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="1">2</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="2">3</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="3">4</button></div>
+      <div class="wu-steps-body"><section class="wu-step is-current" data-step="0">
+          <h4 class="wu-step-title"><span class="wu-step-num">1/4</span>DNS exfil: FRAG1 and the stego key</h4>
+          <p>The four <code>*.x.l3m0n-corp.net</code> labels are Base32. Pad and decode them in order:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> base64</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">for</span> lbl <span class="hljs-keyword">in</span> [<span class="hljs-string">&quot;IZJECRZRHUZTENZZ&quot;</span>, <span class="hljs-string">&quot;GA2TGZB3KNKEKR2L&quot;</span>, <span class="hljs-string">&quot;IVMT23BTNUYG4X3Q&quot;</span>, <span class="hljs-string">&quot;GBWGYMLOGR2DA4Q&quot;</span>]:</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(base64.b32decode(lbl + <span class="hljs-string">&quot;=&quot;</span> * (-<span class="hljs-built_in">len</span>(lbl) % <span class="hljs-number">8</span>)).decode(), end=<span class="hljs-string">&quot;&quot;</span>)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-comment"># FRAG1=3279053d;STEGKEY=l3m0n_p0ll1n4t0r</span></span></span></code></pre>
+      
+    </figure><p><strong>FRAG1 = <code>3279053d</code></strong>, plus the passphrase for the next stage. The fifth query
+(<code>...telemetry.l3m0n-corp.net</code>) decodes to decoy #1.</p>
+
+        </section><section class="wu-step" data-step="1">
+          <h4 class="wu-step-title"><span class="wu-step-num">2/4</span>JPEG stego: FRAG2</h4>
+          <p>Export the HTTP object. The EXIF UserComment and an <code>X-Debug-Flag</code> response header each carry a
+flag (decoys #2 and #3). The real payload is steghide&#39;d with the key from stage 1:</p>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">tshark -r capture.pcap --export-objects http,objs</span></span>
+<span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">steghide extract -sf objs/badge.jpg -p l3m0n_p0ll1n4t0r -xf note.txt</span></span>
+<span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">cat note.txt</span></span>
+<span class="wu-term-line" data-kind="out">FRAG2=355c17fc</span>
+<span class="wu-term-line" data-kind="out">NEXT: carve the file (it's an appended archive) to pull the &quot;agent&quot;</span>
+<span class="wu-term-line" data-kind="out">binary out of it. Feed FRAG2 to the agent as its unlock token to get FRAG3.</span></pre>
+    </div><p><strong>FRAG2 = <code>355c17fc</code></strong></p>
+
+        </section><section class="wu-step" data-step="2">
+          <h4 class="wu-step-title"><span class="wu-step-num">3/4</span>Carve and reverse the agent: FRAG3</h4>
+          <p><code>binwalk</code> shows a ZIP after the JPEG&#39;s <code>FFD9</code> end-of-image marker. Carve it and unzip:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">data = <span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;objs/badge.jpg&quot;</span>, <span class="hljs-string">&quot;rb&quot;</span>).read()</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;trailer.zip&quot;</span>, <span class="hljs-string">&quot;wb&quot;</span>).write(data[data.rfind(<span class="hljs-string">b&quot;\xff\xd9&quot;</span>) + <span class="hljs-number">2</span>:])</span></span></code></pre>
+      
+    </figure><p>Out comes <code>agent</code> (ELF x86-64). It wants <code>./agent &lt;token&gt;</code>, but there&#39;s no need to run an
+untrusted binary from an intrusion capture. <code>objdump</code> shows the output is decrypted
+<strong>independently of the token</strong>, so FRAG3 can be read straight out of <code>.rodata</code>.</p>
+
+        </section><section class="wu-step" data-step="3">
+          <h4 class="wu-step-title"><span class="wu-step-num">4/4</span>The live checkpoint: FRAG4</h4>
+          <p>The instance documents <code>POST /assemble</code> with <code>part1..part3</code>. Its HTML comment carries decoy #5.</p>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">curl -s https://&lt;instance&gt;.l3m0nctf.xyz/assemble \</span></span>
+<span class="wu-term-line" data-kind="out">    -d part1=3279053d -d part2=355c17fc -d part3=a70d53d0</span>
+<span class="wu-term-line" data-kind="out">{&quot;flag&quot;:&quot;L3m0n{3279053d355c17fca70d53d0126cbaa2}&quot;,&quot;frag4&quot;:&quot;126cbaa2&quot;,</span>
+<span class="wu-term-line" data-kind="out"> &quot;message&quot;:&quot;clearance granted - all four fragments assembled&quot;,&quot;ok&quot;:true}</span></pre>
+    </div>
+        </section></div>
+      <div class="wu-steps-controls">
+        <button type="button" class="wu-step-prev">&larr; prev</button>
+        <button type="button" class="wu-step-showall">show all</button>
+        <button type="button" class="wu-step-next">next &rarr;</button>
+      </div>
+    </div>
+
+<div class="wu-annotate">
+      <figure class="wu-code" data-lines="4">
+      <figcaption>
+        <span class="wu-code-title">FRAG3 without running the binary</span>
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line wu-line-marked" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">enc = <span class="hljs-built_in">bytes</span>([<span class="hljs-number">0x3d</span>,<span class="hljs-number">0x6b</span>,<span class="hljs-number">0x6c</span>,<span class="hljs-number">0x38</span>,<span class="hljs-number">0x69</span>,<span class="hljs-number">0x6f</span>,<span class="hljs-number">0x38</span>,<span class="hljs-number">0x6c</span>])</span></span>
+<span class="wu-line wu-line-marked" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-built_in">bytes</span>(b ^ <span class="hljs-number">0x5c</span> <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> enc).decode())</span></span>
+<span class="wu-line wu-line-marked" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">exp = <span class="hljs-built_in">bytes</span>([<span class="hljs-number">0x19</span>,<span class="hljs-number">0x1e</span>,<span class="hljs-number">0x19</span>,<span class="hljs-number">0x4e</span>,<span class="hljs-number">0x1f</span>,<span class="hljs-number">0x18</span>,<span class="hljs-number">0x56</span>,<span class="hljs-number">0x52</span>])</span></span>
+<span class="wu-line wu-line-marked" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">assert</span> <span class="hljs-built_in">all</span>(<span class="hljs-built_in">ord</span>(<span class="hljs-string">&quot;355c17fc&quot;</span>[i]) ^ (i + <span class="hljs-number">0x2a</span>) == exp[i] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">8</span>))</span></span></code></pre>
+      
+    </figure>
+      <ol class="wu-annotate-notes"><li class="wu-annotate-note" data-line="1"><span class="wu-annotate-ln">1</span><span class="wu-annotate-text"><code>frag3_enc</code> at <code>0x402010</code> in <code>.rodata</code>.</span></li><li class="wu-annotate-note" data-line="2"><span class="wu-annotate-ln">2</span><span class="wu-annotate-text"><code>main</code> XORs every byte with <code>0x5c</code>, so this prints <code>a70d53d0</code>, the real FRAG3.</span></li><li class="wu-annotate-note" data-line="3"><span class="wu-annotate-ln">3</span><span class="wu-annotate-text"><code>expected</code> at <code>0x402008</code>, what <code>check_token</code> compares against.</span></li><li class="wu-annotate-note" data-line="4"><span class="wu-annotate-ln">4</span><span class="wu-annotate-text"><code>token[i] ^ (i + 0x2a) == expected[i]</code> holds for FRAG2, so the chain is consistent.</span></li></ol>
+    </div>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The binary also contains <code>L3m0n{str1ngs_gr3p_w0nt_s4v3_y0u}</code>, decoy #4, and the name says it
+all. Every stage had a themed decoy waiting for whoever took the lazy path.</p>
+
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The checkpoint has a strict per-IP rate limit (<code>503 Service Busy</code>). Send one request at a time
+or you&#39;ll spend more time waiting than solving.</p>
+
+    </div>
+<h2 id="the-five-decoys"><a class="wu-anchor" href="#the-five-decoys" aria-hidden="true">#</a>The five decoys</h2>
+
+<div class="wu-tabs" id="wu-tabs-1">
+      
+      <div class="wu-tabs-nav" role="tablist"><button type="button" class="wu-tab is-current" role="tab" aria-selected="true" id="wu-tabs-1-tab-0" aria-controls="wu-tabs-1-panel-0" data-tab="0">Decoys</button><button type="button" class="wu-tab" role="tab" aria-selected="false" id="wu-tabs-1-tab-1" aria-controls="wu-tabs-1-panel-1" data-tab="1">The real fragments</button></div>
+      <div class="wu-tabs-body"><div class="wu-tabpanel is-current" role="tabpanel" id="wu-tabs-1-panel-0" aria-labelledby="wu-tabs-1-tab-0" data-tab="0"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Where</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>DNS <code>telemetry</code> query</td>
+<td><code>L3m0n{dns_b34c0n_d3c0y}</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>badge.jpg EXIF UserComment</td>
+<td><code>L3m0n{3x1f_1s_th3_f1rst_pl4c3_th3y_l00k}</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td>HTTP <code>X-Debug-Flag</code> header</td>
+<td><code>L3m0n{h34d3r_h0n3yp0t_ch4ff}</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>agent</code> <code>.rodata</code> string</td>
+<td><code>L3m0n{str1ngs_gr3p_w0nt_s4v3_y0u}</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>checkpoint HTML comment</td>
+<td><code>L3m0n{cl13nt_s1d3_c0mm3nt_d3c0y}</code></td>
+</tr>
+</tbody></table>
+</div><div class="wu-tabpanel" role="tabpanel" id="wu-tabs-1-panel-1" aria-labelledby="wu-tabs-1-tab-1" data-tab="1"><table>
+<thead>
+<tr>
+<th>Fragment</th>
+<th>Source</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>FRAG1</td>
+<td>DNS labels, Base32</td>
+<td><code>3279053d</code></td>
+</tr>
+<tr>
+<td>FRAG2</td>
+<td>steghide note in badge.jpg</td>
+<td><code>355c17fc</code></td>
+</tr>
+<tr>
+<td>FRAG3</td>
+<td>carved <code>agent</code>, XOR <code>0x5c</code></td>
+<td><code>a70d53d0</code></td>
+</tr>
+<tr>
+<td>FRAG4</td>
+<td>live <code>/assemble</code></td>
+<td><code>126cbaa2</code></td>
+</tr>
+</tbody></table>
+</div></div>
+    </div>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">L3m0n{3279053d355c17fca70d53d0126cbaa2}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#recon">Recon</a></li><li><a href="#the-five-decoys">The five decoys</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev wu-pager-index" href="../events/l3m0n-ctf-2026.html"><span class="wu-pager-dir">Competition</span><span class="wu-pager-name">L3m0n CTF 2026</span></a>
+    <a class="wu-pager-link wu-pager-next" href="encoding-onion.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Encoding Onion</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Reaper's Confessional · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A builtins-stripped eval oracle only ever answers true/false, but getattr alone reaches the builtins module, then gc, then the warden function's own closure cell; binary-searching each character reads the flag straight out of its hiding place." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>reapers-confessional</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Reaper's Confessional <span class="page-sub">escaping a restricted eval one boolean at a time</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-misc">misc</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{126e4996-094e-47f3-91a3-917bd16efc18}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A Python expression <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> with a confessional theme: confess one expression, the warden
+<code>eval</code>s it with no builtins except <code>getattr</code>, and never tells you the value - only <code>bit 1</code>,
+<code>bit 0</code>, or <code>frown &lt;why&gt;</code> on a forbidden expression or an exception. The description is explicit
+that the flag lives only in the warden function&#39;s own closure cell, never a namespace name.
+Every confession costs a proof-of-work, and the forbidden-word list re-rolls every time.</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">rules WARDEN, __builtins__, cell_contents, eval, globals, mro, open, popen, subclasses, subprocess
+pow 689c471f1cb0f3e3 24</code></pre>
+      
+    </figure><h2 id="getting-a-confession-accepted"><a class="wu-anchor" href="#getting-a-confession-accepted" aria-hidden="true">#</a>Getting a confession accepted</h2>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>My first guess was to find a nonce so <code>sha256(suffix+nonce)</code> starts with 24 zero bits and send
+<code>confess &lt;suffix+nonce&gt; &lt;expr&gt;</code>. &quot;bad proof-of-work.&quot; The booth keeps the suffix server-side and
+rebuilds the string itself - it only wants the <strong>nonce</strong>. <code>confess &lt;nonce&gt; &lt;expr&gt;</code> gets a real
+answer (<code>bit 1</code> for <code>1 == 1</code>).</p>
+
+    </div>
+<h2 id="what39s-actually-in-scope"><a class="wu-anchor" href="#what39s-actually-in-scope" aria-hidden="true">#</a>What&#39;s actually in scope</h2>
+<p>The forbidden list keeps naming <code>WARDEN</code> and <code>Relic</code>, which read like grabbable variable names -
+both are dead ends (<code>NameError</code>). Probing further: <code>__builtins__</code> returns <code>bit 0</code> (exists,
+falsy), while <code>open</code>, <code>__import__</code>, <code>object</code> all raise <code>NameError</code>. So the namespace is
+<code>{&#39;__builtins__&#39;: {}, &#39;getattr&#39;: getattr}</code> - the only object available at all is <code>getattr</code>
+itself.</p>
+<h2 id="walking-out-to-the-closure"><a class="wu-anchor" href="#walking-out-to-the-closure" aria-hidden="true">#</a>Walking out to the closure</h2>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p><code>getattr</code> is a builtin function, so <code>getattr.__self__</code> is the <code>builtins</code> module - and its
+<code>__dict__</code> still holds <code>__import__</code> even though that name isn&#39;t in the eval namespace, which is
+enough to reach <code>gc</code>. From there <code>gc.get_objects()</code> sees every live function object, including
+the warden, and its closure cell.</p>
+
+    </div>
+<p>The rotating ban is a plain substring check on what gets written, so every dunder splits across
+two adjacent string literals - <code>&#39;__di&#39;+&#39;ct__&#39;</code> never appears in the source as <code>__dict__</code>, and
+the same trick covers <code>cell_contents</code>, <code>__class__</code>, <code>__name__</code>:</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">IMP  = <span class="hljs-string">&quot;getattr(getattr(getattr,&#x27;__self__&#x27;),&#x27;__di&#x27;+&#x27;ct__&#x27;)[&#x27;__im&#x27;+&#x27;port__&#x27;]&quot;</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">CONT = <span class="hljs-string">&quot;getattr(c,&#x27;cell_&#x27;+&#x27;contents&#x27;)&quot;</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">S = (<span class="hljs-string">&quot;[&quot;</span> + CONT + <span class="hljs-string">&quot; for c in &quot;</span> + IMP + <span class="hljs-string">&quot;(&#x27;gc&#x27;).get_objects()&quot;</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">     <span class="hljs-string">&quot; if getattr(getattr(c,&#x27;__cl&#x27;+&#x27;ass__&#x27;),&#x27;__na&#x27;+&#x27;me__&#x27;)==&#x27;cell&#x27;&quot;</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">     <span class="hljs-string">&quot; and getattr(getattr(getattr(c,&#x27;cell_&#x27;+&#x27;contents&#x27;),&#x27;__cl&#x27;+&#x27;ass__&#x27;),&#x27;__na&#x27;+&#x27;me__&#x27;)==&#x27;str&#x27;&quot;</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">     <span class="hljs-string">&quot; and &quot;</span> + CONT + <span class="hljs-string">&quot;.startswith(&#x27;RxR{&#x27;)][0]&quot;</span>)</span></span></code></pre>
+      
+    </figure><h2 id="one-truth-at-a-time"><a class="wu-anchor" href="#one-truth-at-a-time" aria-hidden="true">#</a>One truth at a time</h2>
+<p>A single boolean per confession is enough to read the whole string, since Python compares
+strings by code point - <code>S[i] &lt;= &#39;m&#39;</code> is a question the warden answers honestly, so a binary
+search per character over printable ASCII (seven confessions each) reads it out directly. First
+four characters: <code>R</code>, <code>x</code>, <code>R</code>, <code>{</code> - confirming the cell really is the flag.</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">i= 0 -&gt; 82 'R'    R
+i= 1 -&gt; 120 'x'   Rx
+...
+i=39 -&gt; 56 '8'    RxR{126e4996-094e-47f3-91a3-917bd16efc18
+i=40 -&gt; 125 '}'   RxR{126e4996-094e-47f3-91a3-917bd16efc18}</code></pre>
+      
+    </figure><p>Then one final confirming question - <code>S == &#39;RxR{126e4996-094e-47f3-91a3-917bd16efc18}&#39;</code> - comes
+back <code>bit 1</code>.</p>
+<p><code>solve_full.py</code> runs the whole thing, proof-of-work included.</p>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The challenge also ships a hidden decoy, <code>RxR{R4lly_i_g0t_213_kdn4h}</code>, challenge id baked right
+in. Asking the oracle whether the closure cell equals it returns <code>bit 0</code> - bait for scrapers,
+confirmed false by the oracle itself.</p>
+
+    </div>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">RxR{126e4996-094e-47f3-91a3-917bd16efc18}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#getting-a-confession-accepted">Getting a confession accepted</a></li><li><a href="#what39s-actually-in-scope">What&#39;s actually in scope</a></li><li><a href="#walking-out-to-the-closure">Walking out to the closure</a></li><li><a href="#one-truth-at-a-time">One truth at a time</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="ticket.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Ticket</span></a>
+    <a class="wu-pager-link wu-pager-next" href="only-human.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">only human??!</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

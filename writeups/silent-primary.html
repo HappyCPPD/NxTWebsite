@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Silent Primary · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="Diffing a primary and replica's raw InnoDB clustered-index pages byte-for-byte finds one altered balance; the unlogged update sits in the primary's redo log, bracketed between two GTID commit markers to prove exactly when it happened." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>silent-primary</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Silent Primary <span class="page-sub">a balance tamper that never touched the binlog</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{401137_24850.75_221}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>Two MySQL 8.0.36 data directories, a primary and its read replica, one account balance that
+disagrees, and no replication errors anywhere. The change never entered the binary log at all -
+finding it means comparing the clustered index pages of both servers directly, then bracketing
+the tamper in the primary&#39;s redo log with the commit markers MySQL writes on every GTID.</p>
+<h2 id="step-1-diff-the-accounts-pages-without-a-server"><a class="wu-anchor" href="#step-1-diff-the-accounts-pages-without-a-server" aria-hidden="true">#</a>Step 1: diff the accounts pages without a server</h2>
+<p>Both <code>my.cnf</code>s point at a <code>fintech</code> schema; the interesting table, <code>fintech.accounts</code>, is a
+16 KiB-page <code>.ibd</code> whose page 4 holds the whole clustered index - 250 accounts, 401001 to
+401250.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>I tried to cheat first: boot a throwaway <code>mysqld</code> on a copy of each datadir and just <code>SELECT</code>.
+Both copies died on startup, so this went back to reading pages by hand.</p>
+
+    </div>
+<p>The record body is predictable: <code>[0x80|account_id 4B][DB_TRX_ID 6B][DB_ROLL_PTR 7B] [holder_name][balance 6B][tier][opened 3B]</code>. <code>DECIMAL(12,2)</code> stores with the sign folded into
+the top bit of the first byte - 24,850.75 is <code>80 00 00 61 12 4b</code>.</p>
+<p>249 of 250 rows are byte-identical outside the transaction fields. One isn&#39;t - account 401137,
+Tariq Al-Mansour, tier premier:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">primary: 84,850.75 (80 00 01 4b 72 4b)
+replica: 24,850.75 (80 00 00 61 12 4b)</code></pre>
+      
+    </figure><p>A delta of exactly 60,000.00 - the kind of round number that shows up when somebody edits a row
+by hand.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>My first page walk reported only 249 records and made it look like account 401250 was missing
+entirely. This page parks its supremum record at offset 107 and the chain wraps back to it, so a
+naive forward walk stops early. Anchoring on the <code>0x80 | account_id</code> prefix instead finds all
+250. The balance answer didn&#39;t change, but I didn&#39;t want to keep comparing rows with one
+silently absent.</p>
+
+    </div>
+<h2 id="step-2-which-side-is-legitimate-and-did-the-tamper-ever-get-logged"><a class="wu-anchor" href="#step-2-which-side-is-legitimate-and-did-the-tamper-ever-get-logged" aria-hidden="true">#</a>Step 2: which side is legitimate, and did the tamper ever get logged</h2>
+<p>No local MySQL to run <code>mysqlbinlog</code>, so I used the one from <code>mysql-server-core</code> 8.0.36 against
+the primary binlog, the replica binlog, and the replica relay log
+(<code>mysqlbinlog --base64-output=DECODE-ROWS -v</code>). The primary&#39;s own stream says: account 401137
+inserted at 24,200.75, then GTID 104 (<code>ledger_events</code> #27, +650.00 wire_in), then GTID 105
+(<code>accounts</code> UPDATE 401137, 24,200.75 -&gt; 24,850.75). <code>24,200.75 + 650.00 = 24,850.75</code> - the
+replica&#39;s value. <code>84,850.75</code> appears <strong>zero</strong> times in either server&#39;s binlog, the relay log, or
+any ledger row. The replica holds the legitimate balance; the primary carries the tamper.</p>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>A second, unrelated divergence exists in this bundle: the replica&#39;s own binlog goes hollow for
+<code>marketing_cache</code> from GTID 24 onward (BEGIN/COMMIT stubs, no table file on disk), while its
+relay log matches the primary&#39;s binlog across all 400 transactions - meaning the replica
+<em>applied</em> everything it was given. That&#39;s a different problem and never touches a balance; I
+chased it for a while before ruling it out.</p>
+
+    </div>
+<p>The redo log has the smoking gun: <code>primary/data/#innodb_redo/#ib_redo10</code> at offset 327358 holds
+a single update record carrying both images 49 bytes apart (<code>before 24,850.75</code> / <code>after 84,850.75</code>), trx id 2288. <strong>No event for it in <code>mysql-bin.000003</code>, no GTID interval</strong> - the
+session ran with binary logging off. That&#39;s also why &quot;replication health: zero errors&quot; is true
+and useless: the replica never got the chance to disagree.</p>
+<h2 id="step-3-ordering-the-tamper-against-logged-commits"><a class="wu-anchor" href="#step-3-ordering-the-tamper-against-logged-commits" aria-hidden="true">#</a>Step 3: ordering the tamper against logged commits</h2>
+<p>MySQL writes <code>mysql.gtid_executed</code> through the normal commit path, so those row images inside
+the redo stream act as per-transaction commit markers. Around the tamper:</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">marker 220  @325929
+trx 2286    @326107    GTID 221, ledger_events #73, acct 401089
+marker 221  @326514    &lt;- GTID 221 committed
+tamper      @327358    trx 2288, unlogged
+trx 2290    @327632    GTID 222, ledger_events #74, acct 401204
+marker 222  @328044    &lt;- GTID 222 committed</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>Trx ids walk 2280 (GTID 218) -&gt; 2286 (GTID 221) -&gt; 2288 (tamper) -&gt; 2290 (GTID 222) -&gt; 2295
+(GTID 224), and the redo stream places the tamper record between GTID 221&#39;s commit and GTID
+222&#39;s. I double-checked the rule against a known-good case: GTID 105&#39;s own update sits at
+191970, bracketed cleanly by marker 104 (@191092) and marker 105 (@192297) - a transaction&#39;s own
+change record always lands between the previous commit and its own. Same rule, applied to an
+unlogged change, says it happened right after GTID 221 committed.</p>
+
+    </div>
+
+<details class="wu-spoiler">
+      <summary>Show the full solve script</summary>
+      <div class="wu-spoiler-body"><figure class="wu-code is-collapsible" data-lines="69">
+      <figcaption>
+        <span class="wu-code-title">solve.py</span>
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;Silent Primary - solve from the shipped data dirs to the flag.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">import</span> glob, os, re, sys</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">from</span> decimal <span class="hljs-keyword">import</span> Decimal</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">PAGE, LEAF = <span class="hljs-number">16384</span>, <span class="hljs-number">4</span> * <span class="hljs-number">16384</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">ID_LO, ID_HI = <span class="hljs-number">401001</span>, <span class="hljs-number">401250</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">MARKS = re.<span class="hljs-built_in">compile</span>(<span class="hljs-string">rb&#x27;[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}:(\d+)&#x27;</span>)</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">enc</span>(<span class="hljs-params">d</span>):</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    d = Decimal(d)</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    i, f = <span class="hljs-built_in">divmod</span>(<span class="hljs-built_in">abs</span>(<span class="hljs-built_in">int</span>((d * <span class="hljs-number">100</span>).to_integral_value())), <span class="hljs-number">100</span>)</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    out = <span class="hljs-built_in">bytearray</span>([i // <span class="hljs-number">10</span>**<span class="hljs-number">9</span>] + <span class="hljs-built_in">list</span>((i % <span class="hljs-number">10</span>**<span class="hljs-number">9</span>).to_bytes(<span class="hljs-number">4</span>, <span class="hljs-string">&#x27;big&#x27;</span>)) + [f])</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">    <span class="hljs-keyword">if</span> d &lt; <span class="hljs-number">0</span>:</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">        out = <span class="hljs-built_in">bytearray</span>(b ^ <span class="hljs-number">0xFF</span> <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> out)</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">    out[<span class="hljs-number">0</span>] ^= <span class="hljs-number">0x80</span></span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(out)</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">dec</span>(<span class="hljs-params">bs</span>):</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">    b = <span class="hljs-built_in">bytearray</span>(bs)</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">    neg = <span class="hljs-keyword">not</span> b[<span class="hljs-number">0</span>] &amp; <span class="hljs-number">0x80</span></span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    b[<span class="hljs-number">0</span>] ^= <span class="hljs-number">0x80</span></span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">    <span class="hljs-keyword">if</span> neg:</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">        b = <span class="hljs-built_in">bytearray</span>(x ^ <span class="hljs-number">0xFF</span> <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> b)</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">    v = Decimal(b[<span class="hljs-number">0</span>]) * <span class="hljs-number">10</span>**<span class="hljs-number">9</span> + <span class="hljs-built_in">int</span>.from_bytes(<span class="hljs-built_in">bytes</span>(b[<span class="hljs-number">1</span>:<span class="hljs-number">5</span>]), <span class="hljs-string">&#x27;big&#x27;</span>) + Decimal(b[<span class="hljs-number">5</span>]) / <span class="hljs-number">100</span></span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">    <span class="hljs-keyword">return</span> -v <span class="hljs-keyword">if</span> neg <span class="hljs-keyword">else</span> v</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">accounts</span>(<span class="hljs-params">path</span>):</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">    <span class="hljs-keyword">with</span> <span class="hljs-built_in">open</span>(path, <span class="hljs-string">&#x27;rb&#x27;</span>) <span class="hljs-keyword">as</span> fh:</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">        fh.seek(LEAF); pg = fh.read(PAGE)</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">    starts = {}</span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-built_in">len</span>(pg) - <span class="hljs-number">4</span>):</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">        <span class="hljs-keyword">if</span> pg[i] == <span class="hljs-number">0x80</span>:</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">            aid = <span class="hljs-built_in">int</span>.from_bytes(pg[i:i+<span class="hljs-number">4</span>], <span class="hljs-string">&#x27;big&#x27;</span>) &amp; <span class="hljs-number">0x7FFFFFFF</span></span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">            <span class="hljs-keyword">if</span> ID_LO &lt;= aid &lt;= ID_HI:</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">                starts.setdefault(aid, i)</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">    rows = {}</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">    <span class="hljs-keyword">for</span> aid, a <span class="hljs-keyword">in</span> starts.items():</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">        j = a + <span class="hljs-number">17</span></span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">        <span class="hljs-keyword">while</span> <span class="hljs-number">32</span> &lt;= pg[j] &lt; <span class="hljs-number">127</span>:</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">            j += <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">        rows[aid] = dec(pg[j:j+<span class="hljs-number">6</span>])</span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">    <span class="hljs-keyword">return</span> rows</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">bracket</span>(<span class="hljs-params">marks, off</span>):</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">    <span class="hljs-keyword">return</span> (<span class="hljs-built_in">max</span>(m <span class="hljs-keyword">for</span> m <span class="hljs-keyword">in</span> marks <span class="hljs-keyword">if</span> m[<span class="hljs-number">0</span>] &lt; off)[<span class="hljs-number">1</span>], <span class="hljs-built_in">min</span>(m <span class="hljs-keyword">for</span> m <span class="hljs-keyword">in</span> marks <span class="hljs-keyword">if</span> m[<span class="hljs-number">0</span>] &gt; off)[<span class="hljs-number">1</span>])</span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">main</span>(<span class="hljs-params">root</span>):</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">    p = accounts(os.path.join(root, <span class="hljs-string">&#x27;primary/data/fintech/accounts.ibd&#x27;</span>))</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">    r = accounts(os.path.join(root, <span class="hljs-string">&#x27;replica/data/fintech/accounts.ibd&#x27;</span>))</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">    diff = [a <span class="hljs-keyword">for</span> a <span class="hljs-keyword">in</span> <span class="hljs-built_in">sorted</span>(p) <span class="hljs-keyword">if</span> p[a] != r[a]]</span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc">    aid = diff[<span class="hljs-number">0</span>]</span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">    tampered, legit = p[aid], r[aid]</span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc">    hit = <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc">    <span class="hljs-keyword">for</span> f <span class="hljs-keyword">in</span> <span class="hljs-built_in">sorted</span>(glob.glob(os.path.join(root, <span class="hljs-string">&#x27;primary/data/#innodb_redo/#ib_redo*&#x27;</span>))):</span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc">        blob = <span class="hljs-built_in">open</span>(f, <span class="hljs-string">&#x27;rb&#x27;</span>).read()</span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc">        a = blob.find(enc(tampered))</span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc">        <span class="hljs-keyword">if</span> a &lt; <span class="hljs-number">0</span>: <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc">        b = blob.rfind(enc(legit), <span class="hljs-built_in">max</span>(<span class="hljs-number">0</span>, a - <span class="hljs-number">200</span>), a)</span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc">        <span class="hljs-keyword">if</span> b &gt; <span class="hljs-number">0</span>:</span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc">            hit = blob, a; <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc">    blob, a = hit</span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc">    marks = [(m.start(), <span class="hljs-built_in">int</span>(m.group(<span class="hljs-number">1</span>))) <span class="hljs-keyword">for</span> m <span class="hljs-keyword">in</span> MARKS.finditer(blob)]</span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc">    prev, _ = bracket(marks, a)</span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">f&#x27;RxR{{<span class="hljs-subst">{aid}</span>_<span class="hljs-subst">{legit}</span>_<span class="hljs-subst">{prev}</span>}}&#x27;</span>)</span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc"><span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">&#x27;__main__&#x27;</span>:</span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc">    main(sys.argv[<span class="hljs-number">1</span>] <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(sys.argv) &gt; <span class="hljs-number">1</span> <span class="hljs-keyword">else</span> <span class="hljs-string">&#x27;Silent Primary&#x27;</span>)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+57 lines" data-less="show less">+57 lines</button>
+    </figure></div>
+    </details>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="out">[+] 250/250 account rows decoded from both .ibd files</span>
+<span class="wu-term-line" data-kind="out">[+] only account 401137 differs: primary 84850.75 vs replica 24850.75</span>
+<span class="wu-term-line" data-kind="out">[+] #ib_redo10 @327358/327407: one update record holds both images, 49 bytes apart (no binlog event)</span>
+<span class="wu-term-line" data-kind="out">[+] commit markers straddling that record: 221 then 222</span>
+<span class="wu-term-line" data-kind="out">&nbsp;</span>
+<span class="wu-term-line" data-kind="out">RxR{401137_24850.75_221}</span></pre>
+    </div><h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">RxR{401137_24850.75_221}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#step-1-diff-the-accounts-pages-without-a-server">Step 1: diff the accounts pages without a server</a></li><li><a href="#step-2-which-side-is-legitimate-and-did-the-tamper-ever-get-logged">Step 2: which side is legitimate, and did the tamper ever get logged</a></li><li><a href="#step-3-ordering-the-tamper-against-logged-commits">Step 3: ordering the tamper against logged commits</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="boo.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">BOO!</span></a>
+    <a class="wu-pager-link wu-pager-next" href="spare-key.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Spare Key</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

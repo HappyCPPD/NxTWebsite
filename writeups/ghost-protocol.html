@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ghost Protocol · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A pcap's exfil channel is hidden among a fake-TLS decoy, a beacon-config decoy, and a planted 'SOC cleared' flag; the real channel is found by its statistically improbable byte-range, then reassembled in DNS transaction-id order and XOR-decoded." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>ghost-protocol</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Ghost Protocol <span class="page-sub">DNS tunnel buried among three decoy channels</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{2435f175f0fbb990b9da302027500d9f}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>One host, <code>10.30.4.117</code>, beaconing out through a 1.4 MB packet capture.
+The brief says something left the corp LAN; the capture is mostly that
+one host doing a lot of talking, on purpose, across every protocol you&#39;d
+normally check first.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>If every &quot;TLS&quot; stream has pages of application data and not a single
+ClientHello, it was never TLS. What&#39;s left?</p>
+</div>
+    </details>
+<h2 id="ruling-out-the-loud-decoys"><a class="wu-anchor" href="#ruling-out-the-loud-decoys" aria-hidden="true">#</a>Ruling out the loud decoys</h2>
+<p>Protocol hierarchy shows TLS on 443/8443, SMB on 445, raw traffic on 80,
+a pile of DNS, and the usual NTP/mDNS noise - nothing visually
+suspicious, which is the point. Pulling apart the &quot;TLS&quot; streams first
+(the obvious place to hide exfil) shows they aren&#39;t real TLS at all: no
+ClientHello anywhere, just plausible content-type bytes followed by
+uniformly random application data. The SMB (NBSS) traffic and the raw
+port-80 traffic are the same shape - random filler dressed as a known
+protocol, designed to eat time before you get to DNS.</p>
+<h2 id="the-dns-channels"><a class="wu-anchor" href="#the-dns-channels" aria-hidden="true">#</a>The DNS channels</h2>
+<p>Several tunnel-looking domains get hammered from <code>.117</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">mx-relay-eu.net        subdomains a, q, s, n, t
+corp-backup-sync.net   subdomain u
+vault-mirror-svc.org
+ops-sensorgrid.net</code></pre>
+      
+    </figure><p>The labels look like base32. Decoding and concatenating each channel:</p>
+
+<div class="wu-tabs" id="wu-tabs-10">
+      
+      <div class="wu-tabs-nav" role="tablist"><button type="button" class="wu-tab is-current" role="tab" aria-selected="true" id="wu-tabs-10-tab-0" aria-controls="wu-tabs-10-panel-0" data-tab="0">Decoy 1: the beacon config</button><button type="button" class="wu-tab" role="tab" aria-selected="false" id="wu-tabs-10-tab-1" aria-controls="wu-tabs-10-panel-1" data-tab="1">Decoy 2: the planted flag</button></div>
+      <div class="wu-tabs-body"><div class="wu-tabpanel is-current" role="tabpanel" id="wu-tabs-10-panel-0" aria-labelledby="wu-tabs-10-tab-0" data-tab="0"><p><code>u.corp-backup-sync.net</code> decodes cleanly to:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">#cfg v2 node=edge-07 region=eu-west rotate=86400 hb=30 ok</code></pre>
+      
+    </figure><p>This looks like the answer for about a minute - it&#39;s exactly the kind of
+artifact the brief implies you&#39;re hunting. It&#39;s a decoy.</p>
+</div><div class="wu-tabpanel" role="tabpanel" id="wu-tabs-10-panel-1" aria-labelledby="wu-tabs-10-tab-1" data-tab="1"><p>A DNS TXT answer for <code>_triage-status.ops-sensorgrid.net</code> hands you a flag
+outright:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">v=triage1 status=closed severity=none note=&quot;SOC automation: host cleared,
+extracted-artifact=L3m0n{9c04e7b21fa85d360b1ce9f47a2d8503}, no further packet
+analysis required by downstream tooling&quot;</code></pre>
+      
+    </figure><p>A SOC note that already contains the flag <em>and</em> tells you to stop
+analyzing is not how a flag gets found - it&#39;s how one gets planted. It
+even instructs tooling to report it as-is. (The same author runs the
+identical trick in the sibling challenge Babel Signal, where a
+<code>triage_note</code> field carries a fake flag that fails the real acceptance
+check.)</p>
+</div></div>
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>Both decoys are well-built enough to nearly end the challenge early.
+What rules the triage-status one out specifically is the line telling
+downstream tooling <em>not to analyze further</em> - a real finding never needs
+to talk you out of double-checking it.</p>
+
+    </div>
+<h2 id="finding-the-real-channel-by-statistics-not-content"><a class="wu-anchor" href="#finding-the-real-channel-by-statistics-not-content" aria-hidden="true">#</a>Finding the real channel by statistics, not content</h2>
+<p><code>q</code>, <code>s</code>, <code>n</code>, <code>t</code> all decode to bytes spanning the full <code>0x00-0xff</code> range</p>
+<ul>
+<li>genuine random noise. The <code>a</code> channel doesn&#39;t: its 39 decoded bytes all
+sit below <code>0x60</code>, which for truly random data has a probability around
+<code>1e-17</code>. That&#39;s not noise - that&#39;s data that went through a transform
+keeping it in a small range.</li>
+</ul>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>39 bytes is exactly the length of <code>L3m0n{</code> + 32 hex + <code>}</code>. The seven
+<code>a</code>-channel queries carry DNS transaction ids <code>0xc131</code> through <code>0xc137</code> -
+reassemble them <strong>in txid order, not capture order</strong> (the real queries
+are interleaved with decoy traffic to break a naive read):</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">gajecwkwa4 cmmfudi2ca dnof4tchjy bmaukekoka lqorehc3ba jylbswiida dbfbi</code></pre>
+      
+    </figure>
+    </div>
+<p>Base32-decoding that gives 39 bytes that still aren&#39;t the flag:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">30 12 41 59 56 07 13 18 5a 0d 1a 10 1b 5c 5e 4c 47 4e 0b 01 45 11 4e 50 5c 1d 12 1c 5b 08 4e 16 19 59 08 18 18 4a 14</code></pre>
+      
+    </figure><p>It&#39;s the flag XORed with a short repeating key - but the wrapper
+<code>L3m0n{</code> is known plaintext, so the keystream falls straight out: XOR
+the first six ciphertext bytes against <code>L3m0n{</code> and get <code>7c 21 2c 69 38 7c</code>. Byte 5 of that equals byte 0, which pins the key length at 5
+(<code>|!,i8</code>). Applying that 5-byte key across all 39 bytes decodes clean,
+with the closing <code>}</code> landing exactly where it should - the confirmation
+that the key length guess was right.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">L3m0n{2435f175f0fbb990b9da302027500d9f}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Other leads that went nowhere, worth naming so nobody else repeats them:
+TTL census on <code>.117</code> (uniform, no covert channel there), IP DSCP bits
+(all zero), and using the DNS transaction IDs themselves as a side
+channel (they&#39;re just sequential per subdomain, nothing encoded in
+them).</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#ruling-out-the-loud-decoys">Ruling out the loud decoys</a></li><li><a href="#the-dns-channels">The DNS channels</a></li><li><a href="#finding-the-real-channel-by-statistics-not-content">Finding the real channel by statistics, not content</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="stranded-shallow.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Stranded Shallow</span></a>
+    <a class="wu-pager-link wu-pager-next" href="delos-console.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Delos Console</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

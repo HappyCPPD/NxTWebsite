@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Trapped S0n1c · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A Unity IL2CPP game's flag decryption seed comes from scene-tuned physics values readable directly from the dumped metadata, after an initial wrong-build handout was corrected." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>trapped-s0n1c</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Trapped S0n1c <span class="page-sub">seed derived from scene physics, not player input</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{sp1n_d4sh_thr0ugh_th3_b00l34n}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A Unity IL2CPP build about Sonic standing on a pressure pad while a wall
+opens, then closes behind him once he steps off, with the goal of
+getting him to the other side.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The first handout given out was the wrong game entirely: a Flappy Bird
+clone called &quot;Over-Flapped&quot; with none of the described mechanics.
+<code>global-metadata.dat</code> had no wall, door, pad, or player-movement classes</p>
+<ul>
+<li>only <code>Score</code>, <code>Pipe</code>, <code>LoopGround</code>. Two encrypted strings in that build
+did decode to flag-shaped text (<code>L3m0n{0v3rfl0w_1s_c00l_but_n0t_h3r3}</code>
+and <code>L3m0n{th1s_b1rd_c4nt_c0unt}</code>), and a third sat in plain text in a
+score-canvas text object (<code>L3m0n{h44_y0u_ch3ck3d_th3_str1ngs}</code>) - all
+three in-fiction taunts, all three submitted and rejected. The
+decryption routine, keystream, and seed derivation were all fully
+recovered and verified byte-exact against both ciphertexts; the strings
+themselves were simply never the flag. Exhaustive inventory of the build
+(every scene, sprite, asset, and authored string) confirmed there was
+nothing else to find - the attached handout was the wrong build, not a
+missed trick. The organizers re-uploaded the correct one as
+<code>v2/trapped_sonic_v2.zip</code>, password <code>L3m0np455</code>.</li>
+</ul>
+
+    </div>
+<h2 id="dumping-the-real-build"><a class="wu-anchor" href="#dumping-the-real-build" aria-hidden="true">#</a>Dumping the real build</h2>
+<p>Unity 6000.5.10f1 IL2CPP, metadata version 107 - new enough that the
+stock Il2CppDumper rejects it outright; a newer fork
+(AndnixSH&#39;s, targeting .NET 10) dumps it cleanly.</p>
+<p>The real game classes show up immediately: <code>PlayerMovement</code>, <code>WallMover</code>
+(<code>shouldMove</code> bool, <code>TriggerMove</code>/<code>ResetMove</code>), <code>Collection</code> (the
+pressure pad - <code>OnTriggerEnter</code> calls <code>TriggerMove</code>, <code>OnTriggerExit</code>
+calls <code>ResetMove</code>), and <code>PassTrigger</code> (the far side of the wall, which
+decodes <code>EncodedFlag</code> into the on-screen text the moment Sonic reaches
+it).</p>
+<h2 id="the-decode-routine"><a class="wu-anchor" href="#the-decode-routine" aria-hidden="true">#</a>The decode routine</h2>
+<figure class="wu-code wu-code-output" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">A = RoundToInt(_speed   * 100)
+B = RoundToInt(_slope   * 100)
+C = RoundToInt(_collect * 100)
+
+e    = C ^ (A * 0x0466F45D)
+b    = B * 0x0127409F
+seed = (e == b) ? 0x9E3779B9 : (e ^ b)
+
+# per byte: xorshift32 (x&lt;&lt;13, x&gt;&gt;17, x&lt;&lt;5), output = (state &amp; 0xff) ^ enc[i]</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The seed depends on three scene-tuned float values - <code>_speed</code>, <code>_slope</code>,
+<code>_collect</code> - baked into the <code>PassTrigger</code> MonoBehaviour in the level
+scene, not into any code path a player&#39;s input can change. Reading them
+straight out of the serialized scene data (<code>_speed=14, _slope=11, _collect=23</code>) gives <code>seed = 0xE7A1FF50</code> directly, with no need to run the
+game or guess the inputs at all.</p>
+
+    </div>
+<p>With that seed, the 36-byte ciphertext sitting in <code>global-metadata.dat</code>
+decrypts to:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">L3m0n{sp1n_d4sh_thr0ugh_th3_b00l34n}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The level also carries a plaintext decoy TMP text object reading
+<code>L3m0n{d1d_y0u_r34lly_th1nk_1t_w4s_th4t_s1mpl3}</code> - flag-shaped, sitting
+in plain sight, and not the answer. By this point in the challenge
+that&#39;s basically the house style: assume any un-encrypted flag-looking
+string sitting loose in a scene is bait until the actual decode routine
+confirms otherwise.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#dumping-the-real-build">Dumping the real build</a></li><li><a href="#the-decode-routine">The decode routine</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="git-leak.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Git Leak</span></a>
+    <a class="wu-pager-link wu-pager-next" href="l3monbot-v1.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">L3mOnBot v1</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

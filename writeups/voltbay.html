@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>VoltBay · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A resonance-ratio calculation divides by (power minus damping); zeroing that denominator triggers a ZERO_POINT state that wipes the Sovereign core's cost, and a 25 CR accessory lands the checkout at exactly 0.00 CR." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>voltbay</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>VoltBay <span class="page-sub">a divide-by-zero discount on a 100,000 CR core</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-web">web</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{24204e24-1ec7-477b-819d-13bcf72cd387}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>VoltBay sells compute hardware. You start as a guest node with a 0.00 CR balance, and the
+challenge asks you to order <strong>and fulfill</strong> the &quot;Sovereign Quantum Processing Core&quot; - a
+restricted 500 MW part listed at 100,000 CR. The goal is clear from the start: get a six-figure
+item through a checkout that a zero-balance account can afford.</p>
+<p>Two things in the storefront catch the eye immediately: a &quot;Resonance Core Discount&quot; line that
+sits at 0.00 CR for every normal configuration, and a telemetry badge advertising a
+<code>ZERO_POINT</code> resonance state I couldn&#39;t get to light up. That mismatch is the whole challenge.</p>
+<h2 id="mapping-the-engine"><a class="wu-anchor" href="#mapping-the-engine" aria-hidden="true">#</a>Mapping the engine</h2>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">GET  /api/catalog              GET  /api/promotions
+POST /api/order/calculate      POST /api/order/checkout</code></pre>
+      
+    </figure><p><code>calculate</code> prices a rig without committing, and it returns more than the UI renders - a raw
+<code>denominator</code> field never surfaces in the storefront at all. That&#39;s the tell: the backend
+computes a ratio it doesn&#39;t fully expose.</p>
+<p>Parts: cores (Synapse V1 80 MW/1200, Strata-200 200 MW/4500, Sovereign 500 MW/100000),
+coprocessors (Tensor-Flow 100 MW/800, Vector Warp 250 MW/1500), dampers (Flux Coil 50 MW/100,
+Harmonic Phase Damper 250 MW/150, Cryo-Entropy Bleed 120 MW/200), up to two dampers.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>Resonance only computes when both a core <em>and</em> a coprocessor are mounted - a bare core always
+reads <code>STANDARD</code>. I spent a short dead end swapping dampers against a solo core wondering why
+nothing moved, before adding a coprocessor brought the numbers alive.</p>
+
+    </div>
+<h2 id="the-bug-a-divide-by-zero-in-the-resonance-ratio"><a class="wu-anchor" href="#the-bug-a-divide-by-zero-in-the-resonance-ratio" aria-hidden="true">#</a>The bug: a divide-by-zero in the resonance ratio</h2>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">primary_power - total_damping = denominator
+denominator &gt; 0  -&gt; STANDARD,          synergy = coprocessor_power / denominator
+denominator &lt; 0  -&gt; UNSTABLE_OVERLOAD, synergy floored to 0
+denominator == 0 -&gt; ZERO_POINT,        synergy reported as 99999.0</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p><code>ZERO_POINT</code> is the &quot;superconduction&quot; state the copy keeps promising, and it hands out a
+monster discount. The Sovereign core is 500 MW, so exactly 500 MW of damping zeroes the
+denominator - two Harmonic Phase Dampers (250 each) do it.</p>
+
+    </div>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">json</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-json"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;primary_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;PROD_SOVEREIGN_KEY&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;coprocessor_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;PROD_VECTOR_COPROC&quot;</span><span class="hljs-punctuation">,</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">  <span class="hljs-attr">&quot;catalyst_ids&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CATALYST_CRYPTO_DAMPER&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;CATALYST_CRYPTO_DAMPER&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span></span></span></code></pre>
+      
+    </figure><p>returns <code>resonance_mode: ZERO_POINT</code>, <code>denominator: 0</code>, <code>synergy_multiplier: 99999.0</code>,
+<code>primary_discount: 101500.0</code> against a 101,800 CR subtotal - in <code>ZERO_POINT</code>, the discount wipes
+out the primary <strong>and</strong> the coprocessor entirely.</p>
+<h2 id="from-free-core-to-exactly-free"><a class="wu-anchor" href="#from-free-core-to-exactly-free" aria-hidden="true">#</a>From &quot;free core&quot; to &quot;exactly free&quot;</h2>
+<p>The rebate list gates <code>REBATE-CLEANSE</code> (flat 350 CR off) on <code>ZERO_POINT</code>. Stacking it:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">101800 (subtotal) - 101500 (core discount) - 350 (rebate) + 25 (fee) = -25</code></pre>
+      
+    </figure><figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">json</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-json"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;error&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;Negative total violation: Transaction balance cannot be negative&quot;</span><span class="hljs-punctuation">}</span></span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The engine wants the settlement to land on exactly zero, not below it - the residual after the
+discount (dampers + fee - rebate = 300 + 25 - 350 = -25) means I owe 25 CR back. A 25 CR Optical
+Microfiber Neural Patch - zero power, zero damping - covers it exactly:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">101825 - 101500 - 350 + 25 = 0.00 CR</code></pre>
+      
+    </figure>
+    </div>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">json</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-json"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;flag&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;RxR{24204e24-1ec7-477b-819d-13bcf72cd387}&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;order_id&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;ORD-D7537685&quot;</span><span class="hljs-punctuation">,</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"> <span class="hljs-attr">&quot;resonance_mode&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;ZERO_POINT&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-string">&quot;FULFILLED&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;success&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span><span class="hljs-attr">&quot;total_settled&quot;</span><span class="hljs-punctuation">:</span><span class="hljs-number">0.0</span><span class="hljs-punctuation">}</span></span></span></code></pre>
+      
+    </figure><p><code>solve.py</code> reproduces the whole chain.</p>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The challenge description shipped the usual hidden decoy (<code>RxR{R4lly_i_g0t_190_kdn4h}</code>) aimed
+at scrapers - not the flag; the real one only came out of the checkout response.</p>
+
+    </div>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">RxR{24204e24-1ec7-477b-819d-13bcf72cd387}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#mapping-the-engine">Mapping the engine</a></li><li><a href="#the-bug-a-divide-by-zero-in-the-resonance-ratio">The bug: a divide-by-zero in the resonance ratio</a></li><li><a href="#from-free-core-to-exactly-free">From &quot;free core&quot; to &quot;exactly free&quot;</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="only-human.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">only human??!</span></a>
+    <a class="wu-pager-link wu-pager-next" href="the-silent-syscall.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">The Silent Syscall</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

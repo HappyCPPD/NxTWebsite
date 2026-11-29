@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Super Over APK · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="An Android app's real score-check lives in a native library's invertible six-round keystream cipher, past two decoy flags that fail the shipped native verifier itself." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>super-over-apk</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Super Over APK <span class="page-sub">native keystream cipher, decoys that fail their own check</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{be2620774c296df4d9e77647edbca07d}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>&quot;A cricket score-validator Android app checks your submitted score code
+before declaring a Super Over win. The interesting part of that check
+isn&#39;t where you&#39;d expect to find it.&quot; That sentence alone is worth
+reading twice - the check really isn&#39;t where the Java side suggests.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>Two flag-shaped strings show up almost immediately, in two different
+places, agreeing with each other. That agreement is itself the clue
+that something&#39;s wrong with them.</p>
+</div>
+    </details>
+<h2 id="two-matching-decoys"><a class="wu-anchor" href="#two-matching-decoys" aria-hidden="true">#</a>Two matching decoys</h2>
+<p><code>classes3.dex</code> has a <code>QA_SELFTEST_REFERENCE</code> constant, and
+<code>libscorecheck.so</code> has a &quot;selftest=PASS ref=&quot; log line - both carrying
+<code>L3m0n{51deba110ffb0a7c1ea7edfacead0bed}</code>. They agree with each other,
+which looks like confirmation, but running the shipped native
+<code>nativeVerify</code> function against that exact value returns <strong>0</strong> (reject).
+Two planted decoys that cross-reference each other is still just one
+coordinated decoy.</p>
+<h2 id="the-real-check-lives-in-the-native-library"><a class="wu-anchor" href="#the-real-check-lives-in-the-native-library" aria-hidden="true">#</a>The real check lives in the native library</h2>
+<p><code>Java_com_l3m0nctf_superover_SuperOver_nativeVerify</code> seeds a tiny
+xorshift32 PRNG:</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">asm</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-asm"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-number">0xa40</span>  <span class="hljs-keyword">mov</span>  w10, #<span class="hljs-number">0x7c3a</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-number">0xa48</span>  movk w10, #<span class="hljs-number">0x4b1d</span>, <span class="hljs-keyword">lsl</span> #<span class="hljs-number">16</span>      <span class="hljs-comment">; seed = 0x4B1D7C3A</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-number">0xa50</span>  eor  w10, w10, w10, <span class="hljs-keyword">lsl</span> #<span class="hljs-number">13</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-number">0xa54</span>  eor  w10, w10, w10, lsr #<span class="hljs-number">17</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-number">0xa58</span>  eor  w10, w10, w10, <span class="hljs-keyword">lsl</span> #<span class="hljs-number">5</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-number">0xa5c</span>  lsr  w12, w10, #<span class="hljs-number">0x13</span>            <span class="hljs-comment">; output byte = state &gt;&gt; 19</span></span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The actual check takes your 32-hex-character input, parses it as 16
+bytes, and runs it through <strong>six rounds</strong> of: add a 16-byte keystream
+block, a byte-mixing pass (<code>a[i] ^= rotl8(a[i-1], 3)</code>), a 7-byte vector
+rotate (<code>ext v0.16b, v0.16b, v0.16b, #7</code>), then a second mixing pass
+(<code>a[i] += rotl8(a[i+1], 5)</code>). The result is compared against
+<code>keystream[96:112] XOR .rodata[0:16]</code> - two values baked into the binary
+itself, not derived from any user input. Every one of those six rounds
+is invertible, so this isn&#39;t a hash to brute-force; it&#39;s a cipher to run
+backwards.</p>
+
+    </div>
+<figure class="wu-code" data-lines="22">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">rotl8</span>(<span class="hljs-params">v, n</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    <span class="hljs-keyword">return</span> ((v &lt;&lt; n) | (v &gt;&gt; (<span class="hljs-number">8</span> - n))) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">mix_backward</span>(<span class="hljs-params">a</span>):</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>):                                   <span class="hljs-comment"># undo the descending add</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">        a[i] = (a[i] - rotl8(a[(i + <span class="hljs-number">1</span>) &amp; <span class="hljs-number">15</span>], <span class="hljs-number">5</span>)) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    a = <span class="hljs-built_in">bytearray</span>(a[(i + <span class="hljs-number">9</span>) &amp; <span class="hljs-number">15</span>] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>))       <span class="hljs-comment"># undo the 7-byte rotate</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">15</span>, -<span class="hljs-number">1</span>, -<span class="hljs-number">1</span>):                             <span class="hljs-comment"># undo the xor pass</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        a[i] ^= rotl8(a[(i - <span class="hljs-number">1</span>) &amp; <span class="hljs-number">15</span>], <span class="hljs-number">3</span>)</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    <span class="hljs-keyword">return</span> a</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">decrypt</span>(<span class="hljs-params">target, ks</span>):</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    a = <span class="hljs-built_in">bytearray</span>(target)</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">5</span>, -<span class="hljs-number">1</span>, -<span class="hljs-number">1</span>):</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">        a = mix_backward(a)</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">        blk = ks[<span class="hljs-number">16</span> * r:<span class="hljs-number">16</span> * r + <span class="hljs-number">16</span>]</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">        a = <span class="hljs-built_in">bytearray</span>((a[i] - blk[i]) &amp; <span class="hljs-number">0xFF</span> <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>))</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(a)</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">target = <span class="hljs-built_in">bytes</span>(ks[<span class="hljs-number">96</span> + i] ^ rod[i] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>))   <span class="hljs-comment"># rod = .rodata[0:16]</span></span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">plain = decrypt(target, ks)</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;L3m0n{%s}&quot;</span> % plain.<span class="hljs-built_in">hex</span>())</span></span></code></pre>
+      
+    </figure><p>Running the decrypt gives a unique 16-byte preimage whose hex encoding
+<em>is</em> the accepted score code:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">L3m0n{be2620774c296df4d9e77647edbca07d}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Confirmed by forward re-encrypting the recovered plaintext and checking
+it reproduces <code>target</code> exactly - and, more convincingly, by running the
+actual shipped <code>arm64</code> function under Unicorn and checking it returns 1
+for the recovered answer while returning 0 for the decoy, for all-zero
+input, and for two &quot;close but wrong in the last nibble&quot; near-misses.
+Emulating the real binary code beats reimplementing the algorithm and
+hoping it&#39;s faithful.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#two-matching-decoys">Two matching decoys</a></li><li><a href="#the-real-check-lives-in-the-native-library">The real check lives in the native library</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="silent-echo.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Silent Echo</span></a>
+    <a class="wu-pager-link wu-pager-next" href="word-exe.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">WORD.EXE</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

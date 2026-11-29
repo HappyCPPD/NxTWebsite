@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sour Pointer · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A C inventory program's bounds check only tests the upper limit; a negative index aliases an adjacent struct field, flipping an admin flag with a single out-of-bounds write." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>sour-pointer</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Sour Pointer <span class="page-sub">negative array index aliases a struct field</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-pwn">pwn</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{4cf7e3663e5de329d9f3c01b2f50b4fc}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>&quot;A lemonade stand inventory system lets you check stock levels by
+index. Simple enough - what could go wrong with a number?&quot; Source
+included (<code>vuln.c</code>), 500 points, no decoys anywhere - the entire
+challenge is one missing bound.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>The bounds check only compares against one side of the array. Which
+side did it forget?</p>
+</div>
+    </details>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">c</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-c"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-type">static</span> <span class="hljs-type">int</span> <span class="hljs-title function_">chk</span><span class="hljs-params">(<span class="hljs-type">long</span> v)</span> { <span class="hljs-keyword">return</span> v &lt; N; }</span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p><code>chk</code> only tests the <em>upper</em> bound. Nothing rejects a negative index -
+and the index is a <code>long</code> while the backing array holds <code>int</code>, so
+nothing about the types silently clamps it either. <code>g.b[k]</code> with
+<code>k = -1</code> is a perfectly legal expression as far as both the compiler and
+this check are concerned.</p>
+
+    </div>
+<p>The global layout makes that fatal:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">c</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-c"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">blob_t</span> {</span> <span class="hljs-type">int</span> a; <span class="hljs-type">int</span> b[N]; };</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">blob_t</span> <span class="hljs-title">g</span>;</span></span></span></code></pre>
+      
+    </figure><p><code>g.a</code> sits at offset 0, <code>g.b</code> starts at offset 4 - so <code>g.b[-1]</code> and
+<code>g.a</code> are <strong>the exact same four bytes</strong>. The menu&#39;s &quot;Set stock level&quot;
+option writes <code>g.b[k] = (int)v</code> with no further validation. Setting
+index <code>-1</code> to value <code>1</code> therefore sets the admin flag directly:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">2 / -1 / 1      # g.b[-1] = 1  -&gt;  g.a = 1
+3               # admin panel -&gt; reveal() -&gt; flag</code></pre>
+      
+    </figure><p>Option 3 takes the <code>if (g.a)</code> branch, prints <code>Welcome, admin!</code>, and
+calls <code>reveal()</code>, which opens <code>flag.txt</code> and prints it straight back.</p>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Verified two ways before touching the live box: locally first - compile
+<code>vuln.c</code>, drop a known test string in <code>flag.txt</code>, feed the same
+<code>2/-1/1/3</code> sequence, confirm the local build prints it back - which
+proves the alias exists at all without risking anything on the real
+instance. Then, on the live instance, reading stock index <code>-1</code> back
+<em>after</em> the write (option 1) confirms it reads <code>1</code>, the exact value just
+written through <code>g.a</code> - the aliasing really is real, not a lucky guess
+at which offset to hit.</p>
+
+    </div>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">L3m0n{4cf7e3663e5de329d9f3c01b2f50b4fc}</code></pre>
+      
+    </figure>
+    </article>
+    
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="passgen-epoch.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Passgen Epoch</span></a>
+    <a class="wu-pager-link wu-pager-next" href="the-lemon-grove-leak.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">The Lemon Grove Leak</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

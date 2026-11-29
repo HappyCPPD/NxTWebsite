@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Two Souls, One Nonce · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A DSA oracle's &quot;never reuse a nonce&quot; claim hides k = SHA-256(message) + secret_d; two signed messages solve for d and then the signing key directly, letting a forged signature be built offline for the challenge token." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>two-souls-one-nonce</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Two Souls, One Nonce <span class="page-sub">a DSA nonce derived from the message, not random</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{bd13d6ce-5f88-405b-9dd7-902bb11d70d9}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A DSA signing <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button>: it prints <code>p, q, g, y</code>, then offers <code>sign &lt;hex&gt;</code> (sign arbitrary bytes),
+<code>flag</code> (get a random challenge token), and <code>submit &lt;r&gt; &lt;s&gt;</code> (forge a valid signature on that
+token). Up to 16 signatures in a 60-second window. The pitch is that this signer never reuses a
+nonce - instead it derives one per message, &quot;the message hash plus my own secret salt.&quot;</p>
+<p>Signing the same message twice comes back with identical <code>r</code> and <code>s</code>. So <code>k</code> is deterministic
+in the message - that&#39;s the crack in the whole premise.</p>
+<h2 id="pinning-down-the-nonce"><a class="wu-anchor" href="#pinning-down-the-nonce" aria-hidden="true">#</a>Pinning down the nonce</h2>
+<p>For a message with hash <code>H</code>, secret key <code>x</code>, nonce <code>k</code>: <code>r = (g^k mod p) mod q</code>,
+<code>s = k^-1 (H + x*r) mod q</code>. Suppose <code>k = H + d</code> for a fixed secret <code>d</code> - two signatures give two
+linear equations in <code>x</code> and <code>d</code>. The shape of <code>k</code> is the only real guess (&quot;message hash plus
+salt&quot; reads additively or multiplicatively), and the hash function itself is a second guess
+(SHA-1 or SHA-256, both plausible for DSA).</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The guess is self-checking: for any candidate formula/hash/<code>d</code>, the public relation
+<code>r == (g^k mod p) mod q</code> must hold for <em>every</em> sample collected. A wrong <code>d</code> gives nonsense <code>r</code>
+values, so there&#39;s no room for a false positive. Seven signatures on distinct one-byte messages
+plus the token, swept offline against the hypothesis space - exactly one combination survives:
+<code>k = SHA-256(m) + d mod q</code>, with <code>d = 7621133853754416584282840212448746470870399093392190825780066878225459737727</code>.</p>
+
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>I tried the multiplicative form (<code>k = H*d</code>) first and briefly thought I had it - both shapes are
+algebraically solvable on paper. Only the <code>r</code>-check against real samples showed the server was
+using the additive one. On any &quot;nonce derived from the message&quot; challenge, test both shapes.</p>
+
+    </div>
+<h2 id="recovering-x-and-forging"><a class="wu-anchor" href="#recovering-x-and-forging" aria-hidden="true">#</a>Recovering x and forging</h2>
+<p>Eliminate <code>x</code> between two signatures from <code>s_i (H_i + d) = H_i + x*r_i (mod q)</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">x = (s_i*H_i - H_i + s_i*d) * r_i^-1  (mod q)</code></pre>
+      
+    </figure><p>Set that equal across <code>i=1,2</code>, solve for <code>d</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">d = [ r_1*(s_2*H_2 - H_2) - r_2*(s_1*H_1 - H_1) ] / (r_2*s_1 - r_1*s_2)  (mod q)</code></pre>
+      
+    </figure><p>then <code>x</code> falls out of any single sample:
+<code>x = 23202044707944000219407236591962568055466450934483414476299563909832235210647</code>.</p>
+<p>The oracle doesn&#39;t need to sign the token anymore - pick any <code>k</code> (I used 2), compute
+<code>r = (g^k mod p) mod q</code> and <code>s = k^-1 (H(token) + x*r) mod q</code>, and <code>submit</code>.</p>
+<h2 id="what-actually-broke-it"><a class="wu-anchor" href="#what-actually-broke-it" aria-hidden="true">#</a>What actually broke it</h2>
+<p>A deterministic nonce isn&#39;t automatically fatal on its own, but a deterministic nonce that&#39;s a
+known function of <strong>public</strong> data plus a constant is - here that constant is the only secret in
+<code>k</code>, and two signatures are enough to solve for it, after which <code>x</code> follows directly. Classic
+nonce reuse leaks <code>x</code> in one step; deriving it from the message leaks <code>x</code> in two. Same ending.</p>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The challenge page carries the event&#39;s usual planted decoy, <code>RxR{R4lly_i_g0t_&lt;id&gt;_kdn4h}</code>,
+dressed as a &quot;verified flag.&quot; Not the flag - the real one only ever came back from the live
+<code>submit</code>.</p>
+
+    </div>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">RxR{bd13d6ce-5f88-405b-9dd7-902bb11d70d9}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#pinning-down-the-nonce">Pinning down the nonce</a></li><li><a href="#recovering-x-and-forging">Recovering x and forging</a></li><li><a href="#what-actually-broke-it">What actually broke it</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="waybill.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Waybill</span></a>
+    <a class="wu-pager-link wu-pager-next" href="death-certificate.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Death Certificate</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

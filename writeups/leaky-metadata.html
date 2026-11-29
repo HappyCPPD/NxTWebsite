@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Leaky Metadata · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A PyTorch checkpoint read via a restricted unpickle (never torch.load) carries CI metadata naming its own Fernet KDF; building the key from the build id and per-release salt opens the real flag token, next to a staging-key decoy that opens a decoy token instead." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>leaky-metadata</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Leaky Metadata <span class="page-sub">a CI deploy log hands over its own KDF</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-ai">AI</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{m3t4d4t4_n3v3r_l13s}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>Two files: <code>model.pt</code> (an exported classifier checkpoint) and <code>flag.enc</code> (two lines that both
+look like Fernet tokens). The README warns against <code>torch.load()</code>-ing an untrusted checkpoint,
+and it&#39;s right - a PyTorch checkpoint is a pickle, and a pickle can call whatever it likes on
+the way to producing an object.</p>
+<h2 id="reading-the-checkpoint-without-executing-it"><a class="wu-anchor" href="#reading-the-checkpoint-without-executing-it" aria-hidden="true">#</a>Reading the checkpoint without executing it</h2>
+<p><code>model.pt</code> is just a zip:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">model/data.pkl
+model/extra/build_manifest.json
+model/extra/deploy.log
+model/data/0 .. model/data/5     (tensor storages)</code></pre>
+      
+    </figure><p><code>model/data.pkl</code> unpickles to <code>{&#39;state_dict&#39;: ..., &#39;meta&#39;: {...}}</code>. Rather than run that pickle,
+I gave <code>pickle.Unpickler</code> an allowlist of globals (tensor rebuild plus plain dicts) and a
+<code>persistent_load</code> that returns nothing. The weights are irrelevant here anyway - what matters is
+<code>meta</code>:</p>
+<figure class="wu-code" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">json</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-json"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;model_name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;access-request-approver&quot;</span><span class="hljs-punctuation">,</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"> <span class="hljs-attr">&quot;arch&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;MLP 6-16-8-1, ReLU, sigmoid output&quot;</span><span class="hljs-punctuation">,</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"> <span class="hljs-attr">&quot;export&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;tool&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;mlexport 0.9.2&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;git_commit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;b4471a9&quot;</span><span class="hljs-punctuation">,</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">            <span class="hljs-attr">&quot;commit_salt&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;7c1e09d4ab52f3e8&quot;</span><span class="hljs-punctuation">,</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">            <span class="hljs-attr">&quot;note&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;per-release salt, rotated by CI&quot;</span><span class="hljs-punctuation">}</span><span class="hljs-punctuation">}</span></span></span></code></pre>
+      
+    </figure><p><code>model/extra/deploy.log</code> spells out the exact KDF the seal step used:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">step=seal_artifact kdf=&quot;fernet_key = urlsafe_b64encode(sha256(build_id + ':' + commit_salt).digest())&quot;
+WARN build_manifest.json still lists staging_key (CI-4471)</code></pre>
+      
+    </figure><p>and <code>build_manifest.json</code> carries the other half of the input, <code>build_id</code>:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">json</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-json"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;build_id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;rel-2026.04.27-b4471&quot;</span><span class="hljs-punctuation">,</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"> <span class="hljs-attr">&quot;sealed_output&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;flag.enc&quot;</span><span class="hljs-punctuation">,</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"> <span class="hljs-attr">&quot;staging_key&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1flx3mAm_bnaSCx258i45aZVymCW0Pf0Qo9p2-Q_Cn0=&quot;</span><span class="hljs-punctuation">}</span></span></span></code></pre>
+      
+    </figure><h2 id="the-decoy"><a class="wu-anchor" href="#the-decoy" aria-hidden="true">#</a>The decoy</h2>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p><code>staging_key</code> is 32 bytes decoded - exactly a Fernet key, and the obvious one to reach for
+first. It opens line 0:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">RxR{n0t_th1s_0n3_st4g1ng_k3y_1s_4_d3c0y}</code></pre>
+      
+    </figure><p>That&#39;s the author telling you which line is bait, in the author&#39;s own voice - the <code>WARN</code> line in
+the deploy log says the same thing in CI&#39;s. <code>git_commit</code> (<code>b4471a9</code>) is the other false trail,
+sitting right next to <code>commit_salt</code> in the same <code>export</code> blob, which makes it the obvious value
+to feed the KDF first.</p>
+
+    </div>
+<h2 id="the-real-key"><a class="wu-anchor" href="#the-real-key" aria-hidden="true">#</a>The real key</h2>
+<p>Fernet is authenticated, so a wrong key can&#39;t silently produce garbage - the HMAC fails and you
+get <code>InvalidToken</code>, which makes trying the derived key a clean yes/no test:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">material = &quot;rel-2026.04.27-b4471:7c1e09d4ab52f3e8&quot;      # build_id + ':' + commit_salt
+key      = urlsafe_b64encode(sha256(material).digest())</code></pre>
+      
+    </figure><p>Decrypting line 1 with that key:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">RxR{m3t4d4t4_n3v3r_l13s}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The two tokens cross-check perfectly: line 1 only opens with the derived key, line 0 only opens
+with the manifest&#39;s <code>staging_key</code>, each fails with <code>InvalidToken</code> under the other key. Nothing
+here needed the weights, a GPU, or even a PyTorch install - the leak is entirely in the metadata
+the export tool wrote <em>alongside</em> the weights, and the one piece of real secret material (the
+per-release salt) ships inside the checkpoint that was supposed to contain weights only.</p>
+
+    </div>
+<p><code>solve.py</code> runs the whole thing from the shipped files: zip inspection, restricted unpickle of
+<code>data.pkl</code>, KDF from the CI log, and the per-line decrypt that separates the decoy from the real
+token.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">RxR{m3t4d4t4_n3v3r_l13s}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#reading-the-checkpoint-without-executing-it">Reading the checkpoint without executing it</a></li><li><a href="#the-decoy">The decoy</a></li><li><a href="#the-real-key">The real key</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="gradient-ghost.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Gradient Ghost</span></a>
+    <a class="wu-pager-link wu-pager-next" href="waybill.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Waybill</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

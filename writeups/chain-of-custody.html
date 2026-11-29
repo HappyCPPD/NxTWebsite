@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CHAIN OF CUSTODY · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A scanned document's EXIF timestamp is zeroed/timestomped; the NTFS USN journal and prefetch logs reconstruct who edited it and when, down to the exact minute and the door-log entry that names them." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>chain-of-custody</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>CHAIN OF CUSTODY <span class="page-sub">USN journal exposes a timestomped TIFF</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-misc">misc</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{7667c0fdbaa8583479e71b5c32b50713}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>The Mentalist case files, episode 3, unseals with the previous episode&#39;s
+reference (<code>444bf57d2a2a0b4737426d81447dd77c</code>) and name
+(<code>CLARA HOLLOWAY</code>). Out comes a box of 49 scanned pages from case
+FP-08-0212, plus the forensic logs describing who touched them and when.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>If one page in a 49-page scan set is roughly twice the file size of
+every other page, something about that page is not like the rest.</p>
+</div>
+    </details>
+<h2 id="finding-the-tampered-page"><a class="wu-anchor" href="#finding-the-tampered-page" aria-hidden="true">#</a>Finding the tampered page</h2>
+<p><code>NB2\NB2_P04.TIF</code> stands out two ways: its <code>$SI</code> modified-time is
+<code>2008-03-14 17:10:13.0000000</code> with perfectly zeroed sub-second digits -
+a dead giveaway of a timestomp, since real filesystem timestamps almost
+never land on an exact second - and its file size runs roughly double
+every other page in the same notebook.</p>
+<h2 id="reconstructing-the-real-timeline"><a class="wu-anchor" href="#reconstructing-the-real-timeline" aria-hidden="true">#</a>Reconstructing the real timeline</h2>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The <code>$J</code> USN journal tells the real story in sequence: the file&#39;s
+<code>ReadOnly</code> attribute is cleared at <code>06:21:32 UTC</code>, followed by
+<code>DataTruncation</code>/<code>DataExtend</code>/<code>Close</code> at <code>06:22:26 UTC</code> - the actual
+edit - and <code>ReadOnly</code> set back at <code>06:26:19</code>. Prefetch data fills in who:
+MSPAINT opened <code>NB2_P04.TIF</code> at <code>06:17:37</code>, and <code>BULKFILECHANGER.EXE</code> ran
+from a USB volume (<code>HarddiskVolume4\TOOLS</code>) at <code>06:24:59</code> - the actual
+timestomping tool, run right after the paint edit and right before the
+read-only flag went back on.</p>
+
+    </div>
+<p>The host&#39;s time zone is Pacific with daylight time active (UTC-7), so
+the edit at <code>06:22:26 UTC</code> lands at <strong>2014-08-02 23:22:26 local time</strong>.</p>
+<p>Cross-referencing the building&#39;s door log for that exact window:
+<strong>MIRIAM TESSARO</strong> was in the Imaging Room from 23:12:09 to 23:33:14 -
+squarely covering the edit. Jonah Keller had already left at 22:58, and
+a 23:34 &quot;integrity check&quot; under the <code>jkeller</code> account simply
+re-baselined the manifest afterward, making the tampering look
+pre-existing.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>A second, unrelated event in the same logs - an <code>NB1_P14.TIF</code> delete and
+robocopy restore on 08-04, performed by IT staff (Derek Solis) after a
+<code>chkdsk</code> - is a same-content restore from a 2019 migration that matches
+the original 2014 baseline exactly. It looks suspicious on the surface
+(a delete, a copy, a different operator) but changes nothing. There&#39;s
+also a flag-shaped string sitting in the item history,
+<code>L3m0n{n0th1ng_h3r3_h4s_ch4ng3d}</code> - bait, matching this author&#39;s
+established pattern of self-labeling decoys.</p>
+
+    </div>
+<p>Feeding the recovered timestamp and name into the next sealed file:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">integrity_finding.sealed --seal &quot;2014-08-02 23:22:26&quot; --name &quot;MIRIAM TESSARO&quot;</code></pre>
+      
+    </figure><p>gives reference <code>7667c0fdbaa8583479e71b5c32b50713</code>.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">L3m0n{7667c0fdbaa8583479e71b5c32b50713}</code></pre>
+      
+    </figure><p>Next file carries forward under the name <strong>MIRIAM TESSARO</strong>.</p>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#finding-the-tampered-page">Finding the tampered page</a></li><li><a href="#reconstructing-the-real-timeline">Reconstructing the real timeline</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="timmy-on-wheels.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Timmy on Wheels</span></a>
+    <a class="wu-pager-link wu-pager-next" href="the-tip-line.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">THE TIP LINE</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

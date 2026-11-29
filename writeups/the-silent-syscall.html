@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Silent Syscall · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="The connection looks dead because it closes any socket that doesn't send data within ~0.2s of accept(); writing the first command before reading anything reveals a DJ-booth clock-and-cue-card logic puzzle underneath." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>the-silent-syscall</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>The Silent Syscall <span class="page-sub">a service that closes unless you speak before it does</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-pwn">pwn</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{4aa24458-fc37-4922-912e-9e4aef0b5f66}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A live service, no binary shipped. The blurb describes a monkey DJ running a &quot;silent disco&quot;:
+three booths, a 24-beat clock, archived cue cards, a stage policy. &quot;Connect to the competition
+instance and type <code>help</code> at the DJ&#39;s console.&quot;</p>
+<h2 id="it-looks-dead"><a class="wu-anchor" href="#it-looks-dead" aria-hidden="true">#</a>It looks dead</h2>
+<p><code>nc host port</code> connects and the socket closes with zero bytes, every time. I burned a while
+proving it wasn&#39;t me: sent <code>help</code>, a bare newline, 4 KB of junk, a raw HTTP GET, a TLS
+ClientHello, an SSH banner, all 256 single bytes, <button type="button" class="wu-gloss" data-def="A byte order where the least-significant byte is stored first.">little-endian</button> ints, UDP, three simultaneous
+connections (the blurb leans hard on &quot;three booths&quot;). Every attempt connected, returned
+nothing, and dropped. The platform&#39;s own whale API reported the instance healthy with the same
+<code>nc</code> line, so the endpoint was right and the backend was supposedly up - nothing was up, as far
+as the network could tell.</p>
+<h2 id="the-actual-trick-don39t-read-before-you-write"><a class="wu-anchor" href="#the-actual-trick-don39t-read-before-you-write" aria-hidden="true">#</a>The actual trick: don&#39;t read before you write</h2>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The close is a race, not a death. The service only keeps the connection if it sees input within
+about 0.2 seconds of <code>accept()</code>. A normal <code>nc</code> sitting on the socket - or any script that reads
+first - loses every time, because a blocking <code>recv()</code> eats the window while the server has
+already given up. Writing <code>help</code> in the same burst as the connect, before reading anything
+at all, gets through:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">The Silent Syscall
+The monkey DJ left the cue archive open. Type help.
+ss&gt;</code></pre>
+      
+    </figure>
+    </div>
+<p>That&#39;s the whole &quot;silent&quot; gimmick - the headphones are on, you just have to speak first.</p>
+<h2 id="the-console"><a class="wu-anchor" href="#the-console" aria-hidden="true">#</a>The console</h2>
+<figure class="wu-code wu-code-output" data-lines="11">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">clocks          two synchronization marks per booth
+alarms          stage, venue window and witness marks
+policy &lt;stage&gt;  the stage's channel and cue rules
+index           list the archived cue cards
+card &lt;id&gt;       a card and its base reference
+report &lt;alarm&gt; &lt;allowed-card&gt; &lt;channel&gt; &lt;venue-beat&gt; &lt;denied-card&gt;
+
+venue = (rate * booth_beat + phase) mod 24     rate in {1,5,7,11}, phase 0..23
+a window includes its start, excludes its end (wraps if end &lt; start)
+a card's &quot;-&quot; field is inherited from its base chain; an explicit value wins
+cards without a booth beat are templates</code></pre>
+      
+    </figure><p>The goal: find the HUSH card inside an alarm&#39;s venue window whose restored song and lamps match
+the alarm&#39;s witnesses, and whose channel is allowed at HUSH for that stage - a matching DENY
+beats a matching ALLOW, and a channel with no matching ALLOW has no clearance. Report that
+card&#39;s channel and decimal venue beat, plus the clue-matching card that was explicitly denied.</p>
+<h2 id="solving-it"><a class="wu-anchor" href="#solving-it" aria-hidden="true">#</a>Solving it</h2>
+<p><code>clocks</code> gives two <code>(booth_beat, venue)</code> marks per booth, enough to brute-force each booth&#39;s
+<code>(rate, phase)</code> over a 4x24 grid:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">NORTH beat=10 venue=23 ; beat=15 venue=0   -&gt; rate 5, phase 21
+WEST  beat=22 venue=0  ; beat=3  venue=11  -&gt; rate 7, phase 14
+EAST  beat=2  venue=3  ; beat=7  venue=8   -&gt; rate 1, phase 1</code></pre>
+      
+    </figure><p><code>policy AMBER</code> gives lines like <code>ALLOW channel=VIOLET cue=HUSH</code> / <code>DENY channel=SILVER cue=HUSH</code>. Each card gives a base pointer (<code>ROOT</code> or another card id) and dash-or-value fields -
+resolving the base chain is the fiddly part, since a card can inherit channel/cue/song/lamps
+independently, so one template high up the chain supplies the channel for everything below it
+while a leaf overrides just its lamps.</p>
+<p>For a representative session, alarm A17 (stage AMBER, window 13..19, witness MANGO/TWO) had two
+in-window HUSH cards:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">C11  VIOLET  venue 16   ALLOW VIOLET HUSH, no DENY      -&gt; cleared
+C61  SILVER  venue 17   ALLOW SILVER HUSH *and* DENY    -&gt; DENY wins</code></pre>
+      
+    </figure><p>so the report is the VIOLET one with the SILVER card attached as the denied sibling:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">report A17 C11 VIOLET 16 C61</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>On another run the clearance landed on the other alarm/stage pair entirely, roles swapped - the
+data re-randomises every session, but the puzzle shape and the flag format are fixed.
+<code>artifacts/solve.py</code> pulls everything, resolves the chains, finds the one cleared card, and
+reports it, all inside a single connection before the session&#39;s random values vanish.</p>
+
+    </div>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">RxR{4aa24458-fc37-4922-912e-9e4aef0b5f66}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#it-looks-dead">It looks dead</a></li><li><a href="#the-actual-trick-don39t-read-before-you-write">The actual trick: don&#39;t read before you write</a></li><li><a href="#the-console">The console</a></li><li><a href="#solving-it">Solving it</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="voltbay.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">VoltBay</span></a>
+    <a class="wu-pager-link wu-pager-next" href="phone-home.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Phone home</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

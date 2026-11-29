@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Death Certificate · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A clerk who stamps any text except a &quot;Reaper is dead&quot; certificate reveals, through 232 clean probe stamps, that the supposedly one-way SHA-256-based seal is really a linear bit-sliding XOR mask - enough to compute the forbidden certificate's seal without ever asking for it." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>death-certificate</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Death Certificate <span class="page-sub">a &quot;one-way&quot; seal that's secretly an affine XOR mask</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{97c2496c-c106-45d7-a1f2-07cc8af61f97}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>Two forms and a fixed certificate on file. The on-file certificate is 29 bytes - &quot;The Reaper is
+ALIVE and well.&quot; - sealed with what the page&#39;s own HTML comment calls <code>SHA-256(key || text)</code>
+truncated to 128 bits, &quot;and therefore one-way.&quot; The night clerk stamps <em>any</em> 29-byte text you
+bring him, as long as it doesn&#39;t declare the Reaper dead. The vault wants a 29-byte certificate
+declaring the Reaper <strong>DEAD</strong>, carrying a seal that verifies - the one input the clerk refuses
+to sign.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>Taken at face value, that&#39;s a wall: length extension on a truncated Merkle-Damgård hash leaves
+you guessing 128 bits of internal state, no preimage route. So I didn&#39;t take it at face value -
+I stamped the certificate unchanged, then again with one letter recased (<code>ALIVE</code> -&gt; <code>Alive</code>,
+<code>0x4C</code> -&gt; <code>0x6C</code>), and diffed the two seals.</p>
+
+    </div>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">The Reaper is ALIVE and well.   ae1262e87f84d80877bdaca8813ae208
+The Reaper is Alive and well.   ae1262e97d80d00877bdaca9833eea08</code></pre>
+      
+    </figure><p>Eight of 32 hex digits moved - and <em>how</em> they moved is the tell. Reading the changed nibbles in
+order: <code>8-&gt;9 (+1), f-&gt;d (-2), 4-&gt;0 (-4), 8-&gt;0 (-8)</code>, mirrored in the second half as
+<code>+1, +2, +4, +8</code>. A hash diffuses; this is doing arithmetic. The fingerprint isn&#39;t one-way, it&#39;s
+<strong>linear</strong>, and the <code>+1/+2/+4/+8</code> ladder is the signature of a per-bit XOR mask sliding one bit
+per input bit.</p>
+<h2 id="pinning-it-down"><a class="wu-anchor" href="#pinning-it-down" aria-hidden="true">#</a>Pinning it down</h2>
+<p>The forms take raw bytes as hex, so clean probes are possible. Baseline <code>seal(0)</code> on 29 zero
+bytes, then for each position <code>i</code> and bit <code>b</code>, stamp a text that&#39;s all zero except byte <code>i</code> set
+to <code>1&lt;&lt;b</code>, and XOR the result against <code>seal(0)</code> - 29*8 = 232 stamps, none declaring anyone dead,
+so the clerk happily signs all of them.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>Every contribution comes back as a 128-bit value with exactly two bits set, 64 apart - low index
+<code>(4 - 7*i + b) mod 64</code>, high index that plus 64. The whole seal is an affine map over GF(2): for
+every set bit of every byte, XOR one 128-bit mask whose single low-half bit mirrors into the
+high half, sliding with the byte index. Nothing here is one-way. There&#39;s no key to find and no
+hash to invert - there&#39;s one matrix.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">seal(t) = C XOR XOR_over(i,b set in t[i]) of (1&lt;&lt;((4-7i+b) mod 64)) | (1&lt;&lt;(((4-7i+b) mod 64)+64))</code></pre>
+      
+    </figure>
+    </div>
+<p>Two spot checks (value <code>0x03</code> at position 0, <code>0xFF</code> at position 5) matched the model exactly,
+and five fresh random 29-byte texts, predicted purely from the recovered contributions, matched
+what the clerk actually stamped.</p>
+<h2 id="the-forge"><a class="wu-anchor" href="#the-forge" aria-hidden="true">#</a>The forge</h2>
+<p>The vault&#39;s own example text is already a 29-byte certificate declaring the Reaper dead, and
+differs from the on-file one only across the same <code>ALIVE</code>/<code>DEAD,</code> span: &quot;The Reaper is DEAD, and
+well.&quot; Linear-combining its per-bit contributions gives the seal it &quot;cannot have&quot;:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">target : The Reaper is DEAD, and well.
+forged : ae1262fc3706824877bdacbcc9b8b848</code></pre>
+      
+    </figure><p>Submit it:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">The seal holds. The Reaper is pronounced dead. Vault open:
+RxR{97c2496c-c106-45d7-a1f2-07cc8af61f97}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The clerk&#39;s refusal to stamp &quot;dead&quot; texts is a decoy - you never need him to sign the dead
+certificate, only the 232 clean probes that let you compute its seal yourself. The &quot;one-way
+SHA-256&quot; note is the other half of the same trick: the diffusion you&#39;d expect from that
+construction simply isn&#39;t there.</p>
+
+    </div>
+<p><code>solve.py</code> runs the whole thing end to end: baseline stamp, 232 basis stamps, model validation
+on random texts, forge, submit.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">RxR{97c2496c-c106-45d7-a1f2-07cc8af61f97}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#pinning-it-down">Pinning it down</a></li><li><a href="#the-forge">The forge</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="two-souls-one-nonce.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Two Souls, One Nonce</span></a>
+    <a class="wu-pager-link wu-pager-next" href="phantom.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Phantom</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

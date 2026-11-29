@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Steal a Brainrot · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A ranking video cuts to black-and-white noise 20 times during playback; each cut is a visual-cryptography share, and XOR-ing the one correlated pair reveals the flag text." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>steal-a-brainrot</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Steal a Brainrot <span class="page-sub">visual-crypto shares hidden in video flashes</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-misc">misc</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{FD88E5AE41ACAA44}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>The handout is a 65-second &quot;TOP 20 Brainrot Animals&quot; ranking video -
+exactly the kind of short-form AI-slop clip you&#39;d scroll past. Twenty
+times during playback it cuts for about half a second to a black frame
+carrying a band of random black-and-white noise. Each band is one share
+of a visual-cryptography scheme; stacking exactly the right two shares
+reveals the flag.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>Whole-video OCR and frame-averaging both fail here on purpose. What kind
+of signal only shows up if you compare a frame to its <em>neighbors</em>?</p>
+</div>
+    </details>
+<h2 id="dead-ends-first"><a class="wu-anchor" href="#dead-ends-first" aria-hidden="true">#</a>Dead ends first</h2>
+<p>Most of the actual time went into checking places that turned out
+clean: the MP4 container (only standard boxes, a Clipchamp <code>uuid</code> box
+literally saying &quot;This is a test box, please ignore,&quot; no appended data,
+no SEI/user-data NALs), the audio (music only, nothing in the spectrogram
+or the L-R channel), per-frame OCR across all 1945 frames (finds only
+the on-screen list names and watermark), and the accompanying
+<code>desc.jpg</code> (<code>binwalk</code>, <code>zsteg</code>, <code>steghide</code>, bit planes - all clean).</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>OCR and frame-averaging can&#39;t catch this trick by construction: a single
+noise frame contains no text of its own, and averaging it together with
+1900 completely normal frames washes it out to nothing. The signal only
+exists in frames that are each individually meaningless.</p>
+
+    </div>
+<h2 id="finding-the-shares-through-motion-not-content"><a class="wu-anchor" href="#finding-the-shares-through-motion-not-content" aria-hidden="true">#</a>Finding the shares through motion, not content</h2>
+<p>Comparing every frame against both of its neighbors - looking for
+single-frame flashes - turned up something better than a flash: <strong>long
+runs of exactly zero difference</strong> between consecutive frames, something
+no real video footage ever produces. Those runs mark solid black frames
+carrying a 720x406 noise band. Searching the whole video for &quot;mostly
+black rows&quot; finds <strong>20</strong> such segments, each 16-19 frames long.</p>
+<p>Twenty noise images, each meaningless in isolation, is the signature of
+visual cryptography: stack the right two and an image appears; stack any
+wrong pair and you get more noise.</p>
+<h2 id="stacking"><a class="wu-anchor" href="#stacking" aria-hidden="true">#</a>Stacking</h2>
+<p>H.264 compression smears fine binary noise, so averaging the ~15 usable
+frames within each segment (skipping the fade-in frames at the edges)
+first gives one clean share per segment.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>Correlating all 20 shares against each other shows most pairs sitting
+around 0.1 (unrelated noise), several pairs around 0.49 (partially
+shared noise - planted decoys built to <em>look</em> related), and exactly one
+pair standing well apart from both: <strong>seg00 &lt;-&gt; seg16 at 0.74</strong>. Their
+absolute difference, <code>|seg00 - seg16|</code>, is the grayscale equivalent of
+XOR-ing the two bitmaps - and under a small Gaussian blur, the hidden
+text resolves cleanly:</p>
+
+    </div>
+<p><img src="../images/writeups/l3m0n-steal-a-brainrot-1.png" alt="The two stacked shares resolving to the hidden flag text through the noise" loading="lazy"></p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">FD88E5A
+E41ACAA
+   44</code></pre>
+      
+    </figure><p>Read top to bottom: <code>FD88E5AE41ACAA44</code>.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">L3m0n{FD88E5AE41ACAA44}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>To rule out a second hidden half elsewhere, every pair and every triple
+of shares got scored by how much structure survives the same blur after
+combining them (difference, min, max, and binarized XOR). <code>seg00 x seg16</code> scores 0.19; everything else sits at the noise floor (&lt;= 0.085) -
+confirming the other 18 shares really are decoys, not a second message
+that just needs a different combination rule.</p>
+
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>With video steganography, check the <strong>temporal</strong> signal before anything
+else: freeze frames, black frames, and frames that change for no reason
+at all. Whole-video OCR and frame-averaging actively hide anything that
+only lasts half a second - the opposite of what they&#39;re usually good
+for. And when a challenge plants many meaningless-looking images, score
+every pairing systematically rather than eyeballing a handful; decoy
+shares are cheap for an author to generate and easy to half-convince
+yourself are &quot;close enough.&quot;</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#dead-ends-first">Dead ends first</a></li><li><a href="#finding-the-shares-through-motion-not-content">Finding the shares through motion, not content</a></li><li><a href="#stacking">Stacking</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="the-vantage-signal.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">The Vantage Signal</span></a>
+    <a class="wu-pager-link wu-pager-next" href="the-oracles-lattice-v2-0.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">The Oracle's Lattice v2.0</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

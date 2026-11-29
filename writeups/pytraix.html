@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PyTraix · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="The shipped JS bundle hands over the whole plan: a Caesar-shifted hint table points at /config, which loads YAML with yaml.UnsafeLoader; a setuid python3 interpreter means the resulting RCE is already root." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>pytraix</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>PyTraix <span class="page-sub">Caesar-shifted hints lead to a YAML RCE</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-web">web</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{d430d840-a968-42fa-9973-6f99e56ae2dc}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>The brief promises intercepted traffic, a compromised config pipeline, a privilege escalation
+and a flag under root. What you actually get is one hostname behind Cloudflare serving a Vite
+SPA, and a surprising amount of the &quot;challenge&quot; is the author handing you the solution if you
+read far enough.</p>
+<h2 id="recon-the-spa-is-a-wall-robotstxt-is-the-door"><a class="wu-anchor" href="#recon-the-spa-is-a-wall-robotstxt-is-the-door" aria-hidden="true">#</a>Recon: the SPA is a wall, robots.txt is the door</h2>
+<p>Every guessed path (<code>/login</code>, <code>/dashboard</code>, <code>/admin/logs</code>, <code>/system/config</code>, <code>/.git/config</code>)
+returns the same 1606-byte HTML shell - the classic SPA tell, since routing happens in JS and
+path fuzzing is useless against it. <code>robots.txt</code> is served by the real backend though, and it
+names five paths it would rather you ignore:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">Disallow: /admin/
+Disallow: /config
+Disallow: /api/internal/
+Disallow: /.git/
+Disallow: /backup/</code></pre>
+      
+    </figure><p>Only <code>/config</code> is real; the rest are decoys or plain 404s.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>Reading the shipped JS bundle paid off immediately - it carries its own walkthrough. A
+&quot;ShadowByte Collective&quot; overlay warns that config endpoints &quot;processing structured YAML formats&quot;
+are exposed, a status ribbon says <code>PARSER SUBSYSTEM: PyYAML / UNSAFE</code> and <code>RUNTIME PRIVILEGES: SUID BINARIES DETECTED</code>, and a footer spells the objective out: YAML RCE on <code>/config</code>, escalate,
+read <code>/root/flag.txt</code>.</p>
+
+    </div>
+<h2 id="decrypting-the-intercepted-traffic"><a class="wu-anchor" href="#decrypting-the-intercepted-traffic" aria-hidden="true">#</a>Decrypting the &quot;intercepted traffic&quot;</h2>
+<p>The bundle ships a table of three Caesar-shifted payloads, one against a path called <code>/jvumpn</code>.
+Rather than trust the footer&#39;s Roman-numeral hint, I brute forced all 26 shifts. Shift 7 is the
+only one that reads as English:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">/jvumpn  -&gt;  /config
+&quot;Johkhizpvu lhkwvpua pz h khjrtlu mvby jvumpn chyz&quot;
+         -&gt; &quot;Chadabsion eadpoint is a dackmen four config vars&quot;</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The misspellings (&quot;Chadabsion&quot;, &quot;Iaml&quot;, &quot;emecution&quot;) are not a leftover cipher pass - they&#39;re in
+the author&#39;s own plaintext. <code>/hints</code> returns the identical typos next to a <code>decoded</code> field, and
+the Flask source has them verbatim in <code>ENCRYPTED_HINTS</code>. Don&#39;t go hunting for a second transform
+to &quot;fix&quot; a decode that already matches the source.</p>
+
+    </div>
+<p><code>/hints</code> does the rest of the job for you: four attacker messages ending in &quot;Use python3 <button type="button" class="wu-gloss" data-def="Set-user-ID: a file permission bit that runs a program as its owner (often root) instead of the invoking user.">SUID</button>
+for root escalation&quot; and &quot;The flag is in the static folder.&quot;</p>
+<h2 id="the-vulnerability-an-unsafeloader-behind-a-415"><a class="wu-anchor" href="#the-vulnerability-an-unsafeloader-behind-a-415" aria-hidden="true">#</a>The vulnerability: an UnsafeLoader behind a 415</h2>
+<p><code>/config</code> is POST-only; a JSON body gets a 415 that names the parser:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">x-parser: PyYAML/5.4.1
+x-config-format: YAML</code></pre>
+      
+    </figure><p>A plain YAML document echoes back <code>&quot;loader&quot;: &quot;UnsafeLoader&quot;</code>. That&#39;s the whole bug - the source,
+pulled later, confirms it in one line:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">config = yaml.load(data, Loader=yaml.UnsafeLoader)</span></span></code></pre>
+      
+    </figure><p><code>!!python/object/apply:</code> tags instantiate anything you name.</p>
+<h2 id="blind-rce-with-two-exits"><a class="wu-anchor" href="#blind-rce-with-two-exits" aria-hidden="true">#</a>Blind RCE, with two exits</h2>
+<p>The endpoint only reflects <code>str(type(config))</code>, so a naive <code>subprocess.check_output</code> payload
+just tells you <code>&lt;class &#39;bytes&#39;&gt;</code>. Timing (<code>sleep 4</code> -&gt; 5s response) confirms execution is real,
+but a type <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> is a miserable read channel.</p>
+
+<div class="wu-steps">
+      
+      <div class="wu-steps-nav" role="tablist" aria-label="Steps"><button type="button" class="wu-step-dot" role="tab" aria-selected="true" data-step="0">1</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="1">2</button></div>
+      <div class="wu-steps-body"><section class="wu-step is-current" data-step="0">
+          <h4 class="wu-step-title"><span class="wu-step-num">1/2</span>The error channel</h4>
+          <p>Any exception raised inside the payload is echoed verbatim in the 500 body as
+<code>Error processing configuration: &lt;message&gt;</code>. Raising an exception whose message contains the
+command output turns this into a full read primitive - this is how the flag came out the first
+time.</p>
+
+        </section><section class="wu-step" data-step="1">
+          <h4 class="wu-step-title"><span class="wu-step-num">2/2</span>The intended channel</h4>
+          <p><code>/uploads/&lt;filename&gt;</code> reads a file out of the app&#39;s <code>static</code> dir and then deletes it, &quot;to force
+each attacker to perform their own escalation.&quot; <code>static</code> is writable by the service account, so
+the clean path writes <code>/root/flag.txt</code> into <code>static</code> and reads it back through <code>/uploads</code>.</p>
+
+        </section></div>
+      <div class="wu-steps-controls">
+        <button type="button" class="wu-step-prev">&larr; prev</button>
+        <button type="button" class="wu-step-showall">show all</button>
+        <button type="button" class="wu-step-next">next &rarr;</button>
+      </div>
+    </div>
+<h2 id="the-privilege-question-that-wasn39t-one"><a class="wu-anchor" href="#the-privilege-question-that-wasn39t-one" aria-hidden="true">#</a>The privilege question that wasn&#39;t one</h2>
+<p><code>id</code> over the error channel showed something worth stopping for:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">uid=1000(pytraix) gid=1000(pytraix) euid=0(root) groups=1000(pytraix),27(sudo)</code></pre>
+      
+    </figure><p><code>euid=0</code> with <code>uid=1000</code> is the signature of a setuid binary. A second <code>id</code> run through
+<code>/bin/sh</code> instead showed plain <code>pytraix</code> - no <code>euid=0</code> - which looked contradictory until a
+directory listing explained it:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">-rwsr-xr-x 1 root root 14472 Oct 31  2025 /usr/local/bin/python3.9</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The <strong>interpreter itself</strong> is setuid root. The Flask process already runs with effective UID 0,
+and any child it spawns directly inherits that - <code>check_output([&quot;id&quot;])</code> forks straight from
+Python and reports root, while <code>sh -c id</code> goes through dash, which drops the effective UID on
+startup. There was no escalation puzzle: the web process was already root, and <code>/root/flag.txt</code>
+was readable immediately. &quot;Use python3 SUID for root escalation&quot; was the hint stating exactly
+this fact.</p>
+
+    </div>
+<h2 id="result"><a class="wu-anchor" href="#result" aria-hidden="true">#</a>Result</h2>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">python3 solve.py</span></span>
+<span class="wu-term-line" data-kind="out">[*] /config POST -&gt; 500</span>
+<span class="wu-term-line" data-kind="out">[*] server said: Error processing configuration: STAGED:RxR{d430d840-a968-42fa-9973-6f99e56ae2dc}</span>
+<span class="wu-term-line" data-kind="out">[+] GET /uploads/stage.txt -&gt; RxR{d430d840-a968-42fa-9973-6f99e56ae2dc}</span>
+<span class="wu-term-line" data-kind="out">[+] FLAG: RxR{d430d840-a968-42fa-9973-6f99e56ae2dc}</span></pre>
+    </div><p>The flag is written to <code>/root/flag.txt</code> fresh at container boot, so it&#39;s a per-instance UUID -
+this is the one the instance I held returned. The platform banner&#39;s <code>RxR{R4lly_i_g0t_188_kdn4h}</code>
+is the usual bait: a decoy string with the challenge&#39;s own id baked into it, planted for scrapers
+that grab the first <code>RxR{...}</code>-shaped thing they see and never submitted.</p>
+<h2 id="what-actually-mattered"><a class="wu-anchor" href="#what-actually-mattered" aria-hidden="true">#</a>What actually mattered</h2>
+<ul>
+<li>Read the client bundle first. It carried the objective, the cipher, and the parser version.</li>
+<li>Brute force the shift instead of trusting &quot;VII&quot; - cheap, and it proved the plaintext (typos
+included) was the author&#39;s own.</li>
+<li>When a response only reflects a type, don&#39;t accept a type oracle - go find the exception echo.</li>
+<li><code>euid != uid</code> in <code>id</code> output means a setuid binary is in play; check the interpreter&#39;s mode
+bits before hunting for a separate escalation primitive.</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#recon-the-spa-is-a-wall-robotstxt-is-the-door">Recon: the SPA is a wall, robots.txt is the door</a></li><li><a href="#decrypting-the-intercepted-traffic">Decrypting the &quot;intercepted traffic&quot;</a></li><li><a href="#the-vulnerability-an-unsafeloader-behind-a-415">The vulnerability: an UnsafeLoader behind a 415</a></li><li><a href="#blind-rce-with-two-exits">Blind RCE, with two exits</a></li><li><a href="#the-privilege-question-that-wasn39t-one">The privilege question that wasn&#39;t one</a></li><li><a href="#result">Result</a></li><li><a href="#what-actually-mattered">What actually mattered</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev wu-pager-index" href="../events/redreaper-qualification-2026.html"><span class="wu-pager-dir">Competition</span><span class="wu-pager-name">RedReaper Qualification 2026</span></a>
+    <a class="wu-pager-link wu-pager-next" href="the-star-outside-the-crop.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">the star outside the crop</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

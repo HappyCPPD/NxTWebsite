@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Robben's · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="Cross-checking a Cowrie log against its own pcap and the C2's HTTP Date headers exposes a 5-hour clock lie, then wire-level reassembly, a Mirai XORed-terminator key recovery, and a busybox applet rename identify the SORA botnet family." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>robbens</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Robben's <span class="page-sub">Mirai variant triage across a lying honeypot clock</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{UTC+5_156688_0x54_SORA}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p><code>Robben.zip</code> holds three files: <code>cowrie.json</code> (an SSH honeypot log from sensor <code>edge-gw-03</code>),
+<code>capture.pcap</code> (the packet capture of the same break-in), and <code>robben.rodata.bin</code> (a 2 KB dump
+of the <code>.rodata</code> section of a payload the endpoint agent deleted). The brief is four lawyer&#39;s
+questions, and it warns upfront that the log and the pcap disagree - so every answer needs a
+second, independent source before it goes in the report.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>At 23:47:54 UTC, <code>192.0.2.45</code> SSHes into the sensor with a Go client, logs in as <code>root/admin</code>,
+and runs one long command line: fetch a dropper (<code>phantom.sh</code>) via wget/curl with tftp/ftpget
+fallbacks, then for each of ten CPU architectures, download <code>bins/phantom.&lt;arch&gt;</code>, copy it to
+<code>robben</code>, and run <code>./robben Payload</code>. Download server: <code>198.51.100.7</code>. Session closes 23:49:26.</p>
+
+    </div>
+<h2 id="q1-what-utc-offset-is-the-sensor39s-clock-really-on"><a class="wu-anchor" href="#q1-what-utc-offset-is-the-sensor39s-clock-really-on" aria-hidden="true">#</a>Q1 - what UTC offset is the sensor&#39;s clock really on?</h2>
+<p>Every log timestamp ends in <code>Z</code>, which proves nothing about the clock itself. Cross-referencing
+the same events:</p>
+<table>
+<thead>
+<tr>
+<th>Event</th>
+<th>cowrie.json (&quot;Z&quot;)</th>
+<th>pcap (epoch -&gt; UTC)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SSH connect</td>
+<td>04:47:54.914</td>
+<td>23:47:54.841 (SYN)</td>
+</tr>
+<tr>
+<td>Command input</td>
+<td>04:48:38.221</td>
+<td>23:48:38.058</td>
+</tr>
+<tr>
+<td>Session closed</td>
+<td>04:49:26.052</td>
+<td>23:49:26.050 (FIN)</td>
+</tr>
+</tbody></table>
+<p>Five hours ahead, every time, to within 0.2s. That alone doesn&#39;t say which clock is lying, and
+the brief insists on a third source: the download server&#39;s own HTTP <code>Date:</code> headers
+(<code>Thu, 23 Jul 2026 23:48:38 GMT</code>, then <code>:42</code>, then <code>:47</code>) match the pcap packet timestamps to the
+second. Two independent clocks agree on 23:48 - the sensor is the odd one out, writing local
+<strong>UTC+5</strong> and tacking on a <code>Z</code> it hasn&#39;t earned.</p>
+<h2 id="q2-how-many-payload-build-bytes-did-the-sensor-actually-receive"><a class="wu-anchor" href="#q2-how-many-payload-build-bytes-did-the-sensor-actually-receive" aria-hidden="true">#</a>Q2 - how many payload-build bytes did the sensor actually receive?</h2>
+<p>The log reports this sequence by URL/hash only, no sizes, and calls the first x86 fetch a
+<strong>download.failed</strong>. The sizes have to come off the wire:</p>
+
+<div class="wu-steps">
+      
+      <div class="wu-steps-nav" role="tablist" aria-label="Steps"><button type="button" class="wu-step-dot" role="tab" aria-selected="true" data-step="0">1</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="1">2</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="2">3</button></div>
+      <div class="wu-steps-body"><section class="wu-step is-current" data-step="0">
+          <h4 class="wu-step-title"><span class="wu-step-num">1/3</span>Validate the capture</h4>
+          <p>Every IP/TCP checksum is valid, nothing&#39;s fragmented, overlapping segments never disagree, both
+server-to-sensor streams reassemble with no holes, and the sensor&#39;s own ACKs advance through
+every byte up to the server&#39;s FIN on both connections - the strongest proof the sensor actually
+<em>received</em> the data.</p>
+
+        </section><section class="wu-step" data-step="1">
+          <h4 class="wu-step-title"><span class="wu-step-num">2/3</span>Read the responses</h4>
+          <p>Each response delivers exactly its <code>Content-Length</code>, confirmed against the ETag size fields
+(24828, 26236, 27280 bytes for x86/mips/mpsl). The &quot;failed&quot; x86 fetch arrived in full, <strong>twice</strong> -
+both copies hashing identically on the wire.</p>
+
+        </section><section class="wu-step" data-step="2">
+          <h4 class="wu-step-title"><span class="wu-step-num">3/3</span>Decide what counts</h4>
+          <p><code>phantom.sh</code> is the dropper script, not a compiled build - including both copies gives 170286,
+rejected by the platform. The three FTP sessions end at <code>530 Login incorrect.</code> with no data
+connection, zero payload bytes. The log&#39;s <code>/robben</code> &quot;redir&quot; entry is just the dropper&#39;s local
+<code>cat phantom.&lt;arch&gt; &gt;robben</code>, never crossing the network.</p>
+
+        </section></div>
+      <div class="wu-steps-controls">
+        <button type="button" class="wu-step-prev">&larr; prev</button>
+        <button type="button" class="wu-step-showall">show all</button>
+        <button type="button" class="wu-step-next">next &rarr;</button>
+      </div>
+    </div>
+<p>&quot;Every transfer counts&quot; means duplicates included: <code>(24828 + 26236 + 27280) x 2 = 156688</code>.</p>
+<h2 id="q3-what-single-byte-key-hides-the-text-in-robben39s-data-section"><a class="wu-anchor" href="#q3-what-single-byte-key-hides-the-text-in-robben39s-data-section" aria-hidden="true">#</a>Q3 - what single-byte key hides the text in robben&#39;s data section?</h2>
+<p><code>robben.rodata.bin</code> is a Mirai-style <code>.rodata</code> dump: the C2 address in plaintext at <code>0x000</code>, a
+credential dictionary (unreadable as stored) at <code>0x014-0xF4</code>, Mirai&#39;s <code>table.c</code> strings at
+<code>0x124-0x290</code>, and a jump table plus a character-class table beyond that.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>Mirai&#39;s <code>table_unlock_val()</code> XORs every byte of an entry <strong>including the null terminator</strong>, so
+each encoded string ends in <code>00 ^ key</code>. Nearly every entry in that region ends in <code>0x54</code> (&#39;T&#39;).
+Decoding the dictionary and table with that key gives readable strings (<code>default</code>, <code>root</code>,
+<code>xc3511</code>, <code>/bin/busybox SORA</code>, <code>Connected To CNC</code>, the CNC/report ports <code>0x0520</code>/<code>0x0f48</code>...).</p>
+
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>A few entries still look random under <code>0x54</code> (<code>OxhlwSG8</code>, <code>S2fGqNFs</code>). Brute-forcing all 256
+keys against each confirms none reads better than <code>0x54</code> - those are just real factory-default
+IoT passwords Mirai forks carry, not a second cipher. One entry (<code>0x23b</code>) ends in <code>0x45</code> instead
+and decodes to a string that already exists elsewhere under <code>0x54</code> - a build leftover, not part
+of the scheme.</p>
+
+    </div>
+<p>Key: <code>0x54</code>.</p>
+<h2 id="q4-what-does-this-family-call-itself"><a class="wu-anchor" href="#q4-what-does-this-family-call-itself" aria-hidden="true">#</a>Q4 - what does this family call itself?</h2>
+<p>Mirai checks for a real busybox shell by running a nonexistent applet and waiting for the error
+(<code>/bin/busybox ECCHI</code> in the original source). Forks rename the applet, which becomes the
+family&#39;s self-name. This sample has <code>/bin/busybox SORA</code> / <code>SORA: applet not found</code> - <strong>SORA</strong>, a
+known Mirai derivative. (The <code>phantom.*</code> and <code>robben</code> names are just what the operator called
+things on disk, not the family name.)</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">RxR{UTC+5_156688_0x54_SORA}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>All four values were right on the first attempt; the wrapper wasn&#39;t. Rejected:
+<code>RxR{+5_156688_0x54_SORA}</code>, <code>RxR{5_156688_0x54_SORA}</code>, <code>RxR{+5_156688_84_SORA}</code>,
+<code>RxR{+5_170286_0x54_SORA}</code>. The platform wants the offset written exactly as the question
+labels it: <code>UTC+5</code>, not <code>+5</code>.</p>
+
+    </div>
+<h2 id="takeaways"><a class="wu-anchor" href="#takeaways" aria-hidden="true">#</a>Takeaways</h2>
+<ul>
+<li>The log&#39;s labels can be wrong - it called its own clock UTC and called a complete download a
+failure. The pcap disproved both.</li>
+<li>&quot;Received&quot; means ACKed, not just captured - the sensor&#39;s ACK numbers are the real receipt.</li>
+<li>Mirai&#39;s XORed null terminator puts the key byte at the end of every string; brute force is
+only needed as a sanity check.</li>
+<li><code>tshark</code> refused to open this pcap even on a world-readable copy; Scapy did all the packet
+work (flow listing, reassembly with conflict checks, checksum recompute, TTL/IP-ID, ACK
+progression).</li>
+</ul>
+
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#q1-what-utc-offset-is-the-sensor39s-clock-really-on">Q1 - what UTC offset is the sensor&#39;s clock really on?</a></li><li><a href="#q2-how-many-payload-build-bytes-did-the-sensor-actually-receive">Q2 - how many payload-build bytes did the sensor actually receive?</a></li><li><a href="#q3-what-single-byte-key-hides-the-text-in-robben39s-data-section">Q3 - what single-byte key hides the text in robben&#39;s data section?</a></li><li><a href="#q4-what-does-this-family-call-itself">Q4 - what does this family call itself?</a></li><li><a href="#flag">Flag</a></li><li><a href="#takeaways">Takeaways</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="broken-boundaries.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Broken Boundaries</span></a>
+    <a class="wu-pager-link wu-pager-next" href="boo.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">BOO!</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

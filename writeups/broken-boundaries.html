@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Broken Boundaries · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A relay console packs manifests into overlapping memory lanes across two maps; finding the one manifest whose committed (not previewed) bytes wrap past 32 bits into MONITOR, and the one that crosses the sign bit within its own lane, must happen inside one session." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>broken-boundaries</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Broken Boundaries <span class="page-sub">32-bit address wraparound logic, re-randomised per connect</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-pwn">pwn</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{fcb1e8e4-487e-474a-a0ac-30ee8d5f9bc3}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A socket console modelling a relay station&#39;s address bookkeeping. Two maps lay out the same five
+lane names over different ranges, and each manifest packs two batches into a lane from an
+unsigned start. A CRT preview reports the last byte of the manifest - but a shipment can be
+cancelled, so the ledger only packs the committed batches, and the byte that actually got filed
+can sit well before the previewed one.</p>
+<h2 id="reading-the-console"><a class="wu-anchor" href="#reading-the-console" aria-hidden="true">#</a>Reading the console</h2>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">journal              order of map changes and filed receipts
+map &lt;AMBER|TEAL&gt;      lanes as [start, end), end excluded
+index                archived job tickets
+log &lt;ticket&gt;          dispatch manifest and its CRT preview
+receipt &lt;id&gt;          committed batches for a manifest
+report &lt;ticket&gt; &lt;AMBER|TEAL&gt; &lt;full-end-hex&gt; &lt;signed-only-ticket&gt;</code></pre>
+      
+    </figure><p>Five lanes per map name: INTAKE, MONITOR and JOURNAL are small consecutive low-memory windows,
+MIRROR straddles <code>0x80000000</code>, UPLINK is the last 4 KiB of the 32-bit space. All redrawn on every
+connect.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>AMBER&#39;s MONITOR ends exactly where TEAL&#39;s INTAKE keeps going. That overlap is the whole
+challenge.</p>
+
+    </div>
+<h2 id="working-out-preview-signed"><a class="wu-anchor" href="#working-out-preview-signed" aria-hidden="true">#</a>Working out &quot;preview-signed&quot;</h2>
+<p><code>log DUNE</code> prints <code>start=0xfffff340 a=132x32 b=134x32 preview-signed=5247</code>. <code>a</code>/<code>b</code> are records
+times bytes-per-record (4224 and 4288 bytes). The preview counts <strong>both</strong> batches: last byte at
+<code>0xfffff340 + 8512 - 1 = 0x10000147f</code>, low 32 bits <code>0x147f</code>, read as signed int32 = 5247. So the
+preview is a 64-bit address truncated to 32 bits and read as <code>int32</code>.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>I did this addition on paper once and invented a carry that wasn&#39;t there, which sent me looking
+for a third hidden batch for a while. Doing the same arithmetic in a script settled it instantly.</p>
+
+    </div>
+<h2 id="the-ledger-packs-only-committed-batches"><a class="wu-anchor" href="#the-ledger-packs-only-committed-batches" aria-hidden="true">#</a>The ledger packs only committed batches</h2>
+<p><code>receipt R24</code> answers <code>committed=A</code>, <code>B</code>, or <code>AB</code> - that set, not the manifest, decides how many
+bytes were actually filed:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">committed last byte = start + bytes_of_committed_batches - 1</code></pre>
+      
+    </figure><p>A manifest with <code>committed=A</code> whose preview included both batches reports a carry the ledger
+never recorded - that&#39;s the cancelled shipment.</p>
+<h2 id="two-predicates-one-report-line"><a class="wu-anchor" href="#two-predicates-one-report-line" aria-hidden="true">#</a>Two predicates, one report line</h2>
+
+<div class="wu-steps">
+      
+      <div class="wu-steps-nav" role="tablist" aria-label="Steps"><button type="button" class="wu-step-dot" role="tab" aria-selected="true" data-step="0">1</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="1">2</button></div>
+      <div class="wu-steps-body"><section class="wu-step is-current" data-step="0">
+          <h4 class="wu-step-title"><span class="wu-step-num">1/2</span>Question 1: the MONITOR carry</h4>
+          <p>The committed last byte carries past <code>0x100000000</code>, and with the carry dropped, the resulting
+address falls inside MONITOR of the map active when the receipt was filed. In the solving
+session, DUNE (AMBER, both batches committed, 8384 bytes from <code>0xfffff340</code>) lands its last byte
+at <code>0x1000013ff</code> -&gt; dropped carry <code>0x13ff</code>, exactly the last byte of AMBER MONITOR
+<code>[0x13a0,0x1400)</code>. COVE had the identical arithmetic but was filed under TEAL, where <code>0x13ff</code>
+falls in INTAKE instead - same math, different alarm, which is exactly the pair the question is
+asking about.</p>
+
+        </section><section class="wu-step" data-step="1">
+          <h4 class="wu-step-title"><span class="wu-step-num">2/2</span>Question 2: the MIRROR sign-bit cross</h4>
+          <p>The committed last byte crosses <code>0x80000000</code> from a start below it, <em>while the whole span</em>
+<code>[start, end)</code> <em>stays inside the manifest&#39;s own lane</em> as drawn in the filing map. Both halves
+matter - a manifest that starts near the top can cross the sign bit and still poke its span out
+past the lane. In the solving session this was REED (TEAL, start <code>0x7fffffe0</code>, 128 committed
+bytes, last byte <code>0x8000005f</code>, span ending at <code>0x80000060</code> - inside MIRROR).</p>
+
+        </section></div>
+      <div class="wu-steps-controls">
+        <button type="button" class="wu-step-prev">&larr; prev</button>
+        <button type="button" class="wu-step-showall">show all</button>
+        <button type="button" class="wu-step-next">next &rarr;</button>
+      </div>
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>PINE looked like a near-miss for Q1: same AMBER map, same start, also carries - but with both
+batches totalling 8512 bytes it lands on <code>0x147f</code>, AMBER&#39;s JOURNAL, not MONITOR. Carrying isn&#39;t
+sufficient on its own, and landing in MONITOR without carrying isn&#39;t either (true for the small
+INTAKE/MONITOR manifests that never leave low memory).</p>
+
+    </div>
+<h2 id="the-state-regenerates-per-connection"><a class="wu-anchor" href="#the-state-regenerates-per-connection" aria-hidden="true">#</a>The state regenerates per connection</h2>
+<p>My first pass dumped everything, computed offline, and reported - by the time I asked, none of
+it was still true. The ticket-to-receipt assignment, the journal order, the starts: all redrawn
+on connect. The script has to read, compute and report inside one session, and only sends
+anything once each question has exactly one candidate.</p>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="out">report DUNE AMBER 0x100001400 REED</span>
+<span class="wu-term-line" data-kind="out">Report accepted.</span>
+<span class="wu-term-line" data-kind="out">RxR{fcb1e8e4-487e-474a-a0ac-30ee8d5f9bc3}</span></pre>
+    </div><p>(The full exclusive end is the untruncated value, <code>0x100001400</code>, not <code>0x1400</code>.)</p>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The console sprinkles margin notes like &quot;the monkey stamped the ledger rxr{monkey_laugh_at_you}&quot;
+into <code>journal</code> and <code>receipt</code> output - noise, consistent with this event&#39;s other planted bait. The
+only string that mattered came after <code>Report accepted.</code></p>
+
+    </div>
+
+<details class="wu-spoiler">
+      <summary>Show the full solve script</summary>
+      <div class="wu-spoiler-body"><figure class="wu-code is-collapsible" data-lines="90">
+      <figcaption>
+        <span class="wu-code-title">solve.py</span>
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;Broken Boundaries: one-connection dump -&gt; compute -&gt; report.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">import</span> socket, re, sys</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">HOST, PORT = <span class="hljs-string">&quot;80.241.212.197&quot;</span>, <span class="hljs-number">10903</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-keyword">class</span> <span class="hljs-title class_">C</span>:</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self</span>):</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.s = socket.create_connection((HOST, PORT), timeout=<span class="hljs-number">10</span>)</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.s.settimeout(<span class="hljs-number">4.0</span>)</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.buf = <span class="hljs-string">b&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">read_prompt</span>(<span class="hljs-params">self</span>):</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">        <span class="hljs-keyword">while</span> <span class="hljs-keyword">not</span> <span class="hljs-variable language_">self</span>.buf.endswith(<span class="hljs-string">b&quot;bb&gt; &quot;</span>):</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">            <span class="hljs-keyword">try</span>:</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">                d = <span class="hljs-variable language_">self</span>.s.recv(<span class="hljs-number">65536</span>)</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">            <span class="hljs-keyword">except</span> socket.timeout:</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">                <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">            <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> d:</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">                <span class="hljs-variable language_">self</span>.buf += <span class="hljs-string">b&quot;&lt;EOF&gt;&quot;</span></span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">                <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">            <span class="hljs-variable language_">self</span>.buf += d</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">        out, <span class="hljs-variable language_">self</span>.buf = <span class="hljs-variable language_">self</span>.buf, <span class="hljs-string">b&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">        <span class="hljs-keyword">return</span> out.decode(<span class="hljs-string">&quot;utf-8&quot;</span>, <span class="hljs-string">&quot;replace&quot;</span>)</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">cmd</span>(<span class="hljs-params">self, line</span>):</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.s.sendall(line.encode() + <span class="hljs-string">b&quot;\n&quot;</span>)</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.read_prompt()</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">parse_map</span>(<span class="hljs-params">text</span>):</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">    m = {}</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">    <span class="hljs-keyword">for</span> ln <span class="hljs-keyword">in</span> text.splitlines():</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">        g = re.<span class="hljs-keyword">match</span>(<span class="hljs-string">r&quot;(INTAKE|MONITOR|JOURNAL|MIRROR|UPLINK) &quot;</span></span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">                     <span class="hljs-string">r&quot;\[(0x[0-9a-fA-F]+), (0x[0-9a-fA-F]+)\)&quot;</span>, ln.strip())</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">        <span class="hljs-keyword">if</span> g:</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">            m[g.group(<span class="hljs-number">1</span>)] = (<span class="hljs-built_in">int</span>(g.group(<span class="hljs-number">2</span>), <span class="hljs-number">16</span>), <span class="hljs-built_in">int</span>(g.group(<span class="hljs-number">3</span>), <span class="hljs-number">16</span>))</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">    <span class="hljs-keyword">return</span> m</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">main</span>():</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">    live = <span class="hljs-string">&quot;--live&quot;</span> <span class="hljs-keyword">in</span> sys.argv</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">    c = C()</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">    <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;Jungle relay&quot;</span> <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> c.read_prompt():</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">        <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;UNEXPECTED BANNER&quot;</span>); <span class="hljs-keyword">return</span></span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">    journal = c.cmd(<span class="hljs-string">&quot;journal&quot;</span>)</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc">    maps = {n: parse_map(c.cmd(<span class="hljs-string">&quot;map &quot;</span> + n)) <span class="hljs-keyword">for</span> n <span class="hljs-keyword">in</span> (<span class="hljs-string">&quot;AMBER&quot;</span>, <span class="hljs-string">&quot;TEAL&quot;</span>)}</span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc">    tickets = re.search(<span class="hljs-string">r&quot;Tickets:\s*(.*)&quot;</span>, c.cmd(<span class="hljs-string">&quot;index&quot;</span>)).group(<span class="hljs-number">1</span>).split()</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">    filing, active = {}, <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">    <span class="hljs-keyword">for</span> ln <span class="hljs-keyword">in</span> journal.splitlines():</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">        g = re.<span class="hljs-keyword">match</span>(<span class="hljs-string">r&quot;map (AMBER|TEAL)&quot;</span>, ln.strip())</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">        <span class="hljs-keyword">if</span> g:</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">            active = g.group(<span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc">        g = re.<span class="hljs-keyword">match</span>(<span class="hljs-string">r&quot;file (R\d+)&quot;</span>, ln.strip())</span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">        <span class="hljs-keyword">if</span> g:</span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc">            filing[g.group(<span class="hljs-number">1</span>)] = active</span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc">    jobs = {}</span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc">    <span class="hljs-keyword">for</span> t <span class="hljs-keyword">in</span> tickets:</span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc">        g = re.search(<span class="hljs-string">r&quot;receipt=(R\d+) lane=(\w+) start=(0x[0-9a-fA-F]+) &quot;</span></span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc">                      <span class="hljs-string">r&quot;a=(\d+)x(\d+) b=(\d+)x(\d+) preview-signed=(-?\d+)&quot;</span>,</span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc">                      c.cmd(<span class="hljs-string">&quot;log &quot;</span> + t))</span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc">        jobs[t] = <span class="hljs-built_in">dict</span>(receipt=g.group(<span class="hljs-number">1</span>), lane=g.group(<span class="hljs-number">2</span>), start=<span class="hljs-built_in">int</span>(g.group(<span class="hljs-number">3</span>), <span class="hljs-number">16</span>),</span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc">                       a=<span class="hljs-built_in">int</span>(g.group(<span class="hljs-number">4</span>)) * <span class="hljs-built_in">int</span>(g.group(<span class="hljs-number">5</span>)),</span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc">                       b=<span class="hljs-built_in">int</span>(g.group(<span class="hljs-number">6</span>)) * <span class="hljs-built_in">int</span>(g.group(<span class="hljs-number">7</span>)),</span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc">                       preview=<span class="hljs-built_in">int</span>(g.group(<span class="hljs-number">8</span>)))</span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc">    committed = {}</span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">sorted</span>({j[<span class="hljs-string">&quot;receipt&quot;</span>] <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> jobs.values()}):</span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc">        g = re.search(<span class="hljs-string">r&quot;committed=(\w*)&quot;</span>, c.cmd(<span class="hljs-string">&quot;receipt &quot;</span> + r))</span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc">        committed[r] = g.group(<span class="hljs-number">1</span>) <span class="hljs-keyword">if</span> g <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="70"><span class="wu-ln">70</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="71"><span class="wu-ln">71</span><span class="wu-lc">    q1, q2 = [], []</span></span>
+<span class="wu-line" data-line="72"><span class="wu-ln">72</span><span class="wu-lc">    <span class="hljs-keyword">for</span> t, j <span class="hljs-keyword">in</span> jobs.items():</span></span>
+<span class="wu-line" data-line="73"><span class="wu-ln">73</span><span class="wu-lc">        fmap = filing[j[<span class="hljs-string">&quot;receipt&quot;</span>]]</span></span>
+<span class="wu-line" data-line="74"><span class="wu-ln">74</span><span class="wu-lc">        cm = committed[j[<span class="hljs-string">&quot;receipt&quot;</span>]]</span></span>
+<span class="wu-line" data-line="75"><span class="wu-ln">75</span><span class="wu-lc">        total = (j[<span class="hljs-string">&quot;a&quot;</span>] <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;A&quot;</span> <span class="hljs-keyword">in</span> cm <span class="hljs-keyword">else</span> <span class="hljs-number">0</span>) + (j[<span class="hljs-string">&quot;b&quot;</span>] <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;B&quot;</span> <span class="hljs-keyword">in</span> cm <span class="hljs-keyword">else</span> <span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="76"><span class="wu-ln">76</span><span class="wu-lc">        last, end = j[<span class="hljs-string">&quot;start&quot;</span>] + total - <span class="hljs-number">1</span>, j[<span class="hljs-string">&quot;start&quot;</span>] + total</span></span>
+<span class="wu-line" data-line="77"><span class="wu-ln">77</span><span class="wu-lc">        low = last &amp; <span class="hljs-number">0xFFFFFFFF</span></span></span>
+<span class="wu-line" data-line="78"><span class="wu-ln">78</span><span class="wu-lc">        lane = maps[fmap][j[<span class="hljs-string">&quot;lane&quot;</span>]]</span></span>
+<span class="wu-line" data-line="79"><span class="wu-ln">79</span><span class="wu-lc">        mon = maps[fmap][<span class="hljs-string">&quot;MONITOR&quot;</span>]</span></span>
+<span class="wu-line" data-line="80"><span class="wu-ln">80</span><span class="wu-lc">        <span class="hljs-keyword">if</span> last &gt;= <span class="hljs-number">1</span> &lt;&lt; <span class="hljs-number">32</span> <span class="hljs-keyword">and</span> mon[<span class="hljs-number">0</span>] &lt;= low &lt; mon[<span class="hljs-number">1</span>]:</span></span>
+<span class="wu-line" data-line="81"><span class="wu-ln">81</span><span class="wu-lc">            q1.append((t, fmap, end))</span></span>
+<span class="wu-line" data-line="82"><span class="wu-ln">82</span><span class="wu-lc">        <span class="hljs-keyword">if</span> j[<span class="hljs-string">&quot;start&quot;</span>] &lt; <span class="hljs-number">0x80000000</span> &lt;= last <span class="hljs-keyword">and</span> j[<span class="hljs-string">&quot;start&quot;</span>] &gt;= lane[<span class="hljs-number">0</span>] <span class="hljs-keyword">and</span> end &lt;= lane[<span class="hljs-number">1</span>]:</span></span>
+<span class="wu-line" data-line="83"><span class="wu-ln">83</span><span class="wu-lc">            q2.append((t, fmap))</span></span>
+<span class="wu-line" data-line="84"><span class="wu-ln">84</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="85"><span class="wu-ln">85</span><span class="wu-lc">    <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(q1) != <span class="hljs-number">1</span> <span class="hljs-keyword">or</span> <span class="hljs-built_in">len</span>(q2) != <span class="hljs-number">1</span>:</span></span>
+<span class="wu-line" data-line="86"><span class="wu-ln">86</span><span class="wu-lc">        <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;ambiguous, not reporting&quot;</span>); <span class="hljs-keyword">return</span></span></span>
+<span class="wu-line" data-line="87"><span class="wu-ln">87</span><span class="wu-lc">    t, fmap, end = q1[<span class="hljs-number">0</span>]</span></span>
+<span class="wu-line" data-line="88"><span class="wu-ln">88</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(c.cmd(<span class="hljs-string">&quot;report %s %s 0x%x %s&quot;</span> % (t, fmap, end, q2[<span class="hljs-number">0</span>][<span class="hljs-number">0</span>])))</span></span>
+<span class="wu-line" data-line="89"><span class="wu-ln">89</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="90"><span class="wu-ln">90</span><span class="wu-lc">main()</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+78 lines" data-less="show less">+78 lines</button>
+    </figure></div>
+    </details>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">RxR{fcb1e8e4-487e-474a-a0ac-30ee8d5f9bc3}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#reading-the-console">Reading the console</a></li><li><a href="#working-out-preview-signed">Working out &quot;preview-signed&quot;</a></li><li><a href="#the-ledger-packs-only-committed-batches">The ledger packs only committed batches</a></li><li><a href="#two-predicates-one-report-line">Two predicates, one report line</a></li><li><a href="#the-state-regenerates-per-connection">The state regenerates per connection</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="heap-of-secrets.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Heap of Secrets</span></a>
+    <a class="wu-pager-link wu-pager-next" href="robbens.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Robben's</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

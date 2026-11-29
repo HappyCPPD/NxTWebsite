@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Meridian Handoff · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="Twelve forensic questions over an 11 GB Windows E01 image, each pairing a decoy source against the artifact that actually owns the fact - from a sysprep hostname versus an endpoint-agent record to hand-parsed LevelDB stores and an unsaved Notepad tab's CRC-verified edit log." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>meridian-handoff</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Meridian Handoff <span class="page-sub">a 12-question E01 image, decoys beside every answer</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{y00000000_d1d_nova0x_t3ll_y0u_th3_s3cr3T_th3_s3cr3t_th4t_y0u_ar3_a_GOATTTTTTTTTTTTTTTTTTTTTTTTT}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>Eleven gigabytes of E01 across eleven segments, one Windows volume, and a grader on the other
+end that asks twelve questions. No hints, no attempts to spare - every value has to come off the
+evidence itself, never off a guess about what the scenario &quot;probably&quot; looks like.</p>
+<p><code>ewfmount</code> the first segment, <code>mmls</code> the partition table (GPT: MS reserved, EFI, one basic data
+partition at sector 237568), then Sleuth Kit against that offset plus registry parsing out of
+the extracted hives. The file tree, once you ignore <code>Windows</code>/<code>Program Files</code>/OneDrive junk, is
+small: a <code>ProgramData\Meridian</code> tree, a <code>Documents\CorpDev\November Review</code> folder, a deleted
+<code>$R</code>/<code>$I</code> pair in the Administrator&#39;s Downloads, and browser profile directories.</p>
+
+<div class="wu-steps">
+      
+      <div class="wu-steps-nav" role="tablist" aria-label="Steps"><button type="button" class="wu-step-dot" role="tab" aria-selected="true" data-step="0">1</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="1">2</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="2">3</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="3">4</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="4">5</button></div>
+      <div class="wu-steps-body"><section class="wu-step is-current" data-step="0">
+          <h4 class="wu-step-title"><span class="wu-step-num">1/5</span>The asset name is not the hostname</h4>
+          <p><code>ComputerName\ComputerName</code> gives <code>WIN-VE71MI4515Q</code> - the sysprep default, rejected by the
+grader. The authoritative value sits in <code>ProgramData\Meridian\Endpoint\agent.ini</code>:
+<code>asset=FIN-WS17</code>. On an enterprise image, the management-side record beats the OS&#39;s own idea of
+its name - <code>bridge-sync.log</code> confirms it with <code>host=FIN-WS17</code> on its first line.</p>
+
+        </section><section class="wu-step" data-step="1">
+          <h4 class="wu-step-title"><span class="wu-step-num">2/5</span>The archive &quot;nobody touched&quot;</h4>
+          <p><code>bridge-sync.log</code> is seven lines and carries the whole transfer: <code>BoardPacket_2026-11.7z</code>,
+<code>sha256=5af03a69...</code>, three ranged PUTs totalling <strong>156480 bytes</strong> - exactly the size of the
+<code>$R6E2A4.7z</code> in the recycle bin. The <code>$I</code> record (version 2: 8-byte header, 8-byte original size,
+FILETIME) decodes to deletion at <code>2026-11-06T09:26:11Z</code>, path
+<code>C:\Users\Administrator\Downloads\BoardPacket_2026-11.7z</code>.</p>
+
+        </section><section class="wu-step" data-step="2">
+          <h4 class="wu-step-title"><span class="wu-step-num">3/5</span>Which page counts as &quot;the review page&quot;</h4>
+          <p>Edge <code>History</code> has two plausible candidates (<code>board/BR-1187</code> vs <code>review/BR-1187</code>). The <code>urls</code>
+table alone is ambiguous; the <code>downloads</code> table settles it, because Edge records referrer <strong>and</strong>
+tab URL for the fetch - both point at <code>vault.meridian-internal.example/review/BR-1187</code>, matching
+the 156480-byte download.</p>
+
+        </section><section class="wu-step" data-step="3">
+          <h4 class="wu-step-title"><span class="wu-step-num">4/5</span>Two IndexedDB stores, one password</h4>
+          <p>Discord&#39;s <code>AppData\Roaming\discord\IndexedDB</code> and Edge&#39;s ChatGPT conversation store are both
+LevelDB. Reading either with <code>strings</code> gets fragments separated by Snappy copy opcodes - useless
+for reconstructing exact values, so a small SSTable reader (footer, index handle, data blocks,
+Snappy decompress) is worth writing instead of trusting <code>strings</code>. The Discord channel is
+<code>handoff-review</code>, id <code>1162374161009179930</code> (the channel the History-table URL points at,
+<code>...9918</code>, is <code>general</code> - a decoy). The ChatGPT store has a note: &quot;the first word of the packet
+passphrase is Morrow,&quot; plus a memory entry that v3 is the approved baseline and v4 is not. Base64
+of a Discord note fragment gives <code>2716@north</code>.</p>
+
+        </section><section class="wu-step" data-step="4">
+          <h4 class="wu-step-title"><span class="wu-step-num">5/5</span>Join the password pieces correctly</h4>
+          <p><code>Morrow2716@north</code> fails. <code>Morrow-2716@north</code> opens the recovered 7z - tested against the actual
+file rather than guessing a third separator, which is also how I knew to stop trying.</p>
+
+        </section></div>
+      <div class="wu-steps-controls">
+        <button type="button" class="wu-step-prev">&larr; prev</button>
+        <button type="button" class="wu-step-showall">show all</button>
+        <button type="button" class="wu-step-next">next &rarr;</button>
+      </div>
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p><code>LocalState\TabState\*.bin</code> (an unsaved Notepad tab) is a 196-byte artifact that doesn&#39;t match
+the published structure - the byte where a <code>contain_unsaved_data</code> flag should be is <code>0x65</code>
+(ASCII <code>e</code>), so a strict parser errors out on a bool. Don&#39;t force the header to fit; the chunks
+at the end are self-describing, each with its own CRC32 over its own bytes. The last four bytes,
+<code>c7 54 3f 4b</code>, are the <button type="button" class="wu-gloss" data-def="A byte order where the least-significant byte is stored first.">little-endian</button> CRC32 of a record meaning &quot;cursor position 25, two
+deletions, two additions, insert <code>61</code>.&quot; The tab content reads <code>RCP-88310</code>; position 25 is the
+<code>10</code>. Delete those two characters, insert <code>61</code>, and it becomes <code>RCP-88361</code> - the receipt the
+bridge log actually wrote. Someone retyped the delivery receipt from the ticket comment to the
+bridge receipt and never saved it.</p>
+
+    </div>
+<h3 id="the-actual-alteration"><a class="wu-anchor" href="#the-actual-alteration" aria-hidden="true">#</a>The actual alteration</h3>
+<p>Inside the recovered packet: <code>approval-matrix-v4.csv</code> against the v3 baseline, 10,000 rows,
+exactly one differs:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">BR-1187,MER-436,1342.69,GB82 WEST 1234 5698 7654 32   (v3)
+BR-1187,MER-436,1342.69,GB67 BARC 2000 0055 7799 11   (v4)</code></pre>
+      
+    </figure><p>Same supplier, same amount, different destination bank. <code>change-control.txt</code> says routing
+changes need a new approval number, not a same-day edit; <code>readout.txt</code> says keep v3 as the
+signed baseline - so the edit is the fraud and v3 is the truth.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>Hash both files with CRLF line endings intact. Normalising line endings before hashing gives a
+digest that looks fine and grades wrong (<code>v3 cc13b0df...</code>, <code>v4 9831a3c2...</code>).</p>
+
+    </div>
+<p>Initial receipt <code>RCP-88310</code>, final (bridge) receipt <code>RCP-88361</code>.</p>
+<h2 id="result"><a class="wu-anchor" href="#result" aria-hidden="true">#</a>Result</h2>
+<p>Twelve for twelve. Every question had a decoy sitting right next to the real answer - the
+sysprep hostname against the agent record, the board page against the vault page, the visited
+channel against the actual channel in the store, the ticket receipt against the bridge receipt.
+Reading the artifact that <em>owns</em> a fact, rather than the one that merely <em>mentions</em> it, was the
+whole game.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">RxR{y00000000_d1d_nova0x_t3ll_y0u_th3_s3cr3T_th3_s3cr3t_th4t_y0u_ar3_a_GOATTTTTTTTTTTTTTTTTTTTTTTTT}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><ol class="wu-toc-sub"><li><a href="#the-actual-alteration">The actual alteration</a></li></ol><li><a href="#result">Result</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="spare-key.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Spare Key</span></a>
+    <a class="wu-pager-link wu-pager-next" href="graveyard-zoning.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Graveyard Zoning</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

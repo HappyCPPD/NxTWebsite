@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lantern Signals · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A plausible xorshift checker is dead code; the live path XORs input across a socketpair into a forked child whose real validator inverts cleanly once a sign error in the running-counter term is caught via gdb." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>lantern-signals</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Lantern Signals <span class="page-sub">socketpair-and-fork checker behind a decoy xorshift</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{sp3ctr3_l4nt3rn_cur53_850315}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>&quot;A lantern swings on the far side of the river.&quot; A 30 KB statically linked, stripped musl
+x86-64 ELF. One line in, one of two messages out.</p>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">./lantern_signals</span></span>
+<span class="wu-term-line" data-kind="out">A lantern swings on the far side of the river. Signal it.</span>
+<span class="wu-term-line" data-kind="out">signal: [-] Wrong. The lantern goes dark.</span></pre>
+    </div><h2 id="the-checker-that-looks-right-and-isn39t"><a class="wu-anchor" href="#the-checker-that-looks-right-and-isn39t" aria-hidden="true">#</a>The checker that looks right and isn&#39;t</h2>
+<p><code>main</code> (<code>0x401030</code>) <button type="button" class="wu-gloss" data-def="A simple, fast non-cryptographic hash: XOR each input byte into a running value, then multiply by a fixed prime.">FNV-1a</button> hashes a 16-byte constant at <code>0x408020</code>, compares to <code>0xede6c641</code>,
+and jumps to a checker at <code>0x401410</code> on a match. That checker runs xorshift32 (seed
+<code>0xedbd2a0d</code>) over 33 iterations, XORing each input byte against a 33-byte blob and against the
+evolving state - inverting it is a two-line script and produces a perfectly plausible flag:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">RxR{c0ld_s3pulchr3_sc7th3_d2d59c}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>Rejected. Hashing the blob by hand gives <code>0xf4e97924</code>, not <code>0xede6c641</code> - the jump to <code>0x401410</code>
+is never taken at runtime. Same trick, same flavour as Grave Digger: dead checker, planted flag.</p>
+
+    </div>
+<h2 id="the-real-check-socketpair-plus-fork"><a class="wu-anchor" href="#the-real-check-socketpair-plus-fork" aria-hidden="true">#</a>The real check: socketpair plus fork</h2>
+<p>The live branch opens a socketpair and forks. The parent XORs the input with a keystream
+(<code>0x5a + 0xd*i</code>) and writes it across the socket; the child reads it back (the keystream
+cancels, so the child sees the original input) and calls the real validator at <code>0x401470</code>.
+Success is reported only if the child exits 42.</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">acc = 0x21 ^ len(input)                       # forces len == 33
+for i in 0..32:
+    k    = S[(i&amp;7)+8] ^ key_byte[i&amp;7]         # key = 0x909743b39ae9d141
+    acc |= ( (input[i] ^ k) - 0x79*i - S[i+0x11] ) &amp; 0xff
+return acc == 0</code></pre>
+      
+    </figure><p><code>S</code> is the 64 bytes at <code>.data:0x408020</code> (the same table the FNV check hashes). Every term
+depends on a single byte, so it inverts in one pass:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">input[i] = k ^ ((S[i+0x11] + 0x79*i) &amp; 0xff)</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>My first inversion produced unprintable garbage. The culprit was a <code>-0x79*i</code> term I&#39;d read as
+<code>len - 0x79*i</code>, matching what the entry state showed - but missed the <code>xor esi,esi</code> right before
+the loop that zeroes the running counter, leaving just <code>-0x79*i</code>. Instead of guessing a second
+time, I ran the binary under gdb with 33 <code>A</code>s and logged the per-iteration term directly, which
+also caught a second mistake: the 64-bit key is consumed byte-by-byte <button type="button" class="wu-gloss" data-def="A byte order where the least-significant byte is stored first.">little-endian</button> (first byte
+<code>0x41</code>, not <code>0x90</code>). Fixing both, every term comes out zero.</p>
+
+    </div>
+<h2 id="check"><a class="wu-anchor" href="#check" aria-hidden="true">#</a>Check</h2>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">printf 'RxR{sp3ctr3_l4nt3rn_cur53_850315}\n' | ./lantern_signals</span></span>
+<span class="wu-term-line" data-kind="out">A lantern swings on the far side of the river. Signal it.</span>
+<span class="wu-term-line" data-kind="out">signal: [+] The lantern flashes back. That's your flag.</span></pre>
+    </div><p>Under gdb the child exits 42, which is what the parent&#39;s <code>waitpid</code> is actually checking
+(<code>status &amp; 0xff7f == 0x2a00</code>). The decoy flag doesn&#39;t get there.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">RxR{sp3ctr3_l4nt3rn_cur53_850315}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#the-checker-that-looks-right-and-isn39t">The checker that looks right and isn&#39;t</a></li><li><a href="#the-real-check-socketpair-plus-fork">The real check: socketpair plus fork</a></li><li><a href="#check">Check</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="phantom-thread.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Phantom Thread</span></a>
+    <a class="wu-pager-link wu-pager-next" href="grave-digger.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Grave Digger</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

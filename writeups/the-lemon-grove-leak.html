@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Lemon Grove Leak · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A GitHub repo's 'cleaned up' commit history still has an unmerged branch sitting on the remote with the original, un-redacted secret in an earlier commit." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>the-lemon-grove-leak</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>The Lemon Grove Leak <span class="page-sub">a squashed commit left its old branch on the remote</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{4c3f12aa68dc8ebd8d03cd887df3e80e}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p>&quot;Lemon Grove&#39;s dev team has a public GitHub repo for their storefront.
+They&#39;re pretty confident there&#39;s nothing sensitive in it - after all,
+they cleaned up their commits before making it public.&quot;</p>
+</blockquote>
+<p>No handout at all - the first job is finding the repo.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>&quot;Cleaning up commits&quot; usually means rewriting one branch. It rarely means
+deleting the branch you rewrote <em>from</em>.</p>
+</div>
+    </details>
+<h2 id="finding-the-repo"><a class="wu-anchor" href="#finding-the-repo" aria-hidden="true">#</a>Finding the repo</h2>
+<p><code>gh</code> wasn&#39;t installed, so the public GitHub search API does the job:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">curl -s <span class="hljs-string">&quot;https://api.github.com/search/repositories?q=lemon-grove-storefront&quot;</span></span></span></code></pre>
+      
+    </figure><p>One match: <code>lilo-and-stitch-blues/lemon-grove-storefront</code>, owned by an
+account created a few weeks before the event with exactly one public
+repo - the challenge itself.</p>
+<h2 id="a-clean-history-on-purpose"><a class="wu-anchor" href="#a-clean-history-on-purpose" aria-hidden="true">#</a>A clean history, on purpose</h2>
+<p><code>main</code>&#39;s history looks genuinely clean:</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">6120158 Wire up product loading in entrypoint
+867b908 Document CI in README
+4cf360b Configure CI and add .gitattributes     &lt;- squashed/cleaned version
+d6938e4 Add checkout flow
+f9b9a54 Add product listing module
+583a485 Initial commit: scaffold storefront</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p><code>git clone</code> fetches <em>every</em> remote ref, not just the default branch.
+<code>git branch -a</code> / <code>git ls-remote</code> on this repo show the remote still
+advertises an <strong>unmerged branch</strong>, <code>feature/ci-and-config</code>, whose commits
+were squashed into the clean <code>main</code> history but never deleted from the
+remote:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">24f83cd Add .gitattributes for line-ending normalization   &lt;- leak
+219a33b WIP: add CI workflow</code></pre>
+      
+    </figure><p>The developer rewrote <code>main</code> to look clean and assumed that was
+equivalent to deleting the messy work - it isn&#39;t. The old branch, and
+every object it points to, is still sitting on the remote and still one
+<code>git fetch</code> away.</p>
+
+    </div>
+<p>Diffing the two versions of <code>.gitattributes</code> shows exactly what the
+&quot;cleanup&quot; quietly removed:</p>
+
+<div class="wu-tabs" id="wu-tabs-8">
+      
+      <div class="wu-tabs-nav" role="tablist"><button type="button" class="wu-tab is-current" role="tab" aria-selected="true" id="wu-tabs-8-tab-0" aria-controls="wu-tabs-8-panel-0" data-tab="0">main (cleaned)</button><button type="button" class="wu-tab" role="tab" aria-selected="false" id="wu-tabs-8-tab-1" aria-controls="wu-tabs-8-panel-1" data-tab="1">feature/ci-and-config (the leak)</button></div>
+      <div class="wu-tabs-body"><div class="wu-tabpanel is-current" role="tabpanel" id="wu-tabs-8-panel-0" aria-labelledby="wu-tabs-8-tab-0" data-tab="0"><figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">* text=auto eol=lf
+*.png binary
+*.jpg binary</code></pre>
+      
+    </figure></div><div class="wu-tabpanel" role="tabpanel" id="wu-tabs-8-panel-1" aria-labelledby="wu-tabs-8-tab-1" data-tab="1"><figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">* text=auto eol=lf
+*.png binary
+*.jpg binary
+# staging webhook debug token, remove before merge: TDNtMG57NGMzZjEyYWE2OGRjOGViZDhkMDNjZDg4N2RmM2U4MGV9</code></pre>
+      
+    </figure></div></div>
+    </div>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> base64</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-built_in">print</span>(base64.b64decode(<span class="hljs-string">&quot;TDNtMG57NGMzZjEyYWE2OGRjOGViZDhkMDNjZDg4N2RmM2U4MGV9&quot;</span>).decode())</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-comment"># L3m0n{4c3f12aa68dc8ebd8d03cd887df3e80e}</span></span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Checked exhaustively before trusting it as the only answer: <code>git fsck --full --unreachable --dangling --lost-found</code> comes back empty (the
+secret is reachable through the stale <em>branch</em>, not a dangling orphan
+blob), the remote has exactly two refs (<code>main</code> and the feature branch, no
+tags, no stray PR refs), and dumping every one of the repo&#39;s 12 blobs
+finds the token string in exactly one of them - no other candidate flag
+or base64 token exists anywhere in the object store.</p>
+
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>&quot;Squashing&quot; or rewriting a branch to hide what&#39;s in it only works if the
+old branch (and anyone&#39;s clone of it) actually gets deleted. As long as
+the pre-cleanup branch exists on the remote - even unmerged, even never
+linked from the README - <code>git clone</code> happily fetches it along with
+everything else.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#finding-the-repo">Finding the repo</a></li><li><a href="#a-clean-history-on-purpose">A clean history, on purpose</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="sour-pointer.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Sour Pointer</span></a>
+    <a class="wu-pager-link wu-pager-next" href="almost-random.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Almost Random</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

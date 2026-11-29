@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Abyssal Vault · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A grayscale PNG hides a message via Pixel Value Differencing steganography, keyed by a sticky-note bits-per-range table; dozens of bit-plane and deflate-structure theories are ruled out first." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>abyssal-vault</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Abyssal Vault <span class="page-sub">PVD steganography in a deep-sea photo</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{66f6bbb004911616569de0720c5f463b}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>One grayscale PNG (1200x896, 8-bit, mode L) of a bioluminescent deep-sea
+scene, and one sticky-note hint: <code>2, 3, 3, 4, 5, 6</code>. No text, no symbols,
+nothing visibly odd anywhere in the image. This one earns its &quot;this is
+where I lost a lot of time&quot; line - the real technique is clean and
+mechanical, but almost everything else about the file looks suspicious
+enough to chase for hours first.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>Six numbers, one repeated. If a stego scheme needed six numbers, what
+would it need them <em>for</em>?</p>
+</div>
+    </details>
+<h2 id="everything-that-looked-suspicious-and-wasn39t"><a class="wu-anchor" href="#everything-that-looked-suspicious-and-wasn39t" aria-hidden="true">#</a>Everything that looked suspicious and wasn&#39;t</h2>
+<p>Before finding the real channel, basically every classic PNG trick got
+ruled out, carefully and with controls:</p>
+
+<div class="wu-tabs" id="wu-tabs-6">
+      
+      <div class="wu-tabs-nav" role="tablist"><button type="button" class="wu-tab is-current" role="tab" aria-selected="true" id="wu-tabs-6-tab-0" aria-controls="wu-tabs-6-panel-0" data-tab="0">Container / metadata</button><button type="button" class="wu-tab" role="tab" aria-selected="false" id="wu-tabs-6-tab-1" aria-controls="wu-tabs-6-panel-1" data-tab="1">Bit-plane stego</button><button type="button" class="wu-tab" role="tab" aria-selected="false" id="wu-tabs-6-tab-2" aria-controls="wu-tabs-6-panel-2" data-tab="2">The PNG filter channel</button><button type="button" class="wu-tab" role="tab" aria-selected="false" id="wu-tabs-6-tab-3" aria-controls="wu-tabs-6-panel-3" data-tab="3">The deflate &quot;slack&quot; red herring</button></div>
+      <div class="wu-tabs-body"><div class="wu-tabpanel is-current" role="tabpanel" id="wu-tabs-6-panel-0" aria-labelledby="wu-tabs-6-tab-0" data-tab="0"><p>Chunks are just IHDR + 10 IDAT + IEND, all CRCs valid, no tEXt/eXIf/tIME/
+anything. The decompressed IDAT size is exactly <code>896*(1200+1)</code> bytes with
+zero leftover data. The zip around it has no extra fields, no append-
+after-EOCD tricks, nothing in <code>description.txt</code> either. <code>binwalk</code>,
+<code>zsteg</code>, <code>exiftool</code>, <code>stegoveritas</code>, <code>openstego</code> all come back clean.</p>
+</div><div class="wu-tabpanel" role="tabpanel" id="wu-tabs-6-panel-1" aria-labelledby="wu-tabs-6-tab-1" data-tab="1"><p>All 8 bit planes, every bit order, <strong>every possible 6-length cyclic
+sequence of plane indices</strong> (262,144 combinations, including the hint
+literally read as plane positions and every permutation of it), XOR/AND/OR
+combinations of plane subsets, run-length walks keyed off the hint
+numbers as strides - all checked against a control that plants a known
+payload first, to make sure the detector itself works. Zero hits. LSB
+pair imbalance measures ~0.056 (natural), not the ~0 you&#39;d see from
+classic LSB replacement.</p>
+</div><div class="wu-tabpanel" role="tabpanel" id="wu-tabs-6-panel-2" aria-labelledby="wu-tabs-6-tab-2" data-tab="2"><p>896 rows, and the per-row filter choice (Paeth/Up/Sub) matches Pillow&#39;s
+own adaptive-filter heuristic on <strong>896 out of 896</strong> rows. The pixel data
+really is a pristine, unmodified cover image - a Pillow re-save of the
+exact same pixels reproduces the filtered byte stream byte-for-byte.</p>
+</div><div class="wu-tabpanel" role="tabpanel" id="wu-tabs-6-panel-3" aria-labelledby="wu-tabs-6-tab-3" data-tab="3"><p>The one real anomaly: the author&#39;s IDAT zlib stream is 620,062 bytes,
+but compressing the identical filtered data with stock zlib at various
+settings gives sizes from 591,729 to 622,368 - a cluster of candidates
+that never quite lands on 620,062, which looked like ~28 KB of
+suspicious slack. It turned out to be nothing: tracing the actual LZ77
+parse shows it matches <strong>zlib-ng</strong> (the implementation Pillow&#39;s PyPI
+wheels actually ship) at default level 6 on 512,919 of 512,926 emitted
+symbols, with the handful of differences sitting at block boundaries,
+which is just an implementation quirk, not a channel. Hours spent, zero
+payload - but ruling it out with an actual byte-level trace, rather than
+arguing about plausibility, is what finally closed the door on it.</p>
+</div></div>
+    </div>
+<h2 id="the-real-technique-pixel-value-differencing"><a class="wu-anchor" href="#the-real-technique-pixel-value-differencing" aria-hidden="true">#</a>The real technique: Pixel Value Differencing</h2>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p><code>2, 3, 3, 4, 5, 6</code> isn&#39;t a sequence of bit-plane indices at all - it&#39;s the
+<strong>bits-per-range table</strong> for a Pixel Value Differencing (PVD) steganography
+scheme, Wu-Tsai style. Take non-overlapping horizontal pixel pairs in
+row-major order, compute <code>d = |p2 - p1|</code>, and depending on which range <code>d</code>
+falls into, that pair carries a fixed number of secret bits:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">range   0-7    8-15   16-31   32-63   64-127  128-255
+bits     2      3       3       4       5       6</code></pre>
+      
+    </figure><p>A larger pixel-value difference tolerates hiding more bits without the
+visual change becoming noticeable - which is the entire design idea
+behind PVD, and also why six innocuous numbers on a sticky note are
+exactly the parameters the scheme needs.</p>
+
+    </div>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">value = d - range_low          <span class="hljs-comment"># the embedded value within its range</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">bits  = [(value &gt;&gt; (n_k - <span class="hljs-number">1</span> - k)) &amp; <span class="hljs-number">1</span> <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n_k)]   <span class="hljs-comment"># MSB-first</span></span></span></code></pre>
+      
+    </figure><p>Reading every horizontal pair&#39;s bits in order, MSB-first, and packing
+them big-endian starting from bit 0 gives a byte stream that ends in a
+NUL terminator and begins:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">L3m0n{66f6bbb004911616569de0720c5f463b}</code></pre>
+      
+    </figure><figure class="wu-code" data-lines="20">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">from</span> PIL <span class="hljs-keyword">import</span> Image</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">a = np.array(Image.<span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;challenge.png&quot;</span>)).astype(<span class="hljs-built_in">int</span>)</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">ranges = [(<span class="hljs-number">0</span>, <span class="hljs-number">7</span>, <span class="hljs-number">2</span>), (<span class="hljs-number">8</span>, <span class="hljs-number">15</span>, <span class="hljs-number">3</span>), (<span class="hljs-number">16</span>, <span class="hljs-number">31</span>, <span class="hljs-number">3</span>), (<span class="hljs-number">32</span>, <span class="hljs-number">63</span>, <span class="hljs-number">4</span>), (<span class="hljs-number">64</span>, <span class="hljs-number">127</span>, <span class="hljs-number">5</span>), (<span class="hljs-number">128</span>, <span class="hljs-number">255</span>, <span class="hljs-number">6</span>)]</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">flat = a.flatten()</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">p1, p2 = flat[<span class="hljs-number">0</span>::<span class="hljs-number">2</span>], flat[<span class="hljs-number">1</span>::<span class="hljs-number">2</span>]</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">d = np.<span class="hljs-built_in">abs</span>(p2 - p1)</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">bits = []</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> d:</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    <span class="hljs-keyword">for</span> lo, hi, nbits <span class="hljs-keyword">in</span> ranges:</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">        <span class="hljs-keyword">if</span> lo &lt;= x &lt;= hi:</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">            v = x - lo</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">            bits += [(v &gt;&gt; (nbits - <span class="hljs-number">1</span> - k)) &amp; <span class="hljs-number">1</span> <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(nbits)]</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">            <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">by = np.packbits(np.array(bits, np.uint8)).tobytes()</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc"><span class="hljs-built_in">print</span>(by[:by.find(<span class="hljs-string">b&quot;\x00&quot;</span>)].decode())</span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The lesson here isn&#39;t really about PVD specifically - it&#39;s that a hint
+given as &quot;six numbers&quot; deserves to be read as <em>parameters for a named
+technique</em> before it gets treated as coordinates, offsets, or a
+permutation key for something else entirely. Once the scheme had a name
+(Wu-Tsai PVD), the sticky note stopped being ambiguous.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#everything-that-looked-suspicious-and-wasn39t">Everything that looked suspicious and wasn&#39;t</a></li><li><a href="#the-real-technique-pixel-value-differencing">The real technique: Pixel Value Differencing</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="pickled-lemons.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Pickled Lemons</span></a>
+    <a class="wu-pager-link wu-pager-next" href="operation-mirage.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Operation Mirage</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gradient Ghost · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="An integrity manifest's logged norms disagree with the shipped gradients on exactly two retried uploads; the known RNG seed locates the tampered coordinates, and their sign bits (not magnitudes) pack into the AES-128-GCM key that opens the flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>gradient-ghost</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Gradient Ghost <span class="page-sub">federated-learning gradients hiding an AES key in their signs</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-ai">AI</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{gr4d13nts_r3m3mb3r_0cd53a9ba7e8}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>The handout is <code>gradients.npz</code>, <code>training_metadata.json</code>, and <code>encrypted_flag.bin</code>. The
+gradients are a federated-learning run: 8 clients, 4 rounds, a 2-layer MLP, 128 tensors total.
+The metadata says the flag blob is <code>nonce[12] || ciphertext || tag[16]</code>, AES-128-GCM, no AAD -
+so the whole challenge reduces to finding a 16-byte key.</p>
+<p>Two details in the metadata do all the work: an integrity block logging the L2 norm of each
+update <em>before upload</em>, and two ops notes - client_04&#39;s upload was retried during rounds 1 and
+2 (network flap), and a debug build left a key-exchange side channel enabled.</p>
+<h2 id="the-anomaly"><a class="wu-anchor" href="#the-anomaly" aria-hidden="true">#</a>The anomaly</h2>
+<p>The integrity manifest is a free <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button>: every tensor&#39;s shipped norm should match its logged
+norm. 126 of 128 do, to six decimals. The two that don&#39;t are both client_04&#39;s <code>fc1.weight</code>, on
+exactly the retried rounds:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">client_04__round_01__fc1.weight   reported 0.898626   stored 1.010588   (+12.46%)
+client_04__round_02__fc1.weight   reported 0.895678   stored 1.003184   (+12.00%)</code></pre>
+      
+    </figure><p>Something wrote into those two tensors <em>after</em> the client logged them.</p>
+<h2 id="where-the-write-landed"><a class="wu-anchor" href="#where-the-write-landed" aria-hidden="true">#</a>Where the write landed</h2>
+<p>The metadata names the sampler - <code>numpy.random.default_rng(1979290018)</code>, 64 coordinates per
+update. Not hidden, and not a secret: regenerating the first 64 coordinates of a permutation of
+the 2048-element tensor (<code>np.random.default_rng(1979290018).permutation(2048)[:64]</code>) lands
+exactly on the corrupted entries. Their magnitudes sit in a tight <code>|v|</code> band from 0.0501 to
+0.0698, with random signs - the untouched 1984 coordinates look like the advertised Gaussian DP
+noise (sigma ~0.02); the sampled 64 are crammed together near the optimizer&#39;s learning rate,
+drawn to look plausible rather than like noise.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>I spent most of the clock assuming these 64 values were a secure-agg mask I could regenerate
+from the known seed, since that&#39;s what a coordinate sampler is <em>supposed</em> to be. Sliding windows
+of <code>uniform(0.05, 0.07)</code> over 400k draws of the post-permutation stream, element-wise and
+sorted, plus normal and integer-quantised variants - best element-wise match was 0.0115 across a
+range of 0.02, i.e. noise. Gradient inversion was the other time sink, and there&#39;s genuinely
+nothing to invert: the clean tensors are iid Gaussian (std 0.0198 against a metadata sigma of
+0.02, kurtosis 2.87, full rank, round-to-round correlation under 0.05) - synthetic noise, not
+gradients of real client data.</p>
+
+    </div>
+<h2 id="the-values-are-a-carrier"><a class="wu-anchor" href="#the-values-are-a-carrier" aria-hidden="true">#</a>The values are a carrier</h2>
+<p>The magnitudes don&#39;t reproduce from the seed. The <strong>signs</strong> do. Every one of the 64 leaked
+values hands over one bit per coordinate: 64 bits per retried round, two retried rounds, 128
+bits total - exactly one AES-128 key.</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">round 1  1000101111101111000010011100000101000010001100010010111010001011
+round 2  1001101101001111101100101001111100100110111011000001101000010100
+key      8bef09c142312e8b9b4fb29f26ec1a14</code></pre>
+      
+    </figure><p>GCM is authenticated, so the tag is a clean yes/no test - a wrong key throws <code>InvalidToken</code>
+rather than returning garbage:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">RxR{gr4d13nts_r3m3mb3r_0cd53a9ba7e8}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The handout&#39;s &quot;key-exchange side channel&quot; note explains <em>why</em> the bits sit in the signs: if a
+debug build leaks key material into an update it&#39;s supposed to be masking, the sign is the one
+channel a secure-agg mask can&#39;t hide. That reading is inference from the challenge text; what&#39;s
+not inference is that these 128 bits are the only thing in the bundle that authenticates the
+tag, and the &quot;network flap&quot; retry is exactly why there are two contaminated updates - and
+therefore exactly enough bits for one key.</p>
+
+    </div>
+<p><code>solve.py</code> runs the whole chain off the shipped files: metadata seed, sampled coordinates, sign
+bits, key, decrypt.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">RxR{gr4d13nts_r3m3mb3r_0cd53a9ba7e8}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#the-anomaly">The anomaly</a></li><li><a href="#where-the-write-landed">Where the write landed</a></li><li><a href="#the-values-are-a-carrier">The values are a carrier</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="ashes-in-the-water.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Ashes in the Water</span></a>
+    <a class="wu-pager-link wu-pager-next" href="leaky-metadata.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Leaky Metadata</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

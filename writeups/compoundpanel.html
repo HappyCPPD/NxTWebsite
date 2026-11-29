@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CompoundPanel · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="Six feeds share repeated station addresses, but only one board has a green &gt;&gt; cursor. Its flagged row, its terminal (Penn Station) and a ten-value gauge brute force unlock the server-side validator." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>compoundpanel</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>CompoundPanel <span class="page-sub">Find the one live feed on the panel</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-osint">osint</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{7885e3ecc9fd0f848b1f6a10a0998ea3}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<blockquote>
+<p>A mysterious terminal holds more than meets the eye. Explore the displayed feeds, observe the
+unusual patterns, and uncover the hidden clues within the panel.</p>
+</blockquote>
+<p>The instance is a single CRT-styled &quot;TERMINAL LEAK&quot; dashboard, and its typewriter intro gives
+away the whole task if you actually wait for it to finish:</p>
+<blockquote>
+<p>One of these feeds is live. Identify the active feed, read the flagged row, OSINT the terminal
+address, and disengage the interlock to decrypt.</p>
+</blockquote>
+
+<details class="wu-spoiler">
+      <summary>Hint 1</summary>
+      <div class="wu-spoiler-body"><p>Five of the six feeds are dead. Look for one tiny glyph that only one board has.</p>
+</div>
+    </details>
+
+<details class="wu-spoiler">
+      <summary>Hint 2</summary>
+      <div class="wu-spoiler-body"><p>The form&#39;s placeholder for the station code is <code>PEN</code>. That&#39;s less of an example than it looks.</p>
+</div>
+    </details>
+<h2 id="the-panel"><a class="wu-anchor" href="#the-panel" aria-hidden="true">#</a>The panel</h2>
+<p>Three moving parts:</p>
+<ol>
+<li><strong>Interlock switch</strong>: starts ENGAGED (&quot;TRACE SENSOR [ON]&quot;) and &quot;locks the decryption bus&quot;.</li>
+<li><strong>Six feeds, A to F</strong>: photos of an industrial panel, each with a split-flap departure board,
+a gauge, and a green screen showing a street address.</li>
+<li><strong>Decryption form</strong>: posts to <code>/api/validate</code> with an 8-digit board sequence, a 1-digit gauge
+reading, a 3-letter station code and the switch state. All validation is server-side.</li>
+</ol>
+<p>No EXIF, no strings, no stego in the feed images. The clues are purely visual.</p>
+<h2 id="osint-the-addresses"><a class="wu-anchor" href="#osint-the-addresses" aria-hidden="true">#</a>OSINT the addresses</h2>
+<table>
+<thead>
+<tr>
+<th>Feed</th>
+<th>Screen address</th>
+<th>Terminal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>A</td>
+<td><code>EUSTON RD N1 9AL</code></td>
+<td>King&#39;s Cross, London</td>
+</tr>
+<tr>
+<td>B</td>
+<td><code>50 MASSACHUSETTS AVE</code></td>
+<td>Union Station, Washington DC</td>
+</tr>
+<tr>
+<td><strong>C</strong></td>
+<td><code>7TH AVE &amp; W 32ND ST</code></td>
+<td><strong>Penn Station, NYC</strong></td>
+</tr>
+<tr>
+<td>D</td>
+<td><code>89 E 42ND ST</code></td>
+<td>Grand Central, NYC</td>
+</tr>
+<tr>
+<td>E</td>
+<td><code>7TH AVE &amp; W 32ND ST</code></td>
+<td>Penn Station, NYC</td>
+</tr>
+<tr>
+<td>F</td>
+<td><code>89 E 42ND ST</code></td>
+<td>Grand Central, NYC</td>
+</tr>
+</tbody></table>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The addresses repeat: two Penn Stations, two Grand Centrals. The address alone can&#39;t tell you
+which feed is live, and that&#39;s on purpose.</p>
+
+    </div>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>Only <strong>Feed C</strong> has a small green <code>&gt;&gt;</code> cursor to the left of its top row. That&#39;s the &quot;active
+feed&quot;, and the row it points at is the &quot;flagged row&quot;. Everything else comes from that one image.</p>
+
+    </div>
+
+<div class="wu-steps">
+      
+      <div class="wu-steps-nav" role="tablist" aria-label="Steps"><button type="button" class="wu-step-dot" role="tab" aria-selected="true" data-step="0">1</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="1">2</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="2">3</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="3">4</button></div>
+      <div class="wu-steps-body"><section class="wu-step is-current" data-step="0">
+          <h4 class="wu-step-title"><span class="wu-step-num">1/4</span>Board</h4>
+          <p>The flagged top row of Feed C&#39;s split-flap board reads <code>9 1 2 5 4 8 2 5</code>, so
+<strong>board = <code>91254825</code></strong>.</p>
+
+        </section><section class="wu-step" data-step="1">
+          <h4 class="wu-step-title"><span class="wu-step-num">2/4</span>Station</h4>
+          <p>Feed C is Penn Station, so the first 3 letters give <strong><code>PEN</code></strong>, which matches the form&#39;s own hint.</p>
+
+        </section><section class="wu-step" data-step="2">
+          <h4 class="wu-step-title"><span class="wu-step-num">3/4</span>Gauge</h4>
+          <p>The needle sits on the centre tick, and by eye that could be 4 or 5. It&#39;s one digit checked
+server-side, so I tested all ten values instead of squinting harder.</p>
+
+        </section><section class="wu-step" data-step="3">
+          <h4 class="wu-step-title"><span class="wu-step-num">4/4</span>Interlock</h4>
+          <p>Send <code>switch=off</code>. With the trace sensor on, even the right answer won&#39;t decrypt.</p>
+
+        </section></div>
+      <div class="wu-steps-controls">
+        <button type="button" class="wu-step-prev">&larr; prev</button>
+        <button type="button" class="wu-step-showall">show all</button>
+        <button type="button" class="wu-step-next">next &rarr;</button>
+      </div>
+    </div>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">for</span> g <span class="hljs-keyword">in</span> 0 1 2 3 4 5 6 7 8 9; <span class="hljs-keyword">do</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">  curl -sk <span class="hljs-string">&quot;https://&lt;id&gt;.l3m0nctf.xyz/api/validate?board=91254825&amp;gauge=<span class="hljs-variable">$g</span>&amp;station=PEN&amp;switch=off&quot;</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">done</span></span></span></code></pre>
+      
+    </figure><p><code>gauge=5</code> wins:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">json</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-json"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;correct&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;flag&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;L3m0n{7885e3ecc9fd0f848b1f6a10a0998ea3}&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Correct! ...&quot;</span><span class="hljs-punctuation">}</span></span></span></code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Read the briefing before digging. The whole puzzle is restated in plain English in the page
+intro, and the one genuinely ambiguous reading (the gauge) has a keyspace of ten.</p>
+
+    </div>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">L3m0n{7885e3ecc9fd0f848b1f6a10a0998ea3}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#the-panel">The panel</a></li><li><a href="#osint-the-addresses">OSINT the addresses</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="where-am-i.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Where Am I?</span></a>
+    <a class="wu-pager-link wu-pager-next" href="visualize.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">VISUALIZE</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

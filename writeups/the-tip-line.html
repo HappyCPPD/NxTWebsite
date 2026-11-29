@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>THE TIP LINE · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A sealed tip-line register and transcript hide the real flag inside the original caller's own dictation, Vigenere-enciphered with a mid-message key rotation, while a later register entry turns out to be an impostor's plant." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>the-tip-line</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>THE TIP LINE <span class="page-sub">two dictations, only one is the real source</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-misc">misc</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{444bf57d2a2a0b4737426d81447dd77c}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>The Mentalist case files, episode 2, chained directly to episode 1 (Red
+Smile). A sealed archive and the tool to open it: <code>unseal.py</code> derives a
+scrypt key from two things - the evidence seal of the exhibit you
+recovered the name from, and the name the source registered under - and
+only releases the payload if the HMAC checks.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>Two dictations sit in the same file, both claiming to be the same
+caller. Only one of them can be telling the truth about that.</p>
+</div>
+    </details>
+<h2 id="opening-the-sealed-file"><a class="wu-anchor" href="#opening-the-sealed-file" aria-hidden="true">#</a>Opening the sealed file</h2>
+<p><code>tip_line_06-1147.sealed</code> starts with a JSON header naming the two
+inputs it wants: the seal (Red Smile&#39;s flag,
+<code>34ed8ffb576461f4758511b909556c9c</code>) and the name (tent 2&#39;s index card
+from that same recovered photograph, <code>LANTERN MOTH</code>).</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">python3 unseal.py tip_line_06-1147.sealed \</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    --seal 34ed8ffb576461f4758511b909556c9c \</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    --name <span class="hljs-string">&quot;LANTERN MOTH&quot;</span> --out ./_unsealed</span></span></code></pre>
+      
+    </figure><p>That releases <code>call_log.csv</code> (a tip-line call register) and
+<code>transcripts.txt</code> (full dictations for the one caller who spelled out
+letter groups instead of speaking).</p>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The header&#39;s own scrypt cost parameters (<code>n=131072, r=8, p=1</code>) amount to
+about 128 MiB and half a second per attempt - cheap once, but exactly
+expensive enough that you&#39;re meant to cite the correct seal and name
+rather than brute-force them.</p>
+
+    </div>
+<h2 id="the-wrong-turn"><a class="wu-anchor" href="#the-wrong-turn" aria-hidden="true">#</a>The wrong turn</h2>
+<p>The call register&#39;s obvious hit is a SOURCE row, TL-1164A, where a caller
+claims to be the original source and says his earlier groups &quot;were read
+wrong and should be thrown out&quot; - and asks for a reference to go in the
+register: <code>L3m0n{m0th_t0_th3_fl4m3}</code>. It reads exactly like a flag.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>That decoy bounces, and two details sitting right in the same row
+explain why. Its <code>entered_by</code>/<code>entered_at</code> fields are <code>jkeller, 2014-08-02 23:07</code> - eight years after the call&#39;s own timestamp, while
+<em>every other row</em> was entered by the operator who took the call, on the
+day of the call. And the custody log from the previous episode shows
+J. KELLER accessing exhibit 14 at 22:51 that exact same night with
+&quot;Reason: (none entered).&quot; Sixteen minutes later, this row appears in the
+register. It&#39;s the same unattributed access, not a coincidence.</p>
+
+    </div>
+<h2 id="the-real-caller39s-own-transcript"><a class="wu-anchor" href="#the-real-caller39s-own-transcript" aria-hidden="true">#</a>The real caller&#39;s own transcript</h2>
+<p><code>transcripts.txt</code> holds both dictations in full. The register&#39;s framing
+makes TL-1131 (the original call) sound like garbage that TL-1164A
+corrects - exactly backwards.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>TL-1131 is 299 groups of five letters, and its opening is a
+self-identifying crib: the caller states who he is. Decrypting against
+<code>FORTHEAGENTONTHEMARSHCASE</code> reveals a period-9 keystream, and the whole
+opening section decodes cleanly:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">FOR THE AGENT ON THE MARSH CASE AND NOBODY ELSE EVELYN CALLED ME LANTERN
+MOTH I WAS HER SOURCE FOR THE STORY ON THE FACES I WILL SAY THIS ONCE I
+WILL NOT CALL THIS LINE AGAIN AND IF ANYONE CALLS AFTER TONIGHT USING MY
+NAME IT IS NOT ME ... PUT A NOTICE IN THE PERSONAL COLUMN OF THE LODI
+PAPER AND QUOTE THE REFERENCE I GIVE AT THE END AND NOTHING ELSE ...</code></pre>
+      
+    </figure><p>The real source warns the desk, on the night of his own call, that any
+<em>later</em> call using his name is an impostor. TL-1164A is exactly that
+later call - nine days on, claiming to be the same man, telling the desk
+to discard TL-1131, planting a fake reference - and it only entered the
+register in 2014, via the same clerk who&#39;d just accessed the exhibit
+alone. TL-1164A is the plant; TL-1131 is the real source.</p>
+
+    </div>
+<h2 id="recovering-the-reference"><a class="wu-anchor" href="#recovering-the-reference" aria-hidden="true">#</a>Recovering the reference</h2>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>A single-key decode of TL-1131 turns to noise about three-quarters of
+the way through. The caller re-keys partway in, and the tail decodes
+cleanly with the same 9-letter key simply <strong>rotated one position</strong> - a
+detail easy to miss if a decode degrading looks like &quot;wrong key&quot; instead
+of &quot;key changes mid-message.&quot;</p>
+
+    </div>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">... EVELYN NEVER KEPT HER WORK IN THE HOUSE SHE MADE COPIES OF EVERYTHING
+HER NOTES AND HER TAPES AND KEPT THEM IN A RENTED BOX UNDER A NAME THAT
+WAS NOT HER OWN ... ASK FOR THE BOX HELD BY CLARA HOLLOWAY I SPELL IT
+FIRST NAME CHARLIE LIMA ALPHA ROMEO ALPHA SURNAME HOTEL OSCAR LIMA LIMA
+OSCAR WHISKEY ALPHA YANKEE THE REFERENCE REFERENCE BEGINS &lt;...&gt;
+REFERENCE ENDS I AM SORRY ABOUT EVELYN SHE WAS BRAVER THAN I AM XXXX</code></pre>
+      
+    </figure><p>The reference is spelled in NATO phonetics between explicit
+<code>REFERENCE BEGINS</code>/<code>REFERENCE ENDS</code> markers - self-delimiting, so it
+can&#39;t be thrown off by an off-by-one at the key-rotation seam:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">FOUR FOUR FOUR BRAVO FOXTROT FIVE SEVEN DELTA TWO ALPHA TWO ALPHA ZERO
+BRAVO FOUR SEVEN THREE SEVEN FOUR TWO SIX DELTA EIGHT ONE FOUR FOUR
+SEVEN DELTA DELTA SEVEN SEVEN CHARLIE</code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">444BF57D2A2A0B4737426D81447DD77C</code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">L3m0n{444bf57d2a2a0b4737426d81447dd77c}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The message also names who to ask for next: <strong>CLARA HOLLOWAY</strong>, spelled
+out letter by letter in NATO phonetics (<code>CHARLIE LIMA ALPHA ROMEO ALPHA</code>
+/ <code>HOTEL OSCAR LIMA LIMA OSCAR WHISKEY ALPHA YANKEE</code>) - not CURTIS DRAY,
+a name that exists only in the impostor&#39;s planted message and is itself
+the tell that the two calls aren&#39;t the same person.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#opening-the-sealed-file">Opening the sealed file</a></li><li><a href="#the-wrong-turn">The wrong turn</a></li><li><a href="#the-real-caller39s-own-transcript">The real caller&#39;s own transcript</a></li><li><a href="#recovering-the-reference">Recovering the reference</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="chain-of-custody.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">CHAIN OF CUSTODY</span></a>
+    <a class="wu-pager-link wu-pager-next" href="red-smile.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">RED SMILE</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

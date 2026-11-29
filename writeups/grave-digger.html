@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Grave Digger · RedReaper Qualification 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A /proc/self/status TracerPid check feeds a debugger-sensitive constant into the real checker, which sits behind an FNV hash gate that never actually matches the shipped bytes - the decoy branch it guards is bait." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/redreaper-qualification-2026.html">redreaper-qualification-2026</a> <span aria-hidden="true">/</span> <span>grave-digger</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Grave Digger <span class="page-sub">TracerPid-gated XOR chain behind a dead hash check</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">RxR{h4unt_f4ng_l4nt3rn_0414ae}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>&quot;Something was buried here on a night without a moon.&quot; A 34 KB statically linked, stripped musl
+x86-64 ELF.</p>
+<div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">./grave_digger</span></span>
+<span class="wu-term-line" data-kind="out">  _____</span>
+<span class="wu-term-line" data-kind="out"> |R.I.P| The reaper buried something here.</span>
+<span class="wu-term-line" data-kind="out"> |     | Dig it up and say it out loud.</span>
+<span class="wu-term-line" data-kind="out">&nbsp;</span>
+<span class="wu-term-line" data-kind="out">offering: [-] Wrong. Something scratches inside the coffin.</span></pre>
+    </div><p><code>strings</code> surfaces <code>/proc/self/status</code> and <code>TracerPid:</code> right away - the textbook
+self-debugger check, and the first real signal that more than one code path decides &quot;correct.&quot;</p>
+<h2 id="walking-main"><a class="wu-anchor" href="#walking-main" aria-hidden="true">#</a>Walking main</h2>
+<ol>
+<li>Print the banner and <code>offering: </code>.</li>
+<li><code>fopen(&quot;/proc/self/status&quot;)</code>, scan for <code>TracerPid:</code>; nonzero sets <code>bpl = 0x5c</code>, else <code>bpl = 0</code>.</li>
+<li><code>fgets</code> one line, strip the newline, <code>strlen</code> it.</li>
+<li><button type="button" class="wu-gloss" data-def="A simple, fast non-cryptographic hash: XOR each input byte into a running value, then multiply by a fixed prime.">FNV-1a</button> hash 16 bytes at <code>.data:0x409020</code>, compare to <code>0xede6c641</code>.</li>
+<li>Call <code>0x401330</code> or <code>0x4013b0</code> depending on the hash; nonzero return means success.</li>
+</ol>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>Step 4 is the trap. Hashing the shipped blob by hand gives <code>0x38c31d7b</code>, not <code>0xede6c641</code> - the
+well-behaved-looking branch at <code>0x401330</code> is dead code. The comparison that actually runs is
+<code>0x4013b0</code>, and <em>that&#39;s</em> the one that receives <code>bpl</code>. The hash is a decoy, the tidy checker is a
+decoy, and a debugger flips <code>bpl</code> to make you derive a different, wrong string.</p>
+
+    </div>
+<h2 id="the-real-check"><a class="wu-anchor" href="#the-real-check" aria-hidden="true">#</a>The real check</h2>
+<p>Cleaned up, <code>0x4013b0</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">acc = data[0x409030] ^ len(input)          # data[0x409030] == 0x1e == 30
+for i in 0..29:
+    t   = (r10 &gt;&gt; (8*(i&amp;7))) &amp; 0xff
+    acc |= ( (input[i] ^ bpl ^ tbl1[i&amp;7] ^ t)
+             + ( (0 - 0x17*i) - tbl2[i] ) ) &amp; 0xff
+return acc == 0</code></pre>
+      
+    </figure><p><code>tbl1</code> is 8 bytes at <code>0x409028</code>, <code>tbl2</code> is 30 bytes at <code>0x409031</code>, <code>r10 = 0xb65e547a3f81a001</code>.
+The accumulator is a running OR and every term depends on one byte, so it&#39;s fully separable:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">input[i] = (0x17*i + tbl2[i]) &amp; 0xff
+           ^ bpl ^ tbl1[i&amp;7] ^ ((0xb65e547a3f81a001 &gt;&gt; (8*(i&amp;7))) &amp; 0xff)</code></pre>
+      
+    </figure><p>Solving with <code>bpl = 0</code> (untraced):</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">RxR{h4unt_f4ng_l4nt3rn_0414ae}</code></pre>
+      
+    </figure><div class="wu-session">
+      <div class="wu-session-bar">
+        <span class="wu-session-label">session</span>
+        <button type="button" class="wu-session-replay">replay</button>
+      </div>
+      <pre class="wu-session-body"><span class="wu-term-line" data-kind="cmd"><span class="wu-term-prompt">$</span><span class="wu-term-cmd">echo 'RxR{h4unt_f4ng_l4nt3rn_0414ae}' | ./grave_digger</span></span>
+<span class="wu-term-line" data-kind="out">offering: [+] The grave is quiet. That's your flag.</span></pre>
+    </div>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>The dead checker&#39;s own tables (<code>0x407140</code>, <code>0x407160</code>) are perfectly plausible-looking, and
+inverting it for curiosity just gives non-printable garbage - it isn&#39;t a second hidden flag,
+it&#39;s the prize for walking the clean branch. And under a debugger, <code>bpl = 0x5c</code> and the same XOR
+chain yields a different 30-byte string that only a traced/patched build would accept - a clean
+way to hand an automated solver a confident wrong answer.</p>
+
+    </div>
+<p>Solved with <code>objdump -d</code> and hand-reading both candidate checkers; static only, since dynamic
+tracing is exactly what the binary is booby-trapped against.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">RxR{h4unt_f4ng_l4nt3rn_0414ae}</code></pre>
+      
+    </figure>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#walking-main">Walking main</a></li><li><a href="#the-real-check">The real check</a></li><li><a href="#flag">Flag</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="lantern-signals.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Lantern Signals</span></a>
+    <a class="wu-pager-link wu-pager-next" href="heap-of-secrets.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Heap of Secrets</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

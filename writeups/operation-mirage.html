@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Operation Mirage · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A JPEG with its magic bytes, quantization table, and frame height all independently corrupted hides a damaged QR badge and an XOR-obfuscated ZIP appended past EOI." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>operation-mirage</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Operation Mirage <span class="page-sub">triple-corrupted JPEG plus a polyglot ZIP</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-forensics">forensics</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{ch4m3l30n_v4ult_h34d3r_r3p41r_4nd_p0lygl0t_m4st3ry}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A 265,769-byte file that no parser will open - no image viewer, no <code>file</code>
+command, nothing. It&#39;s a JPEG with three defects baked in on purpose: the
+Start-Of-Image magic is punched out, the luma quantization table is
+zeroed, and the frame header claims half the real height. Repairing all
+three exposes a dossier panel, a damaged QR badge, and the exact key
+format for a ZIP hiding past the end of the image.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p><code>file classified.bin</code> won&#39;t tell you what&#39;s wrong, only that something
+is. Walk the JPEG markers by hand.</p>
+</div>
+    </details>
+
+<div class="wu-steps">
+      
+      <div class="wu-steps-nav" role="tablist" aria-label="Steps"><button type="button" class="wu-step-dot" role="tab" aria-selected="true" data-step="0">1</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="1">2</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="2">3</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="3">4</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="4">5</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="5">6</button></div>
+      <div class="wu-steps-body"><section class="wu-step is-current" data-step="0">
+          <h4 class="wu-step-title"><span class="wu-step-num">1/6</span>Step 1: fix the magic bytes</h4>
+          <p>The first four bytes are <code>DE AD BE EF</code> where a JPEG wants
+<code>FF D8 FF E0</code>. Not corruption - a deliberate swap, and once it&#39;s patched
+back the marker walk runs clean: APP0, an APP2 labeled
+<code>CHAMELEON_CIPHER</code>, two DQT segments, and an SOF0 reporting 1280x360.</p>
+
+        </section><section class="wu-step" data-step="1">
+          <h4 class="wu-step-title"><span class="wu-step-num">2/6</span>Step 2: fix the quantization table</h4>
+          <p>The luma DQT is 64 zero bytes declaring table id 5 - not a legal id at
+all, so nothing will decode until it&#39;s replaced. The scan data behind it
+turns out to have come from a <em>flat</em> (near-lossless) quantizer: every
+coefficient 1. Pasting in the standard JPEG table also &quot;works&quot; in the
+sense that it decodes, but leaves the panel text smeared and the QR
+unreadable.</p>
+
+        </section><section class="wu-step" data-step="2">
+          <h4 class="wu-step-title"><span class="wu-step-num">3/6</span>Step 3: fix the frame height</h4>
+          <p>SOF0 claims height 360; the real picture is 720. Patching the height in
+the header reveals the lower half of the frame - the &quot;beyond the frame&quot;
+the description hints at.</p>
+
+        </section><section class="wu-step" data-step="3">
+          <h4 class="wu-step-title"><span class="wu-step-num">4/6</span>Step 4: read the auxiliary token</h4>
+          <p>The APP2 marker&#39;s payload, XORed with <code>0x5A</code>, decodes directly to a
+second secret:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">sp3ctr4l_sh1ft_c4m0ufl4g3</code></pre>
+      
+    </figure>
+        </section><section class="wu-step" data-step="4">
+          <h4 class="wu-step-title"><span class="wu-step-num">5/6</span>Step 5: repair and decode the QR badge</h4>
+          <p>The badge is a 25x25 version-2 QR at 6 px/module, but all three 7x7
+finder patterns are painted in as <strong>solid black squares</strong>, so no off-the-
+shelf QR detector locks onto it. Sampling the module grid by hand,
+writing the canonical finder pattern and separators back over the
+corners, and rendering it clean gives:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">CODENAME: MIRAGE-PHANTOM-9472</code></pre>
+      
+    </figure>
+        </section><section class="wu-step" data-step="5">
+          <h4 class="wu-step-title"><span class="wu-step-num">6/6</span>Step 6: open the appended vault</h4>
+          <p>1552 bytes sit after the real End-Of-Image marker. Its ZIP local-file
+headers carry a mutated signature, <code>43 4D 03 04</code> where <code>50 4B 03 04</code>
+(<code>PK\x03\x04</code>) should be, and the whole blob is XORed with a repeating
+key - the scanned codename. De-XOR it and the mutated signature resolves
+into a normal ZIP: two ZipCrypto-encrypted entries, <code>flag.txt</code> and a
+manifest log. The password is <code>&lt;CODENAME&gt;#&lt;AUX_TOKEN&gt;</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">MIRAGE-PHANTOM-9472#sp3ctr4l_sh1ft_c4m0ufl4g3</code></pre>
+      
+    </figure>
+        </section></div>
+      <div class="wu-steps-controls">
+        <button type="button" class="wu-step-prev">&larr; prev</button>
+        <button type="button" class="wu-step-showall">show all</button>
+        <button type="button" class="wu-step-next">next &rarr;</button>
+      </div>
+    </div>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>The restored dossier panel - found only <em>after</em> grinding through the
+file the hard way - spells out the exact chain used above:</p>
+<figure class="wu-code wu-code-output" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">1. SECURITY BADGE: Tactical matrix damaged. Reconstruct standard 7x7 finder squares
+   on all 3 corners (outer: 7x7, inner: 5x5 white, core: 3x3 black) to scan Codename.
+2. VAULT MASTER KEY: Formatted as: &lt;SCANNED_CODENAME&gt;#&lt;AUX_TOKEN&gt;
+3. AUXILIARY TOKEN: Encrypted stream stored inside JPEG APP2 marker.
+   Decryption cipher: byte ^ 0x5A.
+4. EXFILTRATION VAULT: Container appended past JPEG End-Of-Image (0xFFD9).
+   De-obfuscation key: Repeating XOR using &lt;SCANNED_CODENAME&gt;.
+[!] WARNING: Automated scanners (binwalk/strings) will fail due to polyglot masking.</code></pre>
+      
+    </figure><p>Reading the panel first would have saved most of the work - but finding
+it required repairing the JPEG far enough to see it, which is itself
+most of the challenge.</p>
+
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>With the <em>standard</em> JPEG quantization table instead of the flat one, the
+QR still &quot;renders&quot; - just wrong. It produces confident-looking near-miss
+reads like <code>CODB05M6RHMIRAI%OMHANTOM-9J+J</code>, close enough to the real
+codename that it&#39;s tempting to start guessing characters or trying
+fuzzy matches on it. It&#39;s garbage; the fix is the correct quantization
+table, not a smarter reader.</p>
+<p>Also: don&#39;t brute-force the vault password before reading the panel.
+Rockyou was thrown at this archive early, which was never going to work</p>
+<ul>
+<li>the password is a 44-character mixed-case token with underscores and a
+<code>#</code>, built from two pieces that only exist once you&#39;ve actually repaired
+the image.</li>
+</ul>
+
+    </div>
+
+<details class="wu-spoiler">
+      <summary>Show the full solve script</summary>
+      <div class="wu-spoiler-body"><figure class="wu-code is-collapsible" data-lines="87">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> io, zipfile, numpy <span class="hljs-keyword">as</span> np, cv2, zxingcpp</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">from</span> PIL <span class="hljs-keyword">import</span> Image</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">SRC = <span class="hljs-string">&#x27;classified.bin&#x27;</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">raw = <span class="hljs-built_in">open</span>(SRC, <span class="hljs-string">&#x27;rb&#x27;</span>).read()</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-comment"># 1. SOI magic disguised as DE AD BE EF</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">buf = <span class="hljs-built_in">bytearray</span>(raw)</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">buf[<span class="hljs-number">0</span>:<span class="hljs-number">4</span>] = <span class="hljs-built_in">bytes</span>([<span class="hljs-number">0xFF</span>, <span class="hljs-number">0xD8</span>, <span class="hljs-number">0xFF</span>, <span class="hljs-number">0xE0</span>])</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"><span class="hljs-comment"># 2. luma DQT is zeroed and declares an invalid table id. The scan data came from a</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-comment">#    flat (near-lossless) quantiser, so only a flat table decodes cleanly.</span></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">i = <span class="hljs-number">2</span>; n = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"><span class="hljs-keyword">while</span> i &lt; <span class="hljs-built_in">len</span>(buf) - <span class="hljs-number">1</span>:</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">    m = buf[i+<span class="hljs-number">1</span>]</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">    <span class="hljs-keyword">if</span> m == <span class="hljs-number">0xDA</span>: <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">    L = <span class="hljs-built_in">int</span>.from_bytes(buf[i+<span class="hljs-number">2</span>:i+<span class="hljs-number">4</span>], <span class="hljs-string">&#x27;big&#x27;</span>)</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">    <span class="hljs-keyword">if</span> m == <span class="hljs-number">0xDB</span>:</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">        payload = <span class="hljs-built_in">bytes</span>([<span class="hljs-number">0x00</span> <span class="hljs-keyword">if</span> n == <span class="hljs-number">0</span> <span class="hljs-keyword">else</span> <span class="hljs-number">0x01</span>]) + <span class="hljs-built_in">bytes</span>([<span class="hljs-number">1</span>] * <span class="hljs-number">64</span>)</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">        seg = <span class="hljs-string">b&#x27;\xff\xdb&#x27;</span> + (<span class="hljs-built_in">len</span>(payload) + <span class="hljs-number">2</span>).to_bytes(<span class="hljs-number">2</span>, <span class="hljs-string">&#x27;big&#x27;</span>) + payload</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">        buf[i:i+<span class="hljs-number">2</span>+L] = seg; i += <span class="hljs-built_in">len</span>(seg); n += <span class="hljs-number">1</span>; <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    <span class="hljs-keyword">if</span> m == <span class="hljs-number">0xC0</span>:                       <span class="hljs-comment"># 3. SOF0 says 360, real is 720</span></span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">        buf[i+<span class="hljs-number">5</span>:i+<span class="hljs-number">7</span>] = (<span class="hljs-number">720</span>).to_bytes(<span class="hljs-number">2</span>, <span class="hljs-string">&#x27;big&#x27;</span>)</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    i += <span class="hljs-number">2</span> + L</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">img = np.array(Image.<span class="hljs-built_in">open</span>(io.BytesIO(<span class="hljs-built_in">bytes</span>(buf))).convert(<span class="hljs-string">&#x27;RGB&#x27;</span>))</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc"><span class="hljs-comment"># 4. auxiliary token: APP2 &quot;CHAMELEON_CIPHER&quot;, XOR 0x5A</span></span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">seg = buf[<span class="hljs-number">20</span>:<span class="hljs-number">20</span>+<span class="hljs-number">2</span>+<span class="hljs-number">44</span>]</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">payload = seg[seg.index(<span class="hljs-string">b&#x27;:&#x27;</span>)+<span class="hljs-number">1</span>:]</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">token = <span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-built_in">chr</span>(c ^ <span class="hljs-number">0x5A</span>) <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> payload)</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc"><span class="hljs-comment"># 5. QR badge: the three 7x7 finder patterns are painted solid black. Sample a</span></span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc"><span class="hljs-comment">#    25x25 grid (ver-2 QR, 6 px/module), restore finders and separators, decode.</span></span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">N, X0, Y0, W = <span class="hljs-number">25</span>, <span class="hljs-number">88</span>, <span class="hljs-number">428</span>, <span class="hljs-number">150</span></span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">FIND = np.array([[<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>],[<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">1</span>],[<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,<span class="hljs-number">1</span>],[<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,<span class="hljs-number">1</span>],</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">                 [<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,<span class="hljs-number">1</span>],[<span class="hljs-number">1</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">0</span>,<span class="hljs-number">1</span>],[<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>,<span class="hljs-number">1</span>]], np.uint8)</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">repair</span>(<span class="hljs-params">A</span>):</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">    A = A.copy()</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">    A[<span class="hljs-number">0</span>:<span class="hljs-number">7</span>,<span class="hljs-number">0</span>:<span class="hljs-number">7</span>] = FIND; A[<span class="hljs-number">0</span>:<span class="hljs-number">7</span>,N-<span class="hljs-number">7</span>:N] = FIND; A[N-<span class="hljs-number">7</span>:N,<span class="hljs-number">0</span>:<span class="hljs-number">7</span>] = FIND</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">    A[<span class="hljs-number">7</span>,<span class="hljs-number">0</span>:<span class="hljs-number">8</span>] = <span class="hljs-number">0</span>; A[<span class="hljs-number">7</span>,N-<span class="hljs-number">8</span>:N] = <span class="hljs-number">0</span>; A[<span class="hljs-number">0</span>:<span class="hljs-number">8</span>,<span class="hljs-number">7</span>] = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">    A[N-<span class="hljs-number">8</span>:N,<span class="hljs-number">7</span>] = <span class="hljs-number">0</span>; A[N-<span class="hljs-number">8</span>,<span class="hljs-number">0</span>:<span class="hljs-number">8</span>] = <span class="hljs-number">0</span>; A[<span class="hljs-number">0</span>:<span class="hljs-number">8</span>,N-<span class="hljs-number">8</span>] = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">    <span class="hljs-keyword">return</span> A</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">render</span>(<span class="hljs-params">M, scale=<span class="hljs-number">8</span>, quiet=<span class="hljs-number">4</span></span>):</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">    out = np.ones(((N+<span class="hljs-number">2</span>*quiet)*scale,)*<span class="hljs-number">2</span>, np.uint8) * <span class="hljs-number">255</span></span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N):</span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">        <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N):</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">            <span class="hljs-keyword">if</span> M[r,c]:</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">                out[(quiet+r)*scale:(quiet+r+<span class="hljs-number">1</span>)*scale,</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">                    (quiet+c)*scale:(quiet+c+<span class="hljs-number">1</span>)*scale] = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc">    <span class="hljs-keyword">return</span> out</span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">sample</span>(<span class="hljs-params">ch, ox, oy, frac=<span class="hljs-number">0.34</span></span>):</span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc">    m = W / N; V = np.zeros((N,N), np.float32)</span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N):</span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc">        <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N):</span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc">            cx = X0 + ox + c*m + m/<span class="hljs-number">2</span>; cy = Y0 + oy + r*m + m/<span class="hljs-number">2</span></span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc">            x0 = <span class="hljs-built_in">int</span>(<span class="hljs-built_in">round</span>(cx - m*frac)); x1 = <span class="hljs-built_in">max</span>(x0+<span class="hljs-number">1</span>, <span class="hljs-built_in">int</span>(<span class="hljs-built_in">round</span>(cx + m*frac)))</span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc">            y0 = <span class="hljs-built_in">int</span>(<span class="hljs-built_in">round</span>(cy - m*frac)); y1 = <span class="hljs-built_in">max</span>(y0+<span class="hljs-number">1</span>, <span class="hljs-built_in">int</span>(<span class="hljs-built_in">round</span>(cy + m*frac)))</span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc">            V[r,c] = ch[y0:y1, x0:x1].mean()</span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc">    <span class="hljs-keyword">return</span> V</span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc">codename = <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc"><span class="hljs-keyword">for</span> ch <span class="hljs-keyword">in</span> (cv2.GaussianBlur(img[:,:,<span class="hljs-number">2</span>].astype(np.float32), (<span class="hljs-number">0</span>,<span class="hljs-number">0</span>), <span class="hljs-number">0.8</span>),</span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc">           cv2.cvtColor(img, cv2.COLOR_RGB2GRAY).astype(np.float32)):</span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc">    <span class="hljs-keyword">for</span> oi <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">7</span>):</span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc">        <span class="hljs-keyword">for</span> oj <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">7</span>):</span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc">            V = sample(ch, oi*<span class="hljs-number">0.25</span>, oj*<span class="hljs-number">0.25</span>)</span></span>
+<span class="wu-line" data-line="70"><span class="wu-ln">70</span><span class="wu-lc">            res = zxingcpp.read_barcodes(render(repair((V &lt; <span class="hljs-number">128</span>).astype(np.uint8))),</span></span>
+<span class="wu-line" data-line="71"><span class="wu-ln">71</span><span class="wu-lc">                                          formats=zxingcpp.BarcodeFormat.QRCode,</span></span>
+<span class="wu-line" data-line="72"><span class="wu-ln">72</span><span class="wu-lc">                                          is_pure=<span class="hljs-literal">True</span>, return_errors=<span class="hljs-literal">True</span>)</span></span>
+<span class="wu-line" data-line="73"><span class="wu-ln">73</span><span class="wu-lc">            <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> (res <span class="hljs-keyword">or</span> []):</span></span>
+<span class="wu-line" data-line="74"><span class="wu-ln">74</span><span class="wu-lc">                <span class="hljs-keyword">if</span> x.valid:</span></span>
+<span class="wu-line" data-line="75"><span class="wu-ln">75</span><span class="wu-lc">                    codename = x.text; <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="76"><span class="wu-ln">76</span><span class="wu-lc">            <span class="hljs-keyword">if</span> codename: <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="77"><span class="wu-ln">77</span><span class="wu-lc">        <span class="hljs-keyword">if</span> codename: <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="78"><span class="wu-ln">78</span><span class="wu-lc">    <span class="hljs-keyword">if</span> codename: <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="79"><span class="wu-ln">79</span><span class="wu-lc">value = codename.split(<span class="hljs-string">&#x27;:&#x27;</span>, <span class="hljs-number">1</span>)[<span class="hljs-number">1</span>].strip() <span class="hljs-keyword">if</span> <span class="hljs-string">&#x27;:&#x27;</span> <span class="hljs-keyword">in</span> codename <span class="hljs-keyword">else</span> codename</span></span>
+<span class="wu-line" data-line="80"><span class="wu-ln">80</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="81"><span class="wu-ln">81</span><span class="wu-lc"><span class="hljs-comment"># 6. polyglot vault: bytes past EOI, XOR with the codename, ZipCrypto password</span></span></span>
+<span class="wu-line" data-line="82"><span class="wu-ln">82</span><span class="wu-lc">blob = raw[raw.rfind(<span class="hljs-string">b&#x27;\xff\xd9&#x27;</span>)+<span class="hljs-number">2</span>:]</span></span>
+<span class="wu-line" data-line="83"><span class="wu-ln">83</span><span class="wu-lc">key = value.encode()</span></span>
+<span class="wu-line" data-line="84"><span class="wu-ln">84</span><span class="wu-lc">plain = <span class="hljs-built_in">bytes</span>(b ^ key[i % <span class="hljs-built_in">len</span>(key)] <span class="hljs-keyword">for</span> i, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(blob))</span></span>
+<span class="wu-line" data-line="85"><span class="wu-ln">85</span><span class="wu-lc">zf = zipfile.ZipFile(io.BytesIO(plain))</span></span>
+<span class="wu-line" data-line="86"><span class="wu-ln">86</span><span class="wu-lc">pwd = <span class="hljs-string">f&#x27;<span class="hljs-subst">{value}</span>#<span class="hljs-subst">{token}</span>&#x27;</span>.encode()</span></span>
+<span class="wu-line" data-line="87"><span class="wu-ln">87</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;FLAG:&#x27;</span>, zf.read(<span class="hljs-string">&#x27;flag.txt&#x27;</span>, pwd=pwd).decode().strip())</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+75 lines" data-less="show less">+75 lines</button>
+    </figure></div>
+    </details>
+    </article>
+    
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="abyssal-vault.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Abyssal Vault</span></a>
+    <a class="wu-pager-link wu-pager-next" href="deadlock.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">DEADLOCK</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

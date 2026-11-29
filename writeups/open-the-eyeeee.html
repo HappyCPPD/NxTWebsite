@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OPEN THE EYEEEE!! · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="An emoji wall hides a 5-bit-per-gap zero-width-character payload; peeling a cycling Caesar shift, a redundant byte-pairing layer, and a CBC-style XOR chain recovers the flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>open-the-eyeeee</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>OPEN THE EYEEEE!! <span class="page-sub">zero-width characters between decorative emoji</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{B854D44E8A094FDC52910FB312045672}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A single line of flavor text, followed by a wall of emoji:</p>
+<blockquote>
+<p>&quot;Three steps forward, one letter at a time; let the cycle repeat. The
+other one cooks with citric acid.&quot;</p>
+</blockquote>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">😀​‌‌‌‌🌟​‌​‌‌🎈​​‌‌‌🍀​‌‌​‌🦋​‌‌‌‌🌈​‌‌​‌🎵 ...</code></pre>
+      
+    </figure>
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>&quot;Cooks with citric acid&quot; is a lemon-juice joke - the classic invisible
+ink. What in this text is invisible?</p>
+</div>
+    </details>
+<h2 id="extracting-the-hidden-payload"><a class="wu-anchor" href="#extracting-the-hidden-payload" aria-hidden="true">#</a>Extracting the hidden payload</h2>
+<p>157 emoji cycle through a fixed list of 10 (<code>😀🌟🎈🍀🦋🌈🎵🍉🐼✨</code>), and
+emoji <em>i</em> is always <code>list[i % 10]</code> - purely a separator, carrying zero
+information. Between consecutive emoji sit exactly 5 zero-width
+characters each, drawn from only two code points: U+200B (ZWSP) and
+U+200C (ZWNJ).</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>Reading ZWSP as 0 and ZWNJ as 1, MSB-first, across all 156 gaps gives
+156 five-bit values, every one in the range 1-18. That narrow range -
+never 0, never above 18 - is the first real clue that this isn&#39;t raw
+ASCII or a direct letter mapping.</p>
+
+    </div>
+<h2 id="finding-the-structure"><a class="wu-anchor" href="#finding-the-structure" aria-hidden="true">#</a>Finding the structure</h2>
+<p>A Kasiski-style repeat search on the 156 values finds repeated 3-5 grams
+at distances 24, 36, and 108 - gcd 12 - and the index of coincidence
+peaks at period 12, with period 4 also strong. Splitting into groups of
+4 shows the 3rd value in each group depends entirely on the 1st, and the
+4th on the 2nd: each group of 4 carries only 2 independent values,
+looking like a hex byte stored twice. Fitting
+<code>u2 = ((u0 - a) XOR m) + b</code> finds small offsets and XOR masks
+<code>0xA</code> (high nibble) and <code>0x5</code> (low nibble) - the second byte is the
+first byte XOR <code>0xA5</code>.</p>
+
+<div class="wu-steps">
+      
+      <div class="wu-steps-nav" role="tablist" aria-label="Steps"><button type="button" class="wu-step-dot" role="tab" aria-selected="true" data-step="0">1</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="1">2</button><button type="button" class="wu-step-dot" role="tab" aria-selected="false" data-step="2">3</button></div>
+      <div class="wu-steps-body"><section class="wu-step is-current" data-step="0">
+          <h4 class="wu-step-title"><span class="wu-step-num">1/3</span>Layer 1: the &quot;1, 2, 3&quot; cycling shift</h4>
+          <p>&quot;Three steps forward, one letter at a time; let the cycle repeat&quot; is the
+cipher&#39;s own instructions. Subtracting <code>(i % 3) + 1</code> from every value
+turns all 156 values into clean hex nibbles (0-15) - which also explains
+the 1..18 range (15 + 3 is exactly the observed maximum), and why Kasiski
+found period 12 (a period-3 shift layered onto groups of 4 values).</p>
+
+        </section><section class="wu-step" data-step="1">
+          <h4 class="wu-step-title"><span class="wu-step-num">2/3</span>Layer 2: redundant byte pairs</h4>
+          <p>The 156 nibbles form 78 bytes, pairing into 39 <code>(x, x XOR 0xA5)</code> pairs.
+The relationship holds for all 39 pairs without exception - the second
+byte of each pair is pure redundancy, there to confirm the first.</p>
+
+        </section><section class="wu-step" data-step="2">
+          <h4 class="wu-step-title"><span class="wu-step-num">3/3</span>Layer 3: chained XOR</h4>
+          <p>Taking <code>c = x XOR 0xA5</code> for the first byte of each pair gives <code>c[0] = &#39;L&#39;</code>
+immediately. Checking against the known <code>L3m0n{</code> prefix shows
+<code>c[1] XOR c[0] = &#39;3&#39;</code> and <code>c[2] XOR c[1] = &#39;m&#39;</code> - CBC-style chaining:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">p[0] = c[0]
+p[i] = c[i] XOR c[i-1]</code></pre>
+      
+    </figure><p>This decodes cleanly all the way to the closing brace.</p>
+
+        </section></div>
+      <div class="wu-steps-controls">
+        <button type="button" class="wu-step-prev">&larr; prev</button>
+        <button type="button" class="wu-step-showall">show all</button>
+        <button type="button" class="wu-step-next">next &rarr;</button>
+      </div>
+    </div>
+<figure class="wu-code" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> json</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">d = json.load(<span class="hljs-built_in">open</span>(<span class="hljs-string">&#x27;challenge.json&#x27;</span>))[<span class="hljs-string">&#x27;description&#x27;</span>]</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">bits = <span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-string">&#x27;0&#x27;</span> <span class="hljs-keyword">if</span> ch == <span class="hljs-string">&#x27;​&#x27;</span> <span class="hljs-keyword">else</span> <span class="hljs-string">&#x27;1&#x27;</span> <span class="hljs-keyword">for</span> ch <span class="hljs-keyword">in</span> d <span class="hljs-keyword">if</span> ch <span class="hljs-keyword">in</span> <span class="hljs-string">&#x27;​‌&#x27;</span>)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">v = [<span class="hljs-built_in">int</span>(bits[i:i+<span class="hljs-number">5</span>], <span class="hljs-number">2</span>) <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(bits), <span class="hljs-number">5</span>)]        <span class="hljs-comment"># 156 values</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">n = [x - (i % <span class="hljs-number">3</span> + <span class="hljs-number">1</span>) <span class="hljs-keyword">for</span> i, x <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(v)]                   <span class="hljs-comment"># undo 1,2,3 shift cycle</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">b = <span class="hljs-built_in">bytes</span>(n[i]*<span class="hljs-number">16</span> + n[i+<span class="hljs-number">1</span>] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(n), <span class="hljs-number">2</span>))         <span class="hljs-comment"># 39 pairs (x, x^0xA5)</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-keyword">assert</span> <span class="hljs-built_in">all</span>(b[i] ^ b[i+<span class="hljs-number">1</span>] == <span class="hljs-number">0xA5</span> <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(b), <span class="hljs-number">2</span>))</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">c = [x ^ <span class="hljs-number">0xA5</span> <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> b[<span class="hljs-number">0</span>::<span class="hljs-number">2</span>]]</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-built_in">bytes</span>([c[<span class="hljs-number">0</span>]] + [c[i] ^ c[i-<span class="hljs-number">1</span>] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">1</span>, <span class="hljs-built_in">len</span>(c))]).decode())</span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">L3m0n{B854D44E8A094FDC52910FB312045672}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>Treating each value as a direct letter mapping (A1Z26, Bacon cipher,
+Caesar or Vigenere mod 26, generic substitution solvers) all fail
+completely - the values are shifted hex nibbles, not letters, and their
+English-looking frequency skew is a side effect of hex-encoding ASCII
+text, not an actual substitution cipher over the alphabet. Reading the
+bitstream directly as 5/6/7/8-bit ASCII also fails, since the cycling
+shift has to be removed <em>before</em> the bytes mean anything at all - a
+strong early signal to look for a scoring function that discriminates
+real structure from noise before trusting any one interpretation.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#extracting-the-hidden-payload">Extracting the hidden payload</a></li><li><a href="#finding-the-structure">Finding the structure</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="snipsnip.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">SnipSnip</span></a>
+    <a class="wu-pager-link wu-pager-next" href="jarvis-override.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Jarvis Override</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

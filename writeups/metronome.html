@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Metronome · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="A ptrace-self-tracing ELF gates a decrypted record behind a 4-round Feistel licence check whose round keys hash the binary's own code; full static inversion recovers both the licence and the flag." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>metronome</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>Metronome <span class="page-sub">anti-debug Feistel licence, keys from its own code</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-rev">rev</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{it_ticks_because_it_watches_itself_3087}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p>A stripped, non-PIE ELF asks for a 16-character &quot;chassis licence&quot; and
+only prints a calibration record - which holds the flag - if it checks
+out. The check is a four-round Feistel network over two <button type="button" class="wu-gloss" data-def="A byte order where the least-significant byte is stored first.">little-endian</button>
+<code>u64</code>s, with a splitmix64 finalizer as the round function and round keys
+derived from a hash of the binary&#39;s own code.</p>
+
+<details class="wu-spoiler">
+      <summary>Hint</summary>
+      <div class="wu-spoiler-body"><p>If attaching a debugger makes the binary immediately bail with an error
+message, it&#39;s checking for you. Go static instead.</p>
+</div>
+    </details>
+<h2 id="no-tracer-allowed"><a class="wu-anchor" href="#no-tracer-allowed" aria-hidden="true">#</a>No tracer allowed</h2>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">$ ltrace -e strcmp ./metronome AAAAAAAAAAAAAAAA
+METRONOME: escapement fault</code></pre>
+      
+    </figure><p>That&#39;s <code>ptrace(PTRACE_TRACEME)</code> at the top of <code>main</code> - the binary
+refuses to run under any tracer at all, so there&#39;s no dynamic shortcut.
+Static analysis from here on.</p>
+<h2 id="mapping-the-functions"><a class="wu-anchor" href="#mapping-the-functions" aria-hidden="true">#</a>Mapping the functions</h2>
+<p><code>main</code> copies <code>argv[1]</code> into a buffer, strips the newline, and requires
+exactly 16 characters, then calls <code>keygen</code> (fills four round keys) and
+<code>check</code> (returns nonzero on a good licence); on success it calls a
+printer that decrypts and prints the record.</p>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p><code>keygen</code> hashes a <em>fixed window of its own code</em> with an <button type="button" class="wu-gloss" data-def="A simple, fast non-cryptographic hash: XOR each input byte into a running value, then multiply by a fixed prime.">FNV-1a</button> variant,
+so the resulting hash is a constant baked into the binary - not
+something that depends on runtime state. There&#39;s also an <code>rdtsc</code> delta
+check right after it: if a single run takes more than 50 million cycles,
+the hash gets XORed with a garbage constant. That&#39;s purely an
+anti-single-stepping trick - at normal execution speed the branch never
+fires, so the keys are deterministic and recoverable without ever
+running the binary.</p>
+
+    </div>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The key-generation loop runs <code>rcx += 0x6a09e667f3bcc909</code> until
+<code>rcx == 0xa827999fcef32424</code>. Reading that target value as a byte count
+made no sense against four round keys. It&#39;s actually
+<code>0xa827999fcef32424 / 0x6a09e667f3bcc909 (mod 2^64)</code> - and since the
+step is odd (invertible mod 2^64), that division resolves cleanly to
+exactly <strong>4</strong>. Four round keys, matching four Feistel rounds.</p>
+
+    </div>
+<p><code>check</code> loads <code>A = lic[0:8]</code> and <code>B = lic[8:16]</code> as little-endian <code>u64</code>s
+and runs four rounds of <code>(A, B) -&gt; (B, A ^ mix(B, k_i))</code>, where <code>mix</code> is
+a splitmix64 finalizer with rotations instead of shifts:</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">mix</span>(<span class="hljs-params">a, b</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    z = (a + b) &amp; M</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    z = (z * <span class="hljs-number">0x9e3779b97f4a7c15</span>) &amp; M</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    z ^= rol(z, <span class="hljs-number">29</span>)</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    z = (z * <span class="hljs-number">0xbf58476d1ce4e5b9</span>) &amp; M</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    <span class="hljs-keyword">return</span> (z ^ rol(z, <span class="hljs-number">32</span>)) &amp; M</span></span></code></pre>
+      
+    </figure><p>It accepts when the final <code>(A, B)</code> matches a fixed 16-byte target in
+<code>.rodata</code>. Every round is invertible - this is a cipher, not a hash - so
+the licence is just the inverse chain run on that target.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The success format string looked, at a glance, like two separate
+strings: <code>&quot;METRONOME: licence accepted\n&quot;</code> and something else. It&#39;s
+actually one single string, <code>&quot;METRONOME: licence accepted\n%s\n&quot;</code>. The
+record isn&#39;t printed somewhere else in the binary - the <code>%s</code> <em>is</em> the
+record, decrypted at runtime right before this <code>printf</code>.</p>
+
+    </div>
+<h2 id="recovering-the-licence-and-decrypting-the-record"><a class="wu-anchor" href="#recovering-the-licence-and-decrypting-the-record" aria-hidden="true">#</a>Recovering the licence and decrypting the record</h2>
+<p>Inverting the Feistel chain gives 16 printable bytes:
+<code>QJGF5CBFPQ-BN4Q6</code> - a strong sign this is the intended gate, not a
+decoy (garbage input would invert to garbage bytes). The printer then
+seeds a rolling hash with the licence string and uses it as an
+xorshift64* state to generate a keystream, which XORs byte-wise against
+a 137-byte ciphertext blob in <code>.rodata</code>:</p>
+<figure class="wu-code" data-lines="14">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">decrypt_record</span>(<span class="hljs-params">lic, data</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    state = str_hash(lic)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    blob = data[<span class="hljs-number">0x20c0</span>:<span class="hljs-number">0x20c0</span> + <span class="hljs-number">137</span>]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    out, word = <span class="hljs-built_in">bytearray</span>(), <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i, c <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(blob):</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">        <span class="hljs-keyword">if</span> i % <span class="hljs-number">8</span> == <span class="hljs-number">0</span>:</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">            x = state</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">            x ^= x &gt;&gt; <span class="hljs-number">12</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">            x ^= (x &lt;&lt; <span class="hljs-number">25</span>) &amp; M</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">            x ^= x &gt;&gt; <span class="hljs-number">27</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">            state = x &amp; M</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">            word = (x * <span class="hljs-number">0x2545f4914f6cdd1d</span>) &amp; M</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">        out.append(c ^ ((word &gt;&gt; ((i % <span class="hljs-number">8</span>) * <span class="hljs-number">8</span>)) &amp; <span class="hljs-number">0xff</span>))</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(out)</span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">[*] licence = QJGF5CBFPQ-BN4Q6
+TIMING RACK CALIBRATION RECORD
+chassis licence accepted, escapement nominal
+vendor token: L3m0n{it_ticks_because_it_watches_itself_3087}</code></pre>
+      
+    </figure>
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>Confirmed by running the actual binary with the recovered licence (no
+tracer attached this time) and getting the identical output. The flag
+string doesn&#39;t exist anywhere in the binary as plaintext - it&#39;s
+genuinely decrypted using the licence as a key, not sitting in <code>.rodata</code>
+waiting to be grepped. The token itself is a wink at the ptrace
+self-trace at the top of <code>main</code>: the thing ticks because it watches
+itself.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#no-tracer-allowed">No tracer allowed</a></li><li><a href="#mapping-the-functions">Mapping the functions</a></li><li><a href="#recovering-the-licence-and-decrypting-the-record">Recovering the licence and decrypting the record</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="emulason.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">emulaSON</span></a>
+    <a class="wu-pager-link wu-pager-next" href="pressure-cooker.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">PRESSURE COOKER</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>

@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Vantage Signal · L3m0n CTF 2026 writeup · NXT_CTFS</title>
+<meta name="description" content="Six classic ciphers (Polybius, Vigenere, Atbash, XOR, null cipher, affine) each decode a fragment; an acrostic in the surrounding text gives a shift amount to apply to the joined result." />
+<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
+<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
+<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
+<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
+<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+
+<nav class="nav" id="nav">
+  <div class="container nav-inner">
+    <div class="nav-id">
+      <a href="../index.html#top" class="brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span class="brand-name">NXT_CTFS</span>
+      </a>
+    </div>
+    <div class="nav-links">
+      <a href="../writeups.html" class="is-active">writeups</a>
+      <a href="../index.html#team">team</a>
+      <a href="../index.html#shell">try a box</a>
+      <a href="../index.html#join">join</a>
+    </div>
+    <div class="nav-cta">
+      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
+      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="../writeups.html">writeups</a>
+    <a href="../index.html#team">team</a>
+    <a href="../index.html#shell">try a box</a>
+    <a href="../index.html#join">join</a>
+  </div>
+</nav>
+
+<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
+  <main class="page-main container" id="top">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/l3m0n-ctf-2026.html">l3m0n-ctf-2026</a> <span aria-hidden="true">/</span> <span>the-vantage-signal</span></nav>
+
+  <header class="page-head">
+    
+    <div class="page-head-body">
+      <h1>The Vantage Signal <span class="page-sub">six ciphers join into one hex string</span></h1>
+      <div class="page-meta"><span class="wu-cat wu-cat-crypto">crypto</span></div>
+      
+      <div class="wu-flagrow">
+        <span class="wu-flagrow-k">flag</span>
+        <code id="wuFlag">L3m0n{544a32937e725883092952efe86ba8b9}</code>
+        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
+      </div>
+    </div>
+  </header>
+
+    <div class="wu-layout">
+    <article class="wu-article">
+<p><code>challenge.txt</code> is a fake transmission log: six ciphertext &quot;voices,&quot; a
+metadata block holding keys, and a closing hint about a seventh voice you
+get &quot;by noticing what this report already told you about itself.&quot; Every
+voice uses the same 36-symbol alphabet, <code>a-z</code> then <code>0-9</code> (a=0 ... z=25,
+0=26 ... 9=35).</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>There&#39;s also a base64 &quot;integrity tag&quot; sitting right there in the log that
+decodes to <code>CTF{NOT_THE_REAL_FLAG_KEEP_LOOKING}</code>. It&#39;s a decoy, and the
+wrong flag format is the first tell - this event uses <code>L3m0n{...}</code>.</p>
+
+    </div>
+<h2 id="decoding-the-six-voices"><a class="wu-anchor" href="#decoding-the-six-voices" aria-hidden="true">#</a>Decoding the six voices</h2>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Ciphertext</th>
+<th>Cipher</th>
+<th>Key (where it&#39;s hidden)</th>
+<th>Plaintext</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td><code>66 88 65 99 77 65 15</code></td>
+<td>6x6 Polybius, (row, col), 1-indexed</td>
+<td>none</td>
+<td><code>988e</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>LNEFU</code></td>
+<td>Vigenere mod 36</td>
+<td><code>orbit</code></td>
+<td><code>76d7b</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>18DA77CF6</code></td>
+<td>Atbash over all 36 symbols (x -&gt; 35-x)</td>
+<td>none</td>
+<td><code>ib69cc74d</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>1c4e13</code></td>
+<td>XOR hex bytes</td>
+<td>noise floor <code>0x2A</code></td>
+<td><code>6d9</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>HBR6OIGIF1CJFNOIB9MC0O2A</code></td>
+<td>null cipher, every 4th symbol</td>
+<td>&quot;start counting at four&quot;</td>
+<td><code>6ijica</code></td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>72S7X</code></td>
+<td>affine E(x)=5x+8 mod 36</td>
+<td>a=5, b=8, 5^-1 = 29 (mod 36)</td>
+<td><code>fecfd</code></td>
+</tr>
+</tbody></table>
+
+<div class="wu-admon wu-admon-insight">
+      <p class="wu-admon-h">Insight</p>
+      <p>Each voice&#39;s key is hidden in the flavor text rather than handed to you
+directly:</p>
+<ul>
+<li><strong>Voice 1:</strong> a 6x6 Polybius grid leaves exactly three pairs (88, 99, 77)
+off-grid, matching the analyst&#39;s own note about static - confirms the
+grid size rather than needing a brute force.</li>
+<li><strong>Voice 2:</strong> the metadata block&#39;s &quot;seed&quot; doesn&#39;t decode anything. The
+real key is a grammatically broken sentence in the log body - &quot;as
+though it were orbit a key&quot; doesn&#39;t parse as English, which is the
+point: the odd word <em>is</em> the Vigenere key, <code>orbit</code>.</li>
+<li><strong>Voice 5:</strong> &quot;start counting at four&quot; means positions 4, 8, 12... (1-
+indexed), giving exactly 6 symbols. The 0-indexed reading (positions
+4, 8, ...) gives only 5 and gets ruled out by the length check later.</li>
+</ul>
+
+    </div>
+<p>Joined in order, no separator (per the log&#39;s own assembly note):</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">988e76d7bib69cc74d6d96ijicafecfd    (32 characters)</code></pre>
+      
+    </figure><h2 id="the-seventh-voice-is-an-instruction-not-more-ciphertext"><a class="wu-anchor" href="#the-seventh-voice-is-an-instruction-not-more-ciphertext" aria-hidden="true">#</a>The seventh voice is an instruction, not more ciphertext</h2>
+<p>&quot;Read it again, from the top, and count only what stands at the front of
+the room.&quot; The first letters of the log&#39;s four paragraphs spell
+<strong>V</strong>antage, <strong>O</strong>fficers, <strong>I</strong>nstruments, <strong>D</strong>eep -&gt; <code>VOID</code>.</p>
+
+<div class="wu-admon wu-admon-pitfall">
+      <p class="wu-admon-h">Pitfall</p>
+      <p>The natural first move is to append <code>VOID</code> to the joined string in every
+combination - <code>...VOID</code>, <code>_VOID</code>, <code>void</code>, prefix, suffix. All of them get
+rejected, because <code>VOID</code> isn&#39;t text to add to the flag at all. The word
+to pay attention to is <strong>count</strong>: its <em>length</em>, 4, is the actual payload</p>
+<ul>
+<li>a shift amount, not a string.</li>
+</ul>
+
+    </div>
+<p>Confirming evidence, before committing to the shift:</p>
+<ul>
+<li>The joined string is exactly 32 characters - the same length as an MD5
+hex digest, matching this event&#39;s flag format and this author&#39;s sibling
+challenges.</li>
+<li>It only uses the symbols <code>a-j</code> and <code>4-9</code> - a contiguous 16-symbol window
+of the 36-symbol alphabet, with no <code>0-3</code> and nothing from <code>k-z</code>. That&#39;s
+exactly what hex digits look like after a forward shift of 4.</li>
+<li>Shifting back by 4 is the <em>only</em> single shift that turns all 32
+characters into valid hex, and the alternate (0-indexed) reading of
+voice 5 can&#39;t be made hex by any shift at all - which also rules that
+reading out retroactively.</li>
+</ul>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">988e76d7bib69cc74d6d96ijicafecfd  - 4 (mod 36)
+= 544a32937e725883092952efe86ba8b9</code></pre>
+      
+    </figure><p><code>L3m0n{544a32937e725883092952efe86ba8b9}</code></p>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Note</p>
+      <p>What nearly went wrong: trying to &quot;fix&quot; individual voices to look more
+like hex (reading <code>i</code> as <code>1</code>, <code>o</code> as <code>0</code>) instead of trusting that they&#39;d
+already decoded correctly. The real signal was in the joined string&#39;s
+<em>character distribution</em> - a 16-symbol-wide slice of the alphabet is a
+strong hint that the whole thing is shifted hex, well before you know the
+shift amount.</p>
+
+    </div>
+    </article>
+    <nav class="wu-toc" aria-label="On this page">
+        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
+        <p class="wu-toc-h">On this page</p>
+        <ol><li><a href="#decoding-the-six-voices">Decoding the six voices</a></li><li><a href="#the-seventh-voice-is-an-instruction-not-more-ciphertext">The seventh voice is an instruction, not more ciphertext</a></li></ol>
+      </nav>
+  </div>
+
+  <nav class="wu-pager" aria-label="More writeups">
+    <a class="wu-pager-link wu-pager-prev" href="sherubhai.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">SheruBhai</span></a>
+    <a class="wu-pager-link wu-pager-next" href="steal-a-brainrot.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Steal a Brainrot</span></a>
+  </nav>
+</main>
+
+<footer class="footer container">
+  <div class="footer-grid">
+    <div>
+      <a href="../index.html#top" class="footer-brand">
+        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
+        <span>NXT_CTFS</span>
+      </a>
+      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Connect</h4>
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
+    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=f4895203"></script>
+</body>
+</html>
