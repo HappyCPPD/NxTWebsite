@@ -143,7 +143,7 @@ export function renderCodeFigure(code, infostring, opts = {}) {
       <figcaption>
         ${titleHtml}
         <span class="wu-code-lang">${langLabel}</span>
-        <button type="button" class="wu-copy" data-copy="#${id}" aria-label="Copy code">copy</button>
+        <button type="button" class="wu-copy" data-copy="#${id}" aria-label="Copy code">Copy</button>
       </figcaption>
       <pre id="${id}"><code class="language-${esc(lang || 'text')}">${bodyHtml}</code></pre>
       ${collapsible ? `<button type="button" class="wu-code-more" aria-expanded="false" data-more="+${lineCount - 12} lines" data-less="show less">+${lineCount - 12} lines</button>` : ''}
@@ -161,8 +161,8 @@ function renderSession(body) {
   });
   return `<div class="wu-session">
       <div class="wu-session-bar">
-        <span class="wu-session-label">session</span>
-        <button type="button" class="wu-session-replay">replay</button>
+        <span class="wu-session-label">Session</span>
+        <button type="button" class="wu-session-replay">Replay</button>
       </div>
       <pre class="wu-session-body">${rows.join('\n')}</pre>
     </div>`;
@@ -173,6 +173,15 @@ function renderSession(body) {
 const ADMON_LABEL = { insight: 'Insight', pitfall: 'Pitfall', note: 'Note' };
 
 function renderAdmonition(node, ctx) {
+  if (node.name === 'pitfall') {
+    /* Pitfalls read as a signed note from the team: "Where we lost time". */
+    const lead = node.arg ? `<p><strong>${esc(node.arg)}</strong></p>` : '';
+    return `<aside class="note" data-spoil="solution">
+      <h3>Where we lost time</h3>
+      ${lead}${ctx.renderChildren(node.children)}
+      <span class="by"><img src="../images/brand/logo-96.webp" alt="" width="24" height="24" />Note from the team</span>
+    </aside>`;
+  }
   const label = ADMON_LABEL[node.name] || node.name;
   return `<div class="wu-admon wu-admon-${node.name}">
       <p class="wu-admon-h">${esc(node.arg) || label}</p>
@@ -180,12 +189,47 @@ function renderAdmonition(node, ctx) {
     </div>`;
 }
 
+const HINT_RE = /^hint(?:\s+\d+)?$/i;
+const isHint = (n) => n.type === 'directive' && n.name === 'spoiler' && HINT_RE.test((n.arg || '').trim());
+
 function renderSpoiler(node, ctx) {
   const summary = node.arg ? esc(node.arg) : 'Reveal';
   return `<details class="wu-spoiler">
       <summary>${summary}</summary>
       <div class="wu-spoiler-body">${ctx.renderChildren(node.children)}</div>
     </details>`;
+}
+
+/* Consecutive "::: spoiler Hint N" blocks become one ladder. Plain <details>,
+ * so it works without JS; js/writeup.js makes hint N+1 wait for hint N. */
+function renderHintLadder(node, ctx) {
+  const items = node.children.map((h, i) => `<details class="wu-hint">
+        <summary><span>Hint ${i + 1}</span><span class="act"></span></summary>
+        <div class="wu-spoiler-body">${ctx.renderChildren(h.children)}</div>
+      </details>`);
+  return `<div class="hints" data-spoil="hints">
+      <p class="hints-h">Hints</p>
+      ${items.join('\n      ')}
+    </div>`;
+}
+
+/* Merge runs of adjacent hint spoilers (whitespace-only text between them is
+ * ignored) into synthetic "hintladder" nodes, recursively. */
+function groupHints(nodes) {
+  const out = [];
+  let run = null;
+  for (const n of nodes) {
+    if (isHint(n)) {
+      if (!run) { run = { type: 'directive', name: 'hintladder', arg: '', children: [] }; out.push(run); }
+      run.children.push(n);
+      continue;
+    }
+    if (n.type === 'text' && !n.raw.trim() && run) continue;
+    run = null;
+    if (n.type === 'directive' && n.children) n.children = groupHints(n.children);
+    out.push(n);
+  }
+  return out;
 }
 
 const FENCE_RE = /^(`{3,}|~{3,})([^\n]*)\n([\s\S]*?)\n\1[ \t]*$/m;
@@ -242,9 +286,9 @@ function renderSteps(node, ctx) {
       <div class="wu-steps-nav" role="tablist" aria-label="Steps">${dots}</div>
       <div class="wu-steps-body">${panels}</div>
       <div class="wu-steps-controls">
-        <button type="button" class="wu-step-prev">&larr; prev</button>
-        <button type="button" class="wu-step-showall">show all</button>
-        <button type="button" class="wu-step-next">next &rarr;</button>
+        <button type="button" class="wu-step-prev">Previous</button>
+        <button type="button" class="wu-step-showall">Show all</button>
+        <button type="button" class="wu-step-next">Next</button>
       </div>
     </div>`;
 }
@@ -280,6 +324,8 @@ function dispatchDirective(node, ctx) {
       return renderAdmonition(node, ctx);
     case 'spoiler':
       return renderSpoiler(node, ctx);
+    case 'hintladder':
+      return renderHintLadder(node, ctx);
     case 'annotate':
       return renderAnnotate(node);
     case 'steps':
@@ -346,10 +392,10 @@ export function splitFrontMatter(md) {
   return lines.slice(idx + 1).join('\n').trim();
 }
 
-export function renderBody(md) {
+export function renderBody(md, { frontMatter = true } = {}) {
   resetPage();
-  const shielded = shieldPlaceholders(splitFrontMatter(md));
-  const nodes = parseDirectives(shielded);
+  const shielded = shieldPlaceholders(frontMatter ? splitFrontMatter(md) : md);
+  const nodes = groupHints(parseDirectives(shielded));
   const html = renderTree(nodes, renderMarkdown, dispatchDirective);
   return { html, toc };
 }

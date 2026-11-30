@@ -3,70 +3,81 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Soul's Weakness · ByteMe CTF 26 writeup · NXT_CTFS</title>
+<title>Soul's Weakness · ByteMe CTF 26 writeup · NxT_CTFs</title>
 <meta name="description" content="An unstripped, non-PIE binary with no canary and a gets() into a 32-byte buffer. 40 bytes of padding and the address of soul_stone hijacks the return, verified against the remote." />
-<link rel="icon" href="../images/brand/logo-v2.png" type="image/png" />
-<link rel="stylesheet" href="../css/fonts.css?v=80d02232" />
-<link rel="stylesheet" href="../css/base.css?v=158fffd0" />
-<link rel="stylesheet" href="../css/components.css?v=2f973cf7" />
-<link rel="stylesheet" href="../css/pages.css?v=15906e9c" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/souls-weakness.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Soul's Weakness · ByteMe CTF 26 writeup · NxT_CTFs">
+<meta property="og:description" content="An unstripped, non-PIE binary with no canary and a gets() into a 32-byte buffer. 40 bytes of padding and the address of soul_stone hijacks the return, verified against the remote.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/souls-weakness.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=33bc0182" />
 <script>document.documentElement.classList.add('js');</script>
+
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 
-<nav class="nav" id="nav">
-  <div class="container nav-inner">
-    <div class="nav-id">
-      <a href="../index.html#top" class="brand">
-        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
-        <span class="brand-name">NXT_CTFS</span>
-      </a>
-    </div>
-    <div class="nav-links">
-      <a href="../writeups.html" class="is-active">writeups</a>
-      <a href="../index.html#team">team</a>
-      <a href="../index.html#shell">try a box</a>
-      <a href="../index.html#join">join</a>
-    </div>
-    <div class="nav-cta">
-      <a href="../index.html#join" class="btn btn-secondary">Join us</a>
-      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <line x1="4" y1="7" x2="20" y2="7"></line>
-          <line x1="4" y1="12" x2="20" y2="12"></line>
-          <line x1="4" y1="17" x2="20" y2="17"></line>
-        </svg>
-      </button>
-    </div>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
   </div>
-  <div class="mobile-panel" id="mobilePanel">
-    <a href="../writeups.html">writeups</a>
-    <a href="../index.html#team">team</a>
-    <a href="../index.html#shell">try a box</a>
-    <a href="../index.html#join">join</a>
-  </div>
-</nav>
+</header>
 
-<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
-  <main class="page-main container" id="top">
-  <nav class="crumbs" aria-label="Breadcrumb"><a href="../index.html#top">nxt_ctfs</a> <span aria-hidden="true">/</span> <a href="../writeups.html">writeups</a> <span aria-hidden="true">/</span> <a href="../events/byteme-ctf-26.html">byteme-ctf-26</a> <span aria-hidden="true">/</span> <span>souls-weakness</span></nav>
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/byteme-ctf-26.html">ByteMe CTF 26</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Soul's Weakness</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Soul's Weakness</h1>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/byteme-ctf-26.html">ByteMe CTF 26</a></dd></div>
+          <div><dt>Category</dt><dd>Pwn</dd></div>
+          <div><dt>Difficulty</dt><dd>Easy for us<span class="meta" title="gets overflow into a win function with no canary or PIE; a standard ret2win.">Rated by AI from the writeup</span></dd></div>
+          
+        </dl>
+        
+      </header>
 
-  <header class="page-head">
-    
-    <div class="page-head-body">
-      <h1>Soul's Weakness <span class="page-sub">gets() overflow to a win function</span></h1>
-      <div class="page-meta"><span class="wu-cat wu-cat-pwn">pwn</span></div>
-      
-      <div class="wu-flagrow">
-        <span class="wu-flagrow-k">flag</span>
-        <code id="wuFlag">OWASP{S0ul_St0ne_Buff3r_0v3rfl0w}</code>
-        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
-      </div>
-    </div>
-  </header>
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <dl>
+          <div><dt>You'll learn</dt><dd>gets() overflow to a win function</dd></div>
+          <div data-spoil="solution"><dt>How it falls</dt><dd>An unstripped, non-PIE binary with no canary and a gets() into a 32-byte buffer. 40 bytes of padding and the address of soul_stone hijacks the return, verified against the remote.</dd></div>
+        </dl>
+      </section>
 
-    <div class="wu-layout">
-    <article class="wu-article">
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:6">
+          <li><a class="stop" href="#1-triage" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Triage</span></a></li>
+          <li><a class="stop" href="#2-static-analysis" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Static analysis</span></a></li>
+          <li><a class="stop" href="#3-offset-calculation" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Offset calculation</span></a></li>
+          <li><a class="stop" href="#4-exploit" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Exploit</span></a></li>
+          <li><a class="stop" href="#5-root-cause" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Root cause</span></a></li>
+          <li><a class="stop" href="#6-remediation" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Remediation</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
 <ul>
 <li>Category: Binary Exploitation</li>
 <li>Points: 200 · Difficulty: Easy · Solves: 69</li>
@@ -75,24 +86,14 @@
 <li>Attachment: <code>soul-stone.zip</code> -&gt; <code>soul</code> (ELF 64-bit x86-64, not stripped)</li>
 <li>Flag format: <code>OWASP{...}</code></li>
 </ul>
-<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>FLAG</h2>
-<figure class="wu-code wu-code-output" data-lines="1">
-      <figcaption>
-        
-        <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">copy</button>
-      </figcaption>
-      <pre id="code-1"><code class="language-text">OWASP{S0ul_St0ne_Buff3r_0v3rfl0w}</code></pre>
-      
-    </figure><p>Verified live against the remote service on 2026-10-09 (see <code>exploit.py REMOTE</code>).</p>
 <h2 id="1-triage"><a class="wu-anchor" href="#1-triage" aria-hidden="true">#</a>1. Triage</h2>
 <figure class="wu-code wu-code-output" data-lines="10">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">copy</button>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-2"><code class="language-text">$ file soul
+      <pre id="code-1"><code class="language-text">$ file soul
 soul: ELF 64-bit LSB executable, x86-64, ... dynamically linked ... not stripped
 
 $ checksec --file=./soul
@@ -109,9 +110,9 @@ directly:</p>
       <figcaption>
         
         <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">copy</button>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-3"><code class="language-text">$ nm soul
+      <pre id="code-2"><code class="language-text">$ nm soul
 00000000004011b6 T soul_stone     &lt;-- &quot;win&quot;
 00000000004011ee T vault         &lt;-- called by main
 0000000000401297 T main
@@ -125,9 +126,9 @@ directly:</p>
       <figcaption>
         
         <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">copy</button>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-4"><code class="language-text">main:
+      <pre id="code-3"><code class="language-text">main:
   4012f9: call vault</code></pre>
       
     </figure><p><code>vault</code> prints the vault banner, reads a line with <code>gets</code> into a 0x20-byte
@@ -136,9 +137,9 @@ stack buffer, echoes it back, and returns:</p>
       <figcaption>
         
         <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">copy</button>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-5"><code class="language-text">vault:
+      <pre id="code-4"><code class="language-text">vault:
   4011f6: sub  rsp, 0x20          ; 32-byte local buffer
   ...
   401227: lea  rax,[rip+...]      ; &quot;Enter the secret to unlock the Soul Stone: &quot;
@@ -156,9 +157,9 @@ preserve.</p>
       <figcaption>
         
         <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">copy</button>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-6"><code class="language-text">soul_stone:
+      <pre id="code-5"><code class="language-text">soul_stone:
   4011c8: puts  &quot;Soul Stone unlocked!&quot; / flag</code></pre>
       
     </figure><p>(The flag string is additionally visible with <code>strings soul</code> - the remote
@@ -171,9 +172,9 @@ starts at <code>rbp-0x20</code>.</p>
       <figcaption>
         
         <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">copy</button>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-7"><code class="language-text">distance to saved RBP = 0x20 (32 bytes)
+      <pre id="code-6"><code class="language-text">distance to saved RBP = 0x20 (32 bytes)
 + 8 bytes for saved RBP itself
 = 40 bytes to reach the saved return address</code></pre>
       
@@ -189,9 +190,9 @@ and remote.</p>
       <figcaption>
         
         <span class="wu-code-lang">python</span>
-        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">copy</button>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-8"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">from</span> pwn <span class="hljs-keyword">import</span> *</span></span>
+      <pre id="code-7"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">from</span> pwn <span class="hljs-keyword">import</span> *</span></span>
 <span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">context.arch = <span class="hljs-string">&#x27;amd64&#x27;</span></span></span>
 <span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">HOST, PORT = <span class="hljs-string">&#x27;145.239.142.129&#x27;</span>, <span class="hljs-number">1337</span></span></span>
 <span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">WIN = <span class="hljs-number">0x4011b6</span></span></span>
@@ -207,13 +208,13 @@ and remote.</p>
       <figcaption>
         
         <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">copy</button>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-9"><code class="language-text">Hello, AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&lt;garbage&gt;@!
+      <pre id="code-8"><code class="language-text">Hello, AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&lt;garbage&gt;@!
 The Soul Stone remains sealed...
 
 [+] Soul Stone unlocked!
-OWASP{S0ul_St0ne_Buff3r_0v3rfl0w}</code></pre>
+OWASP{…}</code></pre>
       
     </figure><p>The <code>AAAAAAAA...</code> echo is the 32 buffer bytes plus the two <code>A</code> bytes that
 clobbered the low byte of saved RBP; the <code>ret</code> then jumps straight into
@@ -231,42 +232,82 @@ code segment) to raise the bar; keep NX/RELRO as-is or go Full RELRO.</li>
 so a leaked/strings&#39;d binary cannot hand it over.</li>
 </ul>
 
-    </article>
-    <nav class="wu-toc" aria-label="On this page">
-        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
-        <p class="wu-toc-h">On this page</p>
-        <ol><li><a href="#flag">FLAG</a></li><li><a href="#1-triage">1. Triage</a></li><li><a href="#2-static-analysis">2. Static analysis</a></li><li><a href="#3-offset-calculation">3. Offset calculation</a></li><li><a href="#4-exploit">4. Exploit</a></li><li><a href="#5-root-cause">5. Root cause</a></li><li><a href="#6-remediation">6. Remediation</a></li></ol>
-      </nav>
-  </div>
+      </div>
 
-  <nav class="wu-pager" aria-label="More writeups">
-    <a class="wu-pager-link wu-pager-prev" href="souls-whisper.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">Soul's Whisper</span></a>
-    <a class="wu-pager-link wu-pager-next" href="return-to-win.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">Return to Win</span></a>
-  </nav>
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>OWASP{S0ul_St0ne_Buff3r_0v3rfl0w}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">OWASP{S0ul_St0ne_Buff3r_0v3rfl0w}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="broken-boundaries.html"><span class="wt">Broken Boundaries</span><span class="ws">32-bit address wraparound logic, re-randomised per connect</span><span class="wm">Pwn, RedReaper Qualification 2026</span></a></li>
+            <li><a href="jarvis-override.html"><span class="wt">Jarvis Override</span><span class="ws">format-string leak chains into an overflow</span><span class="wm">Pwn, L3m0n CTF 2026</span></a></li>
+            <li><a href="titan-relay.html"><span class="wt">Titan Relay</span><span class="ws">Rust VM capsule to a privileged handler</span><span class="wm">Pwn, HICyberCon CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from ByteMe CTF 26">
+          <a href="souls-whisper.html"><span>Previous</span><b>Soul's Whisper</b></a>
+          <a href="return-to-win.html"><span>Next</span><b>Return to Win</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#1-triage">1. Triage</a></li>
+            <li><a href="#2-static-analysis">2. Static analysis</a></li>
+            <li><a href="#3-offset-calculation">3. Offset calculation</a></li>
+            <li><a href="#4-exploit">4. Exploit</a></li>
+            <li><a href="#5-root-cause">5. Root cause</a></li>
+            <li><a href="#6-remediation">6. Remediation</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
 </main>
 
-<footer class="footer container">
-  <div class="footer-grid">
+<footer class="foot">
+  <div class="wrap">
     <div>
-      <a href="../index.html#top" class="footer-brand">
-        <img src="../images/brand/logo-v2.png" alt="NXT_CTFS logo" />
-        <span>NXT_CTFS</span>
-      </a>
-      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
     </div>
-    <div class="footer-col">
-      <h4>Connect</h4>
+    <div class="foot-links">
       <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
       <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
       <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
     </div>
-  </div>
-  <div class="footer-bottom">
-    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
-    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
   </div>
 </footer>
 
-<script src="../js/script.js?v=f4895203"></script>
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
 </body>
 </html>
