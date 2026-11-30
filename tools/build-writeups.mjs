@@ -2,128 +2,127 @@
  *
  *   node tools/build-writeups.mjs
  *
- * Produces writeups.html (multi-event index), writeups/<slug>.html (one per
- * challenge, flat across events) and members/<slug>.html (one per team member).
+ * Produces writeups.html (all writeups), events/index.html + events/<id>.html,
+ * writeups/<slug>.html (one per challenge, flat across events) and
+ * members/<slug>.html, and fills the marker regions in index.html and verify.html.
  * The only dependency is the vendored marked (tools/vendor/marked.esm.js),
  * used at build time only. The published pages ship as static HTML with no
- * third-party requests, matching the rest of the site.
+ * third-party requests.
  */
-import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { renderBody, esc } from './lib/renderer.mjs';
+import { renderBody, splitFrontMatter, esc } from './lib/renderer.mjs';
 import { applyGlossary } from './lib/glossary.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const cfg = JSON.parse(readFileSync(join(root, 'tools/writeups.config.json'), 'utf8'));
 const glossary = JSON.parse(readFileSync(join(root, 'tools/glossary.json'), 'utf8'));
 
+const SITE = 'NxT_CTFs';
+const TAGLINE = 'Break things. Capture flags.';
+
+import { ogTags as ogTagsRaw, SITE_URL, loadDifficulty, relatedFor, buildSearchIndex, writeSitemap } from './lib/data.mjs';
+
+/* Link previews: absolute URLs for canonical/og:url and the share image. */
+const OG_IMAGE = 'images/brand/logo-v2.png';
+const ogTags = ({ title, desc, url = '' }) =>
+  ogTagsRaw({ title, desc, url: SITE_URL + url, image: SITE_URL + OG_IMAGE });
+
+/* Difficulty (AI-rated, team overrides win) and related writeups, attached to each challenge. */
+const difficulty = loadDifficulty(root);
+for (const ev of cfg.events) {
+  for (const c of ev.challenges) {
+    c.difficulty = difficulty.get(c.slug) || null;
+    c.related = relatedFor(cfg, c.slug, 3);
+  }
+}
+
 /* Cache-busting: every CSS/JS file gets a short content hash in its ?v= query,
  * so a browser refetches exactly when the file changes. */
 const CSS_FILES = ['css/fonts.css', 'css/base.css', 'css/components.css', 'css/pages.css'];
-const JS_FILES = ['js/script.js'];
 const hashOf = (rel) => createHash('sha1').update(readFileSync(join(root, rel))).digest('hex').slice(0, 8);
+const versioned = (prefix, rel) => `${prefix}${rel}${existsSync(join(root, rel)) ? `?v=${hashOf(rel)}` : ''}`;
 const cssLinks = (prefix) =>
-  CSS_FILES.map((f) => `<link rel="stylesheet" href="${prefix}${f}?v=${hashOf(f)}" />`).join('\n');
-const jsTags = (prefix) =>
-  JS_FILES.map((f) => `<script src="${prefix}${f}?v=${hashOf(f)}"></script>`).join('\n');
+  CSS_FILES.map((f) => `<link rel="stylesheet" href="${versioned(prefix, f)}" />`).join('\n');
+const jsTags = (prefix, extra = []) =>
+  ['js/script.js', ...extra].map((f) => `<script src="${versioned(prefix, f)}" defer></script>`).join('\n');
 
-/* Nest h3 entries under their preceding h2 in the sidebar TOC. `toc` text is
- * already HTML-entity-escaped once by the heading renderer - do not esc() it
- * again here, or quotes in headings double-escape to `&amp;quot;`. */
-function renderToc(toc) {
-  if (!toc.length) return '';
-  let html = '';
-  let open2 = false;
-  let open3 = false;
-  for (const t of toc) {
-    if (t.level === 2) {
-      if (open3) { html += '</ol>'; open3 = false; }
-      if (open2) html += '</li>';
-      html += `<li><a href="#${t.id}">${t.text}</a>`;
-      open2 = true;
-    } else {
-      if (!open3) { html += '<ol class="wu-toc-sub">'; open3 = true; }
-      html += `<li><a href="#${t.id}">${t.text}</a></li>`;
-    }
-  }
-  if (open3) html += '</ol>';
-  if (open2) html += '</li>';
-  return `<nav class="wu-toc" aria-label="On this page">
-        <button type="button" class="wu-toc-toggle" aria-expanded="false">On this page</button>
-        <p class="wu-toc-h">On this page</p>
-        <ol>${html}</ol>
-      </nav>`;
+const catName = {
+  ai: 'AI', pwn: 'Pwn', rev: 'Rev', crypto: 'Crypto', misc: 'Misc', web: 'Web', forensics: 'Forensics', osint: 'OSINT',
+  blockchain: 'Blockchain', ad: 'AD',
+};
+const catLabel = (k) => catName[k] || k;
+const plural = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
+const placementFor = (ev, member) => (member && ev.placements?.[member.slug]) || ev.result.placement;
+const eventsNewestFirst = () =>
+  [...cfg.events].sort((a, b) => Date.parse(b.result.date) - Date.parse(a.result.date));
+const eventById = new Map(cfg.events.map((e) => [e.id, e]));
+const totalWriteups = cfg.events.reduce((n, e) => n + e.challenges.length, 0);
+
+/* "50th" of "of 544" -> share of the field we beat. Null when not numeric. */
+function fieldShare(ev) {
+  const place = /^(\d+)/.exec(String(ev.result.placement));
+  const size = /of\s+([\d,]+)/.exec(String(ev.result.field || ''));
+  if (!place || !size) return null;
+  const p = Number(place[1]);
+  const n = Number(size[1].replace(/,/g, ''));
+  if (!n || p > n) return null;
+  return { place: p, size: n, pct: Math.round(((n - p) / n) * 1000) / 10 };
+}
+const pctBar = (share) =>
+  `<span class="pct"><span class="pct-bar" aria-hidden="true"><span style="width:${share.pct}%"></span></span>${share.pct.toFixed(1)}%</span>`;
+
+/* Who played an event: the members whose list includes it, else the team string. */
+function playedBy(ev) {
+  const names = cfg.members.filter((m) => (m.events || []).includes(ev.id)).map((m) => m.handle);
+  return (names.length ? names : [ev.team]).join(', ');
 }
 
+/* ---------- shell ---------- */
 function navHtml(prefix, active = 'writeups') {
-  const cls = (name) => (name === active ? ' class="is-active"' : '');
-  return `<nav class="nav" id="nav">
-  <div class="container nav-inner">
-    <div class="nav-id">
-      <a href="${prefix}index.html#top" class="brand">
-        <img src="${prefix}images/brand/logo-v2.png" alt="NXT_CTFS logo" />
-        <span class="brand-name">NXT_CTFS</span>
-      </a>
-    </div>
-    <div class="nav-links">
-      <a href="${prefix}writeups.html"${cls('writeups')}>writeups</a>
-      <a href="${prefix}index.html#team"${cls('team')}>team</a>
-      <a href="${prefix}index.html#shell">try a box</a>
-      <a href="${prefix}index.html#join">join</a>
-    </div>
-    <div class="nav-cta">
-      <a href="${prefix}index.html#join" class="btn btn-secondary">Join us</a>
-      <button class="nav-toggle" id="navToggle" aria-label="Toggle menu" aria-expanded="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <line x1="4" y1="7" x2="20" y2="7"></line>
-          <line x1="4" y1="12" x2="20" y2="12"></line>
-          <line x1="4" y1="17" x2="20" y2="17"></line>
-        </svg>
-      </button>
-    </div>
+  const cur = (name) => (name === active ? ' aria-current="page"' : '');
+  return `<header class="top">
+  <div class="wrap">
+    <a class="brand" href="${prefix}index.html"><img src="${prefix}images/brand/logo-96.webp" alt="" width="34" height="34" />${SITE}</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="${prefix}writeups.html"${cur('writeups')}>Writeups</a></li>
+        <li><a href="${prefix}events/index.html"${cur('events')}>Events</a></li>
+        <li><a href="${prefix}index.html#team"${cur('team')}>Team</a></li>
+      </ul>
+    </nav>
   </div>
-  <div class="mobile-panel" id="mobilePanel">
-    <a href="${prefix}writeups.html">writeups</a>
-    <a href="${prefix}index.html#team">team</a>
-    <a href="${prefix}index.html#shell">try a box</a>
-    <a href="${prefix}index.html#join">join</a>
-  </div>
-</nav>`;
+</header>`;
 }
 
-function footerHtml(prefix) {
-  return `<footer class="footer container">
-  <div class="footer-grid">
+function footerHtml(prefix, hint = false) {
+  return `<footer class="foot">
+  <div class="wrap">
     <div>
-      <a href="${prefix}index.html#top" class="footer-brand">
-        <img src="${prefix}images/brand/logo-v2.png" alt="NXT_CTFS logo" />
-        <span>NXT_CTFS</span>
-      </a>
-      <p class="footer-tag">A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+      <a href="${prefix}index.html" class="foot-brand"><img src="${prefix}images/brand/logo-96.webp" alt="" width="28" height="28" />${SITE}</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
     </div>
-    <div class="footer-col">
-      <h4>Connect</h4>
+    <div class="foot-links">
       <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
       <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
       <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
     </div>
-  </div>
-  <div class="footer-bottom">
-    <span>&copy; 2026 NXT_CTFS. All rights reserved.</span>
-    <span class="footer-hint">Two flags on this page. One is in the sandbox.</span>
+    <div class="foot-bottom">
+      <span>&copy; 2026 ${SITE}. ${TAGLINE}</span>
+      ${hint ? '<span>Two flags on this page. One is in the sandbox.</span>' : ''}
+    </div>
   </div>
 </footer>`;
 }
 
-/* One header for every subpage: breadcrumb, title, meta line, optional
- * description and extras, all on the same left edge. `lead` is an optional
- * image (member avatar) that sits beside the title block. */
+/* Breadcrumb + title + optional meta/description/extras on one left edge.
+ * `h1Html` is the full <h1>; `lead` is an optional avatar beside the title block. */
 function crumbsHtml(items) {
   const parts = items.map((it, i) =>
     it.href && i < items.length - 1 ? `<a href="${it.href}">${it.label}</a>` : `<span>${it.label}</span>`);
-  return `<nav class="crumbs" aria-label="Breadcrumb">${parts.join(' <span aria-hidden="true">/</span> ')}</nav>`;
+  return `<nav class="crumbs" aria-label="Breadcrumb">${parts.join('<span aria-hidden="true">&nbsp;/&nbsp;</span>')}</nav>`;
 }
 
 function pageHeader({ crumbs, title, meta = '', desc = '', extra = '', lead = '' }) {
@@ -140,7 +139,7 @@ function pageHeader({ crumbs, title, meta = '', desc = '', extra = '', lead = ''
   </header>`;
 }
 
-function page({ prefix, title, desc, body, navActive = 'writeups' }) {
+function page({ prefix, title, desc, body, navActive = 'writeups', scripts = [], url = '', head = '' }) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -148,11 +147,16 @@ function page({ prefix, title, desc, body, navActive = 'writeups' }) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}" />
-<link rel="icon" href="${prefix}images/brand/logo-v2.png" type="image/png" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="${prefix}images/brand/logo-96.webp" type="image/webp" />
+${ogTags({ title, desc, url, image: 'images/brand/logo-320.webp' })}
+<link rel="preload" href="${prefix}fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
 ${cssLinks(prefix)}
 <script>document.documentElement.classList.add('js');</script>
+${head}
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 
 ${navHtml(prefix, navActive)}
 
@@ -160,127 +164,13 @@ ${body}
 
 ${footerHtml(prefix)}
 
-${jsTags(prefix)}
+${jsTags(prefix, scripts)}
 </body>
 </html>
 `;
 }
 
-const catLabel = {
-  ai: 'AI', pwn: 'pwn', rev: 'rev', crypto: 'crypto', misc: 'misc', web: 'web', forensics: 'forensics', osint: 'osint',
-  blockchain: 'blockchain', ad: 'AD',
-};
-
-/* Inner <span>s for a result scoreline. `placeClass` adds the .is-place hook
- * used by the homepage / member-page styling; the writeups index leaves it off
- * to match the pre-existing markup. */
-function scorelineSpans(ev, placeClass, member) {
-  const r = ev.result;
-  const s = [];
-  s.push(`<span${placeClass ? ' class="is-place"' : ''}><b>${esc(placementFor(ev, member))}</b> ${esc(r.league || r.field || '')}</span>`);
-  if (r.weight != null) s.push(`<span><b>${r.weight}</b> CTFtime weight</span>`);
-  if (r.points != null) s.push(`<span><b>${r.points}</b> points</span>`);
-  s.push(`<span><b>${r.solves}</b> solves</span>`);
-  const suffix = ev.attribution || ev.org;
-  /* Solo events where each member placed separately list every member's placing. */
-  const team = ev.placements && !member
-    ? Object.entries(ev.placements).map(([slug, place]) => `<b>${esc(handleOf(slug))}</b> ${esc(place)}`).join(', ')
-    : `<b>${esc(ev.team)}</b>`;
-  s.push(`<span>${team}${suffix ? ` &middot; ${esc(suffix)}` : ''}</span>`);
-  return s.join('\n      ');
-}
-
-/* `placements` maps member slug -> placing for solo events entered separately;
- * `result.placement` stays the headline (best) placing. */
-const placementFor = (ev, member) => (member && ev.placements?.[member.slug]) || ev.result.placement;
-const handleOf = (slug) => cfg.members.find((m) => m.slug === slug)?.handle || slug;
-
-/* ---------- home page: sections generated between marker comments ---------- */
-const ARROW = '<svg class="icon" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M200,64V168a8,8,0,0,1-16,0V83.31L69.66,197.66a8,8,0,0,1-11.32-11.32L172.69,72H88a8,8,0,0,1,0-16H192A8,8,0,0,1,200,64Z"/></svg>';
-
-function whoLine(ev) {
-  const solvers = cfg.members.filter((m) => (m.events || []).includes(ev.id)).map((m) => m.handle);
-  return ev.attribution === 'solo'
-    ? `Solo &middot; ${esc((solvers.length ? solvers : [ev.team]).join(', '))}`
-    : `Team &middot; ${esc(ev.team)}${ev.org ? `, ${esc(ev.org)}` : ''}`;
-}
-
-function eventCards() {
-  const recent = [...cfg.events]
-    .sort((a, b) => Date.parse(b.result.date) - Date.parse(a.result.date))
-    .slice(0, 3);
-  const cards = recent
-    .map((ev) => {
-      const r = ev.result;
-      const rest = r.league || r.field || '';
-      const meta = [`${r.solves} ${r.solves === 1 ? 'solve' : 'solves'}`];
-      if (r.points != null) meta.push(`${r.points} points`);
-      meta.push(whoLine(ev));
-      return `      <li class="event-card">
-        <a class="card-link" href="events/${esc(ev.id)}.html">
-          <p class="event-date">${esc(r.date)}</p>
-          <h3 class="event-name">${esc(ev.event)}</h3>
-          <p class="event-place"><b>${esc(r.placement)}</b>${rest ? ` ${esc(rest)}` : ''}</p>
-          <p class="event-meta">${meta.join(' &middot; ')}</p>
-          <span class="card-go">Read writeups ${ARROW}</span>
-        </a>
-      </li>`;
-    })
-    .join('\n');
-  return `<ul class="event-grid">
-${cards}
-    </ul>
-    <p class="section-more"><a href="writeups.html">All writeups ${ARROW}</a></p>`;
-}
-
-/* Team cards list every CTF the member joined, newest first, so participation
- * is visible from the homepage. The card is a box rather than one big link
- * because each event row links to its writeups. */
-function teamCards() {
-  const byId = new Map(cfg.events.map((e) => [e.id, e]));
-  const cards = [...cfg.members]
-    .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
-    .map((m) => {
-      const tags = [
-        m.role ? `<span class="tag tag-ghost">${esc(m.role)}</span>` : '',
-        ...(m.focus || []).map((f) => `<span class="tag">${esc(f)}</span>`),
-      ].filter(Boolean).join('\n            ');
-      const status = m.status === 'active' ? '<span class="member-status"><span class="status-dot is-on"></span>Active</span>' : '';
-      const joined = (m.events || [])
-        .map((id) => byId.get(id))
-        .filter(Boolean)
-        .sort((a, b) => Date.parse(b.result.date) - Date.parse(a.result.date));
-      const ctfs = joined.length
-        ? `<ul class="member-ctfs">
-${joined.map((ev) => `              <li><a href="events/${esc(ev.id)}.html"><span class="member-ctf-name" title="${esc(ev.event)}">${esc(ev.event)}</span><span class="member-ctf-place">${esc(placementFor(ev, m))}</span></a></li>`).join('\n')}
-            </ul>`
-        : '<p class="member-ctfs-empty">No CTFs yet.</p>';
-      return `      <li class="member-card">
-        <div class="card-box">
-          <div class="member-top">
-            <img class="member-avatar" src="${esc(m.avatar)}" alt="" width="56" height="56" loading="lazy" />
-            <div>
-              <h3 class="member-name"><a href="members/${esc(m.slug)}.html">${esc(m.handle)}</a></h3>
-              ${status}
-            </div>
-          </div>
-          <div class="member-tags">
-            ${tags}
-          </div>
-          <div class="member-joined">
-            <p class="member-joined-head">CTFs joined <b>${joined.length}</b></p>
-            ${ctfs}
-          </div>
-          <a class="card-go" href="members/${esc(m.slug)}.html">View page ${ARROW}</a>
-        </div>
-      </li>`;
-    })
-    .join('\n');
-  return `<ul class="member-grid">
-${cards}
-    </ul>`;
-}
-
+/* ---------- marker regions (index.html, verify.html) ---------- */
 function injectMarkers(file, blocks, indent = '    ') {
   const path = join(root, file);
   let html = readFileSync(path, 'utf8');
@@ -295,199 +185,419 @@ ${indent}<!-- /build:${name} -->`);
   console.log(`updated ${file}`);
 }
 
-function buildHome() {
-  injectMarkers('index.html', { events: eventCards(), team: teamCards(), footer: footerHtml('') });
-  injectMarkers('index.html', { css: cssLinks(''), js: jsTags('') }, '');
-}
-
-const CAT_ORDER = ['web', 'pwn', 'blockchain', 'rev', 'crypto', 'forensics', 'osint', 'ad', 'ai', 'misc'];
-
-/* ---------- writeups index + one page per competition ---------- */
-const eventsNewestFirst = () =>
-  [...cfg.events].sort((a, b) => Date.parse(b.result.date) - Date.parse(a.result.date));
-
-const eventCats = (ev) => CAT_ORDER
-  .map((k) => [k, ev.challenges.filter((c) => c.category === k).length])
-  .filter(([, n]) => n > 0);
-
-const plural = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;
-
-const chip = (attr, value, label, extraClass = '', pressed = false) =>
-  `<button type="button" class="chip${extraClass}" ${attr}="${value}" aria-pressed="${pressed}">${label}</button>`;
-
-function catFilter(cats, count, label) {
-  return `<div class="wu-filters" role="group" aria-label="${label}">
-      <div class="wu-filter-row">
-        <span class="wu-filter-label" id="fCatLabel">Category</span>
-        <div class="wu-filter-chips" role="group" aria-labelledby="fCatLabel">
-          ${[chip('data-cat', 'all', 'All', '', true), ...cats.map((k) => chip('data-cat', k, catLabel[k] || k, ` chip-dot wu-cat-${k}`))].join('\n          ')}
-        </div>
-      </div>
-      <p class="wu-count" id="wuCount" aria-live="polite">${count}</p>
-    </div>`;
-}
-
-function buildIndex() {
-  const eventNames = cfg.events.map((e) => e.event).join(' and ');
-  const total = cfg.events.reduce((n, e) => n + e.challenges.length, 0);
-  const cats = CAT_ORDER.filter((k) => cfg.events.some((e) => e.challenges.some((c) => c.category === k)));
-
-  const cards = eventsNewestFirst()
+/* ---------- home ---------- */
+function resultRows() {
+  return eventsNewestFirst()
+    .filter((ev) => fieldShare(ev))
+    .slice(0, 5)
     .map((ev) => {
-      const r = ev.result;
-      const rest = r.league || r.field || '';
-      const href = `events/${esc(ev.id)}.html`;
-      const catChips = eventCats(ev)
-        .map(([k, n]) => `<a class="chip chip-dot wu-cat-${k}" href="${href}?cat=${k}" data-cat="${k}">${catLabel[k] || k} <span class="comp-cat-n">${n}</span></a>`)
-        .join('\n            ');
-      return `      <li class="comp-card" data-event="${esc(ev.id)}" data-cats="${eventCats(ev).map(([k]) => k).join(' ')}">
-        <div class="card-box">
-          <p class="event-date">${esc(r.date)}</p>
-          <h2 class="comp-name"><a href="${href}">${esc(ev.event)}</a></h2>
-          <p class="event-place"><b>${esc(r.placement)}</b>${rest ? ` ${esc(rest)}` : ''}</p>
-          <p class="event-meta">${plural(ev.challenges.length, 'writeup')} &middot; ${whoLine(ev)}</p>
-          <div class="comp-cats" aria-label="Open ${esc(ev.event)} filtered by category">
-            ${catChips}
-          </div>
-          <a class="card-go" href="${href}" data-base="${href}">Open writeups ${ARROW}</a>
-        </div>
+      const s = fieldShare(ev);
+      return `<tr><td><a href="events/${esc(ev.id)}.html">${esc(ev.event)}</a></td><td class="num"><span class="place">${esc(ev.result.placement)}</span> <span class="of">of ${s.size.toLocaleString('en-US')}</span></td><td class="num">${pctBar(s)}</td></tr>`;
+    })
+    .join('\n            ');
+}
+
+function resultsTable() {
+  return `<div class="frame">
+        <table class="results">
+          <caption class="sr-only">Latest results, newest first</caption>
+          <thead><tr><th scope="col">Event</th><th scope="col" class="num">Placed</th><th scope="col" class="num">Share of the field we beat</th></tr></thead>
+          <tbody>
+            ${resultRows()}
+          </tbody>
+        </table>
+      </div>`;
+}
+
+const initials = (s) => esc(String(s).slice(0, 3));
+function memberSub(m) {
+  return [m.role, (m.focus || []).join(', ')].filter(Boolean).join('. ');
+}
+
+function teamCards() {
+  const cards = [...cfg.members]
+    .sort((a, b) => (a.order ?? 99) - (b.order ?? 99))
+    .map((m) => {
+      const n = (m.events || []).filter((id) => eventById.has(id)).length;
+      return `<li>
+        <span class="hexav" aria-hidden="true"><img src="${esc(m.avatar)}" alt="" width="56" height="56" loading="lazy" /></span>
+        <div><b><a href="members/${esc(m.slug)}.html">${esc(m.handle)}</a></b>${memberSub(m) ? `<span class="role">${esc(memberSub(m))}</span>` : ''}<span class="tm-meta"><a href="members/${esc(m.slug)}.html">${n ? plural(n, 'event') + ' played' : 'View page'}</a></span></div>
       </li>`;
     })
-    .join('\n');
+    .join('\n        ');
+  return `<ul class="team">
+        ${cards}
+      </ul>`;
+}
 
-  const header = pageHeader({
-    crumbs: [{ href: 'index.html#top', label: 'nxt_ctfs' }, { label: 'writeups' }],
-    title: 'Writeups',
-    meta: `${total} writeups across ${cfg.events.length} competitions`,
-    desc: 'How each challenge was solved, root cause first and then the exploit. Pick a competition, or filter by category to see which ones have it.',
+function buildHome() {
+  injectMarkers('index.html', {
+    og: ogTags({ title: `${SITE}: ${TAGLINE}`, desc: homeDesc, url: '', image: 'images/brand/logo-320.webp' }),
+    nav: navHtml('', ''),
+    results: resultsTable(),
+    team: teamCards(),
+    footer: footerHtml('', true),
   });
+  injectMarkers('index.html', { css: cssLinks(''), js: jsTags('') }, '');
+}
+const homeDesc = `${SITE} is a CTF team. We write up every challenge we solve, so you can learn how it was broken.`;
 
-  const body = `<main class="page-main container" id="top">
-  ${header}
+/* ---------- shared bits ---------- */
+const row = (href, name, sub, meta) =>
+  `<li><a href="${href}"><span class="wt">${esc(name)}</span><span class="ws">${esc(sub)}</span><span class="wm">${meta}</span></a></li>`;
 
-  ${catFilter(cats, plural(cfg.events.length, 'competition'), 'Filter competitions')}
+function statsHtml(ev, member) {
+  const r = ev.result;
+  const s = fieldShare(ev);
+  const rest = r.field || r.league || '';
+  const items = [
+    `<div><dt>Placed</dt><dd><span class="place">${esc(placementFor(ev, member))}</span>${rest ? ` <span class="of">${esc(rest)}</span>` : ''}</dd></div>`,
+    s && !member ? `<div><dt>Share of the field we beat</dt><dd>${pctBar(s)}</dd></div>` : '',
+    `<div><dt>Solves</dt><dd>${esc(r.solves)}</dd></div>`,
+    r.points != null ? `<div><dt>Points</dt><dd>${esc(r.points)}</dd></div>` : '',
+    r.weight != null ? `<div><dt>CTFtime weight</dt><dd>${esc(r.weight)}</dd></div>` : '',
+    member ? '' : `<div><dt>Played by</dt><dd>${esc(playedBy(ev))}${ev.org ? `, ${esc(ev.org)}` : ''}</dd></div>`,
+  ].filter(Boolean);
+  return `<dl class="stats">
+      ${items.join('\n      ')}
+    </dl>`;
+}
 
-  <ul class="event-grid comp-grid" id="compGrid">
-${cards}
-  </ul>
-  <p class="wu-empty" id="wuEmpty" hidden>No competitions have writeups in this category.</p>
-  <p class="wu-note">Solve scripts and challenge archives aren't published here. Ask in <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>.</p>
+/* ---------- writeups.html: every writeup, rendered server-side ---------- */
+function buildAllWriteups() {
+  const cats = {};
+  const rows = [];
+  const anyDiff = cfg.events.some((e) => e.challenges.some((c) => c.difficulty));
+  for (const ev of eventsNewestFirst()) {
+    for (const c of ev.challenges) {
+      cats[c.category] = (cats[c.category] || 0) + 1;
+      const k = [c.name, c.subtitle, c.blurb, catLabel(c.category), c.category, ev.event].join(' ').toLowerCase();
+      rows.push(`<li class="wl-item" data-s="${esc(c.slug)}" data-c="${esc(c.category)}" data-d="${c.difficulty ? c.difficulty.level : ''}" data-k="${esc(k)}"><a href="writeups/${esc(c.slug)}.html"><span class="wt">${esc(c.name)}</span><span class="ws">${esc(c.subtitle)}</span><span class="wm">${esc(catLabel(c.category))}, ${esc(ev.event)}</span></a></li>`);
+    }
+  }
+  const catButtons = Object.keys(cats)
+    .sort((a, b) => catLabel(a).localeCompare(catLabel(b)))
+    .map((k) => `<button type="button" data-cat="${esc(k)}" aria-pressed="false">${esc(catLabel(k))} <span>${cats[k]}</span></button>`)
+    .join('\n          ');
+  const diffLabels = ['Easy', 'Medium', 'Hard', 'Insane'];
+  const diffButtons = diffLabels
+    .map((l, i) => `<button type="button" data-diff="${i + 1}" aria-pressed="false">${l} for us</button>`)
+    .join('\n          ');
+  const evIds = JSON.stringify(cfg.events.map((e) => e.id));
+
+  const body = `<main class="page-main" id="main">
+  <div class="wrap">
+  ${pageHeader({
+    crumbs: [{ href: 'index.html', label: SITE }, { label: 'Writeups' }],
+    title: 'Writeups',
+    desc: `${totalWriteups} solves across ${cfg.events.length} events. Each one explains the root cause first, then the exploit. Search by name, technique or event.`,
+  })}
+
+  <div class="browse">
+    <div class="search">
+      <label for="wuSearch">Search writeups</label>
+      <input id="wuSearch" type="search" autocomplete="off" placeholder="e.g. steghide, SSTI, L3m0n">
+    </div>
+    <div class="filter-row">
+      <span class="filter-label" id="wuCatLabel">Category</span>
+      <div class="cats" id="wuCats" role="group" aria-labelledby="wuCatLabel">
+          ${catButtons}
+      </div>
+    </div>
+    <div class="filter-row"${anyDiff ? '' : ' hidden'}>
+      <span class="filter-label" id="wuDiffLabel">Difficulty for us <span class="meta">(rated by AI from the writeup)</span></span>
+      <div class="cats" id="wuDiff" role="group" aria-labelledby="wuDiffLabel">
+          ${diffButtons}
+      </div>
+    </div>
+    <p class="meta" id="wuCount" aria-live="polite">${totalWriteups} writeups</p>
+    <div class="frame">
+      <ul class="wlist" id="wuList">
+${rows.join('\n')}
+      </ul>
+      <div class="empty" id="wuEmpty" hidden><p>No writeups match. Try a shorter search or fewer filters.</p><button class="btn btn-ghost btn-sm" type="button" id="wuClear">Clear search and filters</button></div>
+    </div>
+    <nav id="wuPager" aria-label="Pages"></nav>
+  </div>
+  <p class="page-note" style="margin-top:28px">Solve scripts and challenge archives are not published here. Ask in <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>.</p>
+  </div>
 </main>`;
 
   writeFileSync(
     join(root, 'writeups.html'),
     page({
       prefix: '',
-      title: 'Writeups · NXT_CTFS',
-      desc: `NXT_CTFS challenge writeups for ${eventNames}.`,
+      title: `Writeups · ${SITE}`,
+      desc: `All ${totalWriteups} ${SITE} challenge writeups, searchable by name, technique, category and event.`,
+      url: 'writeups.html',
+      scripts: ['js/search.js'],
+      /* Old links were writeups.html#<event-id>; send them to the event page even if search.js fails. */
+      head: `<script>(function(){var h=location.hash.slice(1);if(${evIds}.indexOf(h)>-1)location.replace('events/'+h+'.html');})();</script>`,
       body,
     })
   );
   console.log('wrote writeups.html');
 }
 
+/* ---------- events ---------- */
+function buildEventsIndex() {
+  const items = eventsNewestFirst()
+    .map((ev) => {
+      const r = ev.result;
+      const s = fieldShare(ev);
+      const rest = r.field || r.league || '';
+      return `<li class="tl-item">
+      <p class="tl-date">${esc(r.date)}</p>
+      <h2><a href="${esc(ev.id)}.html">${esc(ev.event)}</a></h2>
+      <p class="tl-sub">${plural(ev.challenges.length, 'writeup')} &middot; Played by ${esc(playedBy(ev))}</p>
+      <div class="tl-res"><span><span class="place">${esc(r.placement)}</span>${rest ? ` <span class="of">${esc(rest)}</span>` : ''}</span>${s ? pctBar(s) : ''}</div>
+    </li>`;
+    })
+    .join('\n    ');
+  const body = `<main class="page-main" id="main">
+  <div class="wrap">
+  ${pageHeader({
+    crumbs: [{ href: '../index.html', label: SITE }, { label: 'Events' }],
+    title: 'Events',
+    desc: `The ${cfg.events.length} competitions we played in 2026, newest first. Each bar shows the share of the field we beat.`,
+  })}
+  <ol class="timeline">
+    ${items}
+  </ol>
+  </div>
+</main>`;
+  writeFileSync(
+    join(root, 'events', 'index.html'),
+    page({ prefix: '../', title: `Events · ${SITE}`, desc: `Every CTF ${SITE} played in 2026, with placements and writeups.`, url: 'events/index.html', body, navActive: 'events' })
+  );
+  console.log('wrote events/index.html');
+}
+
 function buildEvent(ev) {
   const rows = ev.challenges
-    .map((c) => `        <li class="wu-row" data-cat="${c.category}">
-          <a class="wu-row-link" href="../writeups/${c.slug}.html">
-            <span class="wu-row-title"><span class="wu-row-name">${esc(c.name)}</span><span class="wu-row-sub">${esc(c.subtitle)}</span></span>
-            <span class="wu-cat wu-cat-${c.category}">${catLabel[c.category] || c.category}</span>
-            <span class="wu-row-blurb">${esc(c.blurb)}</span>
-          </a>
-        </li>`)
-    .join('\n');
-
-  const header = pageHeader({
-    crumbs: [{ href: '../index.html#top', label: 'nxt_ctfs' }, { href: '../writeups.html', label: 'writeups' }, { label: esc(ev.id) }],
+    .map((c) => row(`../writeups/${esc(c.slug)}.html`, c.name, c.subtitle, esc(catLabel(c.category))))
+    .join('\n        ');
+  const body = `<main class="page-main" id="main">
+  <div class="wrap">
+  ${pageHeader({
+    crumbs: [{ href: '../index.html', label: SITE }, { href: 'index.html', label: 'Events' }, { label: esc(ev.event) }],
     title: esc(ev.event),
     meta: ev.result.date ? `<span>${esc(ev.result.date)}</span>` : '',
-    extra: `<div class="results-scoreline">
-      ${scorelineSpans(ev, true)}
-      </div>`,
-  });
-
-  const body = `<main class="page-main container" id="top">
-  ${header}
-
-  ${catFilter(eventCats(ev).map(([k]) => k), plural(ev.challenges.length, 'writeup'), `Filter ${esc(ev.event)} writeups`)}
-
-  <ul class="wu-list-rows" id="wuRows">
-${rows}
-  </ul>
-  <p class="wu-empty" id="wuEmpty" hidden>No writeups in this category.</p>
-  <p class="wu-note"><a href="../writeups.html">All competitions</a></p>
+    extra: statsHtml(ev),
+  })}
+  <div class="frame">
+    <ul class="wlist">
+        ${rows}
+    </ul>
+  </div>
+  <p class="page-note"><a href="index.html">All events</a> &middot; <a href="../writeups.html">All writeups</a></p>
+  </div>
 </main>`;
-
   writeFileSync(
     join(root, 'events', `${ev.id}.html`),
     page({
       prefix: '../',
-      title: `${ev.event} writeups · NXT_CTFS`,
-      desc: `NXT_CTFS writeups for ${ev.event}: ${plural(ev.challenges.length, 'challenge')}.`,
+      title: `${ev.event} writeups · ${SITE}`,
+      desc: `${SITE} writeups for ${ev.event}: ${plural(ev.challenges.length, 'challenge')}.`,
+      url: `events/${ev.id}.html`,
       body,
+      navActive: 'events',
     })
   );
   console.log(`wrote events/${ev.id}.html`);
 }
 
-/* ---------- detail pages ---------- */
+/* ---------- writeup detail pages ---------- */
+
+/* The flag must never render in the page body: drop a "## Flag" section that holds
+ * nothing but the flag, and mask any other occurrence (solver output, prose). */
+function maskFlag(flag) {
+  const m = /^([^{]*)\{[\s\S]*\}$/.exec(flag);
+  return m ? `${m[1]}{…}` : '[flag]';
+}
+function redactFlag(md, flag) {
+  if (!flag || flag.length < 6) return md;
+  const lines = md.split('\n');
+  const out = [];
+  let fence = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (fence) { if (line.trim().startsWith(fence)) fence = null; out.push(line); continue; }
+    const fm = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (fm) { fence = fm[1]; out.push(line); continue; }
+    if (/^##\s+Flag(\(s\))?\s*$/i.test(line)) {
+      let j = i + 1;
+      let f2 = null;
+      for (; j < lines.length; j++) {
+        const l = lines[j];
+        if (f2) { if (l.trim().startsWith(f2)) f2 = null; continue; }
+        const g = /^\s*(`{3,}|~{3,})/.exec(l);
+        if (g) { f2 = g[1]; continue; }
+        if (/^##\s/.test(l)) break;
+      }
+      const section = lines.slice(i + 1, j).join('\n');
+      const rest = section.split(flag).join('').replace(/`{3,}[^\n]*|~{3,}/g, '').replace(/\s+/g, ' ').trim();
+      if (rest.length < 120) { i = j - 1; continue; }
+    }
+    out.push(line);
+  }
+  return out.join('\n').split(flag).join(maskFlag(flag));
+}
+
+/* A leading blockquote is the challenge brief. */
+function splitBrief(md) {
+  const lines = md.replace(/^\s+/, '').split('\n');
+  let n = 0;
+  while (n < lines.length && /^>/.test(lines[n])) n++;
+  if (!n) return { brief: '', rest: md };
+  const brief = lines.slice(0, n).map((l) => l.replace(/^>\s?/, '')).join('\n').trim();
+  return { brief, rest: lines.slice(n).join('\n') };
+}
+
+const EXCLUDED_STOPS = /^(\d+\.\s*)?(flags?\b.*|summary|tl;?dr|notes?|files|artifacts?\b.*|takeaways?|lessons?\b.*|references?|post-?mortem|notes?\s*\/\s*pitfalls?)$/i;
+const hexSvg = (n) =>
+  `<svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">${n}</text></svg>`;
+
+function attackPath(toc) {
+  const stops = toc
+    .filter((t) => t.level === 2 && !EXCLUDED_STOPS.test(t.text.replace(/^\s*\d+[.)]\s*/, '').trim()))
+    .map((t) => ({ id: t.id, text: t.text.replace(/^\s*\d+[.)]\s*/, '') }));
+  if (stops.length < 3) return '';
+  const items = stops
+    .map((s, i) => `<li><a class="stop" href="#${s.id}" data-state="next">${hexSvg(i + 1)}<span class="lbl">${s.text}</span></a></li>`)
+    .join('\n          ');
+  const horizontal = stops.length <= 6;
+  return `<section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route${horizontal ? ' route-h' : ''}" style="--n:${stops.length}">
+          ${items}
+        </ol>
+      </section>`;
+}
+
+function renderToc(toc) {
+  const items = toc.filter((t) => t.level === 2).map((t) => `<li><a href="#${t.id}">${t.text}</a></li>`);
+  return `<ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            ${items.join('\n            ')}
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>`;
+}
+
 function buildDetail(ev, c, i) {
   const md = readFileSync(join(root, 'writeups/src', `${c.slug}.md`), 'utf8');
-  const { html: rendered, toc } = renderBody(md);
+  const { brief, rest } = splitBrief(redactFlag(splitFrontMatter(md), c.flag));
+  /* A "brief" that is only the masked flag is not a brief. */
+  const briefText = brief.split(maskFlag(c.flag)).join('').replace(/[\s`>*_]/g, '');
+  const briefHtml = briefText.length > 20 ? renderBody(brief, { frontMatter: false }).html : '';
+  const { html: rendered, toc } = renderBody(rest, { frontMatter: false });
   const html = applyGlossary(rendered, glossary);
   const prev = ev.challenges[i - 1];
   const next = ev.challenges[i + 1];
-
-  const tocHtml = renderToc(toc);
-
   const evHref = `../events/${ev.id}.html`;
-  const prevCard = prev
-    ? `<a class="wu-pager-link wu-pager-prev" href="${prev.slug}.html"><span class="wu-pager-dir">&larr; Previous</span><span class="wu-pager-name">${esc(prev.name)}</span></a>`
-    : `<a class="wu-pager-link wu-pager-prev wu-pager-index" href="${evHref}"><span class="wu-pager-dir">Competition</span><span class="wu-pager-name">${esc(ev.event)}</span></a>`;
-  const nextCard = next
-    ? `<a class="wu-pager-link wu-pager-next" href="${next.slug}.html"><span class="wu-pager-dir">Next &rarr;</span><span class="wu-pager-name">${esc(next.name)}</span></a>`
-    : `<a class="wu-pager-link wu-pager-next wu-pager-index" href="${evHref}"><span class="wu-pager-dir">Competition</span><span class="wu-pager-name">${esc(ev.event)}</span></a>`;
-  const pager = `<nav class="wu-pager" aria-label="More writeups">
-    ${prevCard}
-    ${nextCard}
-  </nav>`;
+  const blurb = redactFlag(c.blurb, c.flag);
 
-  const headMeta = [
-    `<span class="wu-cat wu-cat-${c.category}">${catLabel[c.category] || c.category}</span>`,
-    c.solved ? `<span>solved ${esc(c.solved)}</span>` : '',
-  ].filter(Boolean).join('\n      ');
+  const pn = (it, dir, fallbackLabel) =>
+    it
+      ? `<a href="${it.slug}.html"><span>${dir}</span><b>${esc(it.name)}</b></a>`
+      : `<a href="${evHref}"><span>${fallbackLabel}</span><b>${esc(ev.event)}</b></a>`;
+  const pager = `<nav class="pn" aria-label="More from ${esc(ev.event)}">
+          ${pn(prev, 'Previous', 'Event')}
+          ${pn(next, 'Next', 'Event')}
+        </nav>`;
 
-  const header = pageHeader({
-    crumbs: [{ href: '../index.html#top', label: 'nxt_ctfs' }, { href: '../writeups.html', label: 'writeups' }, { href: evHref, label: esc(ev.id) }, { label: esc(c.slug) }],
-    title: `${esc(c.name)} <span class="page-sub">${esc(c.subtitle)}</span>`,
-    meta: headMeta,
-    extra: `<div class="wu-flagrow">
-        <span class="wu-flagrow-k">flag</span>
-        <code id="wuFlag">${esc(c.flag)}</code>
-        <button type="button" class="wu-copy" data-copy="#wuFlag" aria-label="Copy flag">copy</button>
-      </div>`,
-  });
+  const diff = c.difficulty
+    ? `<div><dt>Difficulty</dt><dd>${esc(c.difficulty.label)} for us<span class="meta" title="${esc(c.difficulty.reason || '')}">${c.difficulty.source === 'team' ? 'Rated by the team' : 'Rated by AI from the writeup'}</span></dd></div>`
+    : '';
+  const solver = c.author
+    ? `<div><dt>Solved by</dt><dd><span class="solver"><span class="hexav" aria-hidden="true">${initials(c.author)}</span>${esc(c.author)}</span></dd></div>`
+    : '';
 
-  const body = `<div class="wu-progress" aria-hidden="true"><div class="wu-progress-bar" id="wuProgress"></div></div>
-  <main class="page-main container" id="top">
-  ${header}
+  const related = (c.related || []).length
+    ? `<section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            ${c.related.map((r) => row(`${esc(r.slug)}.html`, r.name, r.subtitle, `${esc(catLabel(r.category))}, ${esc(r.event)}`)).join('\n            ')}
+          </ul></div>
+        </section>`
+    : '';
 
-    <div class="wu-layout">
-    <article class="wu-article">
+  const body = `<main class="page-main" id="main">
+  <div class="wrap">
+  ${crumbsHtml([{ href: '../writeups.html', label: 'Writeups' }, { href: evHref, label: esc(ev.event) }, { label: esc(c.name) }])}
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>${esc(c.name)}</h1>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="${evHref}">${esc(ev.event)}</a></dd></div>
+          <div><dt>Category</dt><dd>${esc(catLabel(c.category))}</dd></div>
+          ${diff}
+          ${solver}
+        </dl>
+        ${briefHtml ? `<div class="brief">${briefHtml}</div>` : ''}
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <dl>
+          <div><dt>You'll learn</dt><dd>${esc(c.subtitle)}</dd></div>
+          <div data-spoil="solution"><dt>How it falls</dt><dd>${esc(blurb)}</dd></div>
+        </dl>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      ${attackPath(toc)}
+
+      <div class="prose" id="wuBody" data-spoil="solution">
 ${html}
-    </article>
-    ${tocHtml}
-  </div>
+      </div>
 
-  ${pager}
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>${esc(c.flag)}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">${esc(c.flag)}</code></details>
+      </section>
+
+      ${related}
+      ${pager}
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        ${renderToc(toc)}
+      </nav>
+    </aside>
+  </div>
+  </div>
 </main>`;
 
   writeFileSync(
     join(root, 'writeups', `${c.slug}.html`),
     page({
       prefix: '../',
-      title: `${c.name} · ${ev.event} writeup · NXT_CTFS`,
-      desc: c.blurb,
+      title: `${c.name} · ${ev.event} writeup · ${SITE}`,
+      desc: blurb,
+      url: `writeups/${c.slug}.html`,
+      scripts: ['js/writeup.js'],
       body,
     })
   );
@@ -500,7 +610,7 @@ function memberEventBlock(ev, m) {
   const rows = ev.challenges
     .map((c) => `          <tr>
             <th scope="row" class="solve-chal"><a href="../writeups/${c.slug}.html">${esc(c.name)}</a></th>
-            <td class="solve-cat"><span class="wu-cat wu-cat-${c.category}">${catLabel[c.category] || c.category}</span></td>
+            <td class="solve-cat">${esc(catLabel(c.category))}</td>
             ${hasWhen ? `<td class="solve-when">${c.solved ? esc(c.solved) : ''}</td>` : ''}
           </tr>`)
     .join('\n');
@@ -518,12 +628,10 @@ function memberEventBlock(ev, m) {
   return `    <article class="mp-event">
       <div class="mp-event-head">
         <h2><a href="../events/${esc(ev.id)}.html">${esc(ev.event)}</a></h2>
-        ${ev.result.date ? `<p class="mp-event-date">${esc(ev.result.date)}</p>` : ''}
+        ${ev.result.date ? `<p class="meta">${esc(ev.result.date)}</p>` : ''}
       </div>
       <div class="mp-event-summary">
-        <div class="results-scoreline">
-      ${scorelineSpans(ev, true, m)}
-        </div>
+        ${statsHtml(ev, m)}
         ${cert}
       </div>
       <div class="table-scroll">
@@ -546,25 +654,26 @@ ${rows}
 
 function buildMembers() {
   mkdirSync(join(root, 'members'), { recursive: true });
-  const byId = new Map(cfg.events.map((e) => [e.id, e]));
 
   for (const m of cfg.members) {
-    const events = (m.events || []).map((id) => byId.get(id)).filter(Boolean);
-    const focus = (m.focus || []).map((f) => `<span class="tag">${esc(f)}</span>`).join('\n      ');
+    const events = (m.events || []).map((id) => eventById.get(id)).filter(Boolean);
+    const focus = (m.focus || []).length
+      ? `<ul class="tags">${m.focus.map((f) => `<li class="tag">${esc(f)}</li>`).join('')}</ul>`
+      : '';
     const linkedin = m.linkedin
-      ? `<p class="mp-links"><a href="${esc(m.linkedin)}" target="_blank" rel="noopener noreferrer">LinkedIn <svg class="icon" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M200,64V168a8,8,0,0,1-16,0V83.31L69.66,197.66a8,8,0,0,1-11.32-11.32L172.69,72H88a8,8,0,0,1,0-16H192A8,8,0,0,1,200,64Z"/></svg></a></p>`
+      ? `<p class="mp-links"><a href="${esc(m.linkedin)}" target="_blank" rel="noopener noreferrer">LinkedIn</a></p>`
       : '';
     const eventsHtml = events.length
       ? events.map((ev) => memberEventBlock(ev, m)).join('\n\n')
-      : '    <p class="mp-empty">No solo events logged yet.</p>';
+      : '    <p class="muted">No events logged yet.</p>';
 
     const header = pageHeader({
-      crumbs: [{ href: '../index.html#top', label: 'nxt_ctfs' }, { href: '../index.html#team', label: 'team' }, { label: esc(m.slug) }],
-      title: `${esc(m.handle)}${m.tag ? ` <span class="mp-tag">${esc(m.tag)}</span>` : ''}`,
+      crumbs: [{ href: '../index.html', label: SITE }, { href: '../index.html#team', label: 'Team' }, { label: esc(m.handle) }],
+      title: `${esc(m.handle)}${m.role ? ` <span class="page-sub">${esc(m.role)}</span>` : ''}`,
       meta: focus,
       desc: m.bio ? esc(m.bio) : '',
       extra: linkedin,
-      lead: `<img class="mp-avatar" src="../${esc(m.avatar)}" alt="${esc(m.handle)}" />`,
+      lead: `<img class="mp-avatar" src="../${esc(m.avatar)}" alt="${esc(m.handle)}" width="96" height="96" />`,
     });
 
     const lightbox = `<dialog class="lightbox" id="lightbox" aria-label="Certificate">
@@ -572,21 +681,24 @@ function buildMembers() {
   <img class="lightbox-img" alt="" />
 </dialog>`;
 
-    const body = `<main class="page-main container" id="top">
+    const body = `<main class="page-main" id="main">
+  <div class="wrap">
   ${header}
 
-  <section class="mp-events">
+  <section aria-label="Events played">
 ${eventsHtml}
   </section>
   ${lightbox}
+  </div>
 </main>`;
 
     writeFileSync(
       join(root, 'members', `${m.slug}.html`),
       page({
         prefix: '../',
-        title: `${m.handle} · NXT_CTFS`,
-        desc: `${m.handle}, NXT_CTFS. ${m.bio || ''}`.trim(),
+        title: `${m.handle} · ${SITE}`,
+        desc: `${m.handle}, ${SITE}. ${m.bio || ''}`.trim(),
+        url: `members/${m.slug}.html`,
         body,
         navActive: 'team',
       })
@@ -597,11 +709,16 @@ ${eventsHtml}
 
 /* ---------- run ---------- */
 buildHome();
-buildIndex();
+injectMarkers('verify.html', { css: cssLinks(''), nav: navHtml('', ''), footer: footerHtml('') });
+buildAllWriteups();
 mkdirSync(join(root, 'events'), { recursive: true });
+buildEventsIndex();
 cfg.events.forEach(buildEvent);
 cfg.events.forEach((ev) => ev.challenges.forEach((c, i) => buildDetail(ev, c, i)));
 buildMembers();
+console.log(`wrote writeups/index.json (${buildSearchIndex(cfg, root, difficulty)} entries)`);
+writeSitemap(cfg, root, SITE_URL);
+console.log('wrote sitemap.xml, robots.txt');
 
 /* sanity: warn on stray src files not in any event */
 const known = new Set(cfg.events.flatMap((ev) => ev.challenges.map((c) => `${c.slug}.md`)));
