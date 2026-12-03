@@ -305,7 +305,7 @@ function buildAllWriteups() {
       </div>
     </div>
     <div class="filter-row"${anyDiff ? '' : ' hidden'}>
-      <span class="filter-label" id="wuDiffLabel">Difficulty for us <span class="meta">(rated by AI from the writeup)</span></span>
+      <span class="filter-label" id="wuDiffLabel">Difficulty for us <span class="meta">(rated by team)</span></span>
       <div class="cats" id="wuDiff" role="group" aria-labelledby="wuDiffLabel">
           ${diffButtons}
       </div>
@@ -507,7 +507,7 @@ function buildDetail(ev, c, i) {
         </nav>`;
 
   const diff = c.difficulty
-    ? `<div><dt>Difficulty</dt><dd>${esc(c.difficulty.label)} for us<span class="meta" title="${esc(c.difficulty.reason || '')}">${c.difficulty.source === 'team' ? 'Rated by the team' : 'Rated by AI from the writeup'}</span></dd></div>`
+    ? `<div><dt>Difficulty</dt><dd>${esc(c.difficulty.label)} for us<span class="meta" title="${esc(c.difficulty.reason || '')}">Rated by team</span></dd></div>`
     : '';
   const solver = c.author
     ? `<div><dt>Solved by</dt><dd><span class="solver"><span class="hexav" aria-hidden="true">${initials(c.author)}</span>${esc(c.author)}</span></dd></div>`
