@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CSI-HASH · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Each 32-byte block drives a walk on a supersingular isogeny graph, and an all-zero block runs no isogenies and returns the same Montgomery coefficient, so the challenge string plus 32 zero bytes collides with itself." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/csi-hash.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CSI-HASH · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Each 32-byte block drives a walk on a supersingular isogeny graph, and an all-zero block runs no isogenies and returns the same Montgomery coefficient, so the challenge string plus 32 zero bytes collides with itself.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/csi-hash.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>CSI-HASH</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>CSI-HASH</h1>
+        <p class="wu-deck">Zero block is the identity of an isogeny hash</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          <div><dt>Difficulty</dt><dd>Medium for us<span class="meta" title="Spotting the identity block is quick; confirming it against a buggy service took longer.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>Everyone fears about quantum-computers breaking public-key primitives but no one thinks about hash functions.
+To fix this gap we introduce the isogenie based hash function CSI-HASH.</p>
+<p>nc challs.glacierctf.com 13378</p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Each 32-byte block drives a walk on a supersingular isogeny graph, and an all-zero block runs no isogenies and returns the same Montgomery coefficient, so the challenge string plus 32 zero bytes collides with itself.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:6">
+          <li><a class="stop" href="#the-primitive" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The primitive</span></a></li>
+          <li><a class="stop" href="#poking-at-the-digest" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Poking at the digest</span></a></li>
+          <li><a class="stop" href="#the-free-block" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The free block</span></a></li>
+          <li><a class="stop" href="#the-stall-that-turned-out-to-be-their-bug" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">The stall that turned out to be their bug</span></a></li>
+          <li><a class="stop" href="#the-exploit" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">The exploit</span></a></li>
+          <li><a class="stop" href="#the-comparison-was-live" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">The comparison was live</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p><code>CSI-HASH</code> is an isogeny-based hash over <code>GF(p^2)</code>, with <code>p</code> a 54-digit prime. Each
+32-byte block is eaten by a random walk on the supersingular 3-,5-,7-,... isogeny
+graph, and the &quot;hash&quot; is the Montgomery coefficient of wherever the walk stops. The
+service hands me 32 random letters and wants a different message with the same
+digest.</p>
+<p>The block function is a map on a curve class, not on bytes. An all-zero block runs
+zero isogenies and hands the current coefficient straight back through
+<code>montgomery_coefficient()</code>, which returns the same canonical coefficient it was
+given. The zero block is the identity, so <code>challenge || 32 zero bytes</code> is a different
+message with the same digest.</p>
+<h2 id="the-primitive"><a class="wu-anchor" href="#the-primitive" aria-hidden="true">#</a>The primitive</h2>
+<p><code>BLOCK_SIZE</code> is 32 (the length of the prime list) and the starting coefficient is 0,
+which is the curve <code>y^2 = x^3 + x</code>. Each block goes through:</p>
+<figure class="wu-code" data-lines="14">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">es = [b <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> message_block]</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">while</span> <span class="hljs-built_in">any</span>(es):</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    E._order = (p + <span class="hljs-number">1</span>)**<span class="hljs-number">2</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    P = E.lift_x(GF(p).random_element())</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    s = +<span class="hljs-number">1</span> <span class="hljs-keyword">if</span> P.xy()[<span class="hljs-number">1</span>] <span class="hljs-keyword">in</span> GF(p) <span class="hljs-keyword">else</span> -<span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    k = prod(l <span class="hljs-keyword">for</span> l, e <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(primes, es) <span class="hljs-keyword">if</span> sign(e) == s)</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    ...</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i, (l, e) <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(<span class="hljs-built_in">zip</span>(primes, es)):</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        <span class="hljs-keyword">if</span> sign(e) != s: <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">        Q = k // l * P</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> Q: <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">        phi = E.isogeny(Q)</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">        E, P = phi.codomain(), phi(P)</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">        es[i] -= s</span></span></code></pre>
+      
+    </figure><p>Bytes live in <code>0..255</code>, so <code>sign(e)</code> is <code>+1</code> or <code>0</code> and never <code>-1</code>. When the random
+point has its <code>y</code> off the base field the code picks <code>s = -1</code>, the active set is
+empty, <code>k = 1</code>, and the round performs no isogenies and no decrements. It just
+re-rolls and tries again. A productive round applies one <code>l</code>-isogeny for each prime
+whose byte is still nonzero, in prime order, and decrements those bytes by one, so
+<code>es</code> empties after <code>max(es)</code> rounds.</p>
+<p>The return value is <code>montgomery_coefficient(E)</code>: it converts the final curve to short
+Weierstrass form, takes a root <code>r</code> of the cubic, and returns <code>3r/s</code> with
+<code>s = sqrt(3r^2 + a)</code>. That is a canonical Montgomery coefficient for the final
+isomorphism class, so the digest always lands on a canonical representative.</p>
+<h2 id="poking-at-the-digest"><a class="wu-anchor" href="#poking-at-the-digest" aria-hidden="true">#</a>Poking at the digest</h2>
+<p><code>process_block</code> calls <code>random_element()</code>, so the first question was whether the
+digest is even well defined. It is. Hashing the same 32-byte message twice gave the
+identical 54-digit value, so the random choices wash out and the output depends on
+the message only.</p>
+<p>Constant messages were the cheapest probe. <code>digest(bytes([c])*32)</code> depended only on
+<code>c mod 3</code> and took one of three values: <code>0</code>, <code>6</code>, <code>p-6</code> for <code>c ≡ 0,1,2</code>. A reduced
+prime list <code>[5,7]</code> and <code>[11,13]</code> gave the same period 3, so the period comes from the
+curve side and not from the prime list. Neat, but it only describes walks that start
+and end at the base curve, and it says nothing about a preimage for an arbitrary
+message. I left it there.</p>
+<h2 id="the-free-block"><a class="wu-anchor" href="#the-free-block" aria-hidden="true">#</a>The free block</h2>
+<p>Block processing is <code>h_{n+1} = f(h_n, block_n)</code> with <code>h_0 = 0</code>. If any block acts as
+the identity on that state map, appending it changes the message and nothing else.
+The obvious candidate is a block of zeros: <code>es</code> is all zero, <code>while any(es)</code> is false
+on entry, no isogeny is computed, and the function returns
+<code>montgomery_coefficient(montgomery_curve(h))</code>.</p>
+<p>That is a re-canonicalisation. The state it gets was produced by the same
+<code>montgomery_coefficient</code>, so it is already canonical and the round trip is a no-op.</p>
+<p>Checked with the real primes in Sage:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">digest(b&quot;X&quot;*32)                     = 6
+digest(b&quot;X&quot;*32 + b&quot;\x00&quot;*32)        = 6
+digest(b&quot;X&quot;*32 + b&quot;\x00&quot;*64)        = 6
+digest(b&quot;\x00&quot;*32)                  = 0</code></pre>
+      
+    </figure><p>So <code>challenge || b&quot;\x00&quot;*32</code> is 64 bytes, two blocks, and its digest is the
+challenge&#39;s digest.</p>
+<h2 id="the-stall-that-turned-out-to-be-their-bug"><a class="wu-anchor" href="#the-stall-that-turned-out-to-be-their-bug" aria-hidden="true">#</a>The stall that turned out to be their bug</h2>
+<p>My first two shots at the live service got the challenge, took my 64 bytes, then the
+connection closed with no output. A throwaway <code>&quot;B&quot;*32</code> went through normally and
+printed <code>Sorry, they do not match :(</code> after 77 seconds, so the socket and the timing
+were fine. Only the crafted message died, and it sat for about 150 seconds before the
+server&#39;s timeout reaped it. That is the shape of a hang, not a rejected input.</p>
+<p>Then the organizers posted that the dist had an unintended bug and shipped an updated
+archive with a diff. The diff was one line:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">diff</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-diff">         i = 1
+         while i &lt; len(blocks):
+             block_result = self.process_block(block_result, blocks[i])
++            i += 1</code></pre>
+      
+    </figure><p>The block loop never advanced <code>i</code>, so any message longer than one block spun forever
+inside <code>digest</code>. My collision needs exactly two blocks, which is why it hung. The
+plain 32-byte message never enters the loop, which is why it behaved normally.</p>
+<p>I took the new dist, confirmed the only change was that <code>i += 1</code> (the odd
+<code>if len(blocks[-1]) != 4</code> padding test survives in the update), and re-ran.</p>
+<h2 id="the-exploit"><a class="wu-anchor" href="#the-exploit" aria-hidden="true">#</a>The exploit</h2>
+<p>One connection, read the challenge, send it back with a whole zero block glued on. No
+Sage needed on this end.</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">payload = challenge.encode() + <span class="hljs-string">b&quot;\x00&quot;</span> * <span class="hljs-number">32</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">s.sendall(payload + <span class="hljs-string">b&quot;\n&quot;</span>)</span></span></code></pre>
+      
+    </figure><p>The zeros have to be a full 32-byte block. A shorter tail hits the padding branch,
+which appends <code>0x80</code> bytes up to 32, and that block is no longer the empty walk.</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">Welcome to CSI-HASH
+Here is your challenge: uQBzrBrzoYdtamcCMSLjIxZLhKKnoNtt
+&gt; 
+Let me compute the hashes ... this might take some time
+Wow, you fund a preimage?
+Here, take this: gctf{...}</code></pre>
+      
+    </figure><p>Roughly 80 seconds. The service hashes the 32-byte challenge and then the 64-byte
+message, and each block walk is a couple of thousand <code>l</code>-isogenies over the
+<code>GF(p^2)</code> field.</p>
+<h2 id="the-comparison-was-live"><a class="wu-anchor" href="#the-comparison-was-live" aria-hidden="true">#</a>The comparison was live</h2>
+<p>The gate compares two digests computed on the same connection against the same random
+challenge. The <code>challenge_msg == message</code> check only stops the exact same string, and
+a 64-byte string cannot equal a 32-byte one. The control message <code>&quot;B&quot;*32</code> gets
+<code>Sorry, they do not match :(</code> from the same code path, so the comparison is running
+and not bypassed, while the crafted message takes the <code>Wow, you fund a preimage?</code>
+branch. Two separate connections produced the same flag.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{ac0dbddb0eea3de5c7a04695487358a8c3034abf1758c4c9be95233476351cb0}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{ac0dbddb0eea3de5c7a04695487358a8c3034abf1758c4c9be95233476351cb0}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="babel-signal.html"><span class="wt">Babel Signal</span><span class="ws">Hastad's broadcast attack on reused RSA plaintext</span><span class="wm">Crypto, L3m0n CTF 2026</span></a></li>
+            <li><a href="zero-report.html"><span class="wt">Zero Report</span><span class="ws">Self-referential hash invariant</span><span class="wm">Crypto, SolarCTF 2026</span></a></li>
+            <li><a href="encoding-onion.html"><span class="wt">Encoding Onion</span><span class="ws">100 keyless encodings, one OSINT lead</span><span class="wm">Crypto, L3m0n CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="flagchecker.html"><span>Previous</span><b>Flagchecker</b></a>
+          <a href="el-clasico.html"><span>Next</span><b>El Clásico</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#the-primitive">The primitive</a></li>
+            <li><a href="#poking-at-the-digest">Poking at the digest</a></li>
+            <li><a href="#the-free-block">The free block</a></li>
+            <li><a href="#the-stall-that-turned-out-to-be-their-bug">The stall that turned out to be their bug</a></li>
+            <li><a href="#the-exploit">The exploit</a></li>
+            <li><a href="#the-comparison-was-live">The comparison was live</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

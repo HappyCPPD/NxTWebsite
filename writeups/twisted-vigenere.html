@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Twisted Vigenere · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The 'random' plaintext is raw MT19937 output, which is linear over GF(2); with the flag as a repeating XOR key, the 10 words past the 624-word state give 320 linear checks that pin down the key." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/twisted-vigenere.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Twisted Vigenere · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The 'random' plaintext is raw MT19937 output, which is linear over GF(2); with the flag as a repeating XOR key, the 10 words past the 624-word state give 320 linear checks that pin down the key.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/twisted-vigenere.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Twisted Vigenere</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Twisted Vigenere</h1>
+        <p class="wu-deck">XOR key over Mersenne Twister output</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          <div><dt>Difficulty</dt><dd>Medium for us<span class="meta" title="Linear algebra over MT19937; the wrong-tail pitfall is the only real snag.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>We all love the Vigenere cipher. But I&#39;m sure you can&#39;t get the key if the plaintext is random.</p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The 'random' plaintext is raw MT19937 output, which is linear over GF(2); with the flag as a repeating XOR key, the 10 words past the 624-word state give 320 linear checks that pin down the key.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:5">
+          <li><a class="stop" href="#the-challenge" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The challenge</span></a></li>
+          <li><a class="stop" href="#key-observations" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Key observations</span></a></li>
+          <li><a class="stop" href="#why-the-obvious-approach-gives-the-wrong-tail" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Why the obvious approach gives the wrong tail</span></a></li>
+          <li><a class="stop" href="#solve-script" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Solve script</span></a></li>
+          <li><a class="stop" href="#verification" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Verification</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="the-challenge"><a class="wu-anchor" href="#the-challenge" aria-hidden="true">#</a>The challenge</h2>
+<p><code>gen.py</code> uses the flag as a repeating XOR key over 2536 random bytes:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">vigenere = Vigenere(flag)               <span class="hljs-comment"># key = flag bytes, XOR, repeated</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">pt = random.randbytes(<span class="hljs-number">2536</span>)             <span class="hljs-comment"># default, unseeded Python random</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">ct = vigenere.encrypt(pt)</span></span></code></pre>
+      
+    </figure><p>The plaintext is uniformly random, so frequency analysis is useless. But it isn&#39;t <em>truly</em> random: it comes from Python&#39;s <button type="button" class="wu-gloss" data-def="A fast, long-period pseudo-random generator (Python's `random`), but not cryptographically secure.">Mersenne Twister</button> (<button type="button" class="wu-gloss" data-def="The standard Mersenne Twister PRNG: a 624-word state and a fixed output transform, fully predictable once enough output is seen.">MT19937</button>), which is completely linear over GF(2).</p>
+<h2 id="key-observations"><a class="wu-anchor" href="#key-observations" aria-hidden="true">#</a>Key observations</h2>
+<ol>
+<li><p><strong><code>randbytes</code> is raw MT output.</strong> <code>randbytes(n)</code> is <code>getrandbits(8n).to_bytes(n, &#39;little&#39;)</code>. 2536 × 8 = 20288 = 634 × 32, so the plaintext is exactly 634 consecutive tempered 32-bit outputs in <button type="button" class="wu-gloss" data-def="A byte order where the least-significant byte is stored first.">little-endian</button> order, with no truncation.</p>
+</li>
+<li><p><strong>624 outputs fix the state.</strong> Untempering the first 624 words gives the full post-twist state <code>mt&#39;</code>. Everything after that is predictable. The plaintext has 10 extra words (40 bytes), which gives <strong>320 linear checks</strong>.</p>
+</li>
+<li><p><strong>The seeding leaves a fingerprint (32 more checks).</strong> An unseeded <code>random</code> calls <code>init_by_array</code> with OS entropy, and that always sets <code>mt[0] = 0x80000000</code>. The first <code>randbytes</code> call then twists once. Inverting that twist from <code>mt&#39;</code> gives two kinds of checks:</p>
+<ul>
+<li>For <code>i ≥ 227</code>, <code>mt&#39;[i] ^ mt&#39;[i-227] = f(y_i)</code>, where <code>y_i = MSB(mt[i]) | low31(mt[i+1])</code> and <code>f</code> is invertible. In particular <code>y_623</code>&#39;s low 31 bits must equal <code>low31(mt&#39;[0])</code>: <strong>31 checks</strong>.</li>
+<li><code>mt&#39;[0] = mt[397] ^ f(y_0)</code>. <code>mt[397]</code> comes from <code>y_396</code> and <code>y_397</code>, and <code>MSB(y_0) = MSB(mt[0])</code> must be <strong>1</strong>: <strong>1 affine check</strong>.</li>
+</ul>
+</li>
+<li><p><strong>The whole thing is affine in the key.</strong> XOR is linear and untemper/twist/temper are GF(2)-linear, so every check bit is an affine function of the 8L key bits. Writing <code>S(key)</code> for the 352 check bits of <code>ct ⊕ key</code>, the true key satisfies <code>S(key) = 0</code>. Its Jacobian can be computed by flipping one key bit at a time.</p>
+</li>
+</ol>
+<p>Unknowns: for key length L, the <code>gctf{</code> prefix, the <code>}</code> and the ASCII top bit leave 7(L − 6) unknown bits. With 352 equations, Gaussian elimination is instant.</p>
+<h2 id="why-the-obvious-approach-gives-the-wrong-tail"><a class="wu-anchor" href="#why-the-obvious-approach-gives-the-wrong-tail" aria-hidden="true">#</a>Why the obvious approach gives the wrong tail</h2>
+<p>The key is 48 bytes and 2536 mod 48 = 40, so the 40 overhang bytes only reuse key positions 0..39. <strong>Key bytes 40..47 never appear in the 320 overhang checks.</strong> Only the 32 seeding checks constrain them:</p>
+<ul>
+<li>Word 623 is key bytes 44..47 → constrained by the 31 <code>y_623</code> checks, which leaves 2 candidates.</li>
+<li>The single <code>MSB(mt[0]) = 1</code> check chooses between them.</li>
+</ul>
+<p>A solver that only uses the overhang checks, or drops the affine bit, finds several &quot;valid&quot; tails (<code>4ll}</code>, <code>all}</code>, <code>al1}</code> …) and has to guess. With all 352 checks, L = 48 has <strong>exactly one solution, with zero free bits</strong>: <code>...af+3r_al1}</code>. No other key length from 7 to 80 gives a printable unique solution.</p>
+<h2 id="solve-script"><a class="wu-anchor" href="#solve-script" aria-hidden="true">#</a>Solve script</h2>
+<figure class="wu-code is-collapsible" data-lines="60">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> base64, sys</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">CT = base64.b64decode(<span class="hljs-string">&quot;&quot;</span>.join(<span class="hljs-built_in">open</span>(sys.argv[<span class="hljs-number">1</span>]).read().split()))</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">NB = <span class="hljs-built_in">len</span>(CT); A, U, LO = <span class="hljs-number">0x9908b0df</span>, <span class="hljs-number">0x80000000</span>, <span class="hljs-number">0x7fffffff</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">temper</span>(<span class="hljs-params">y</span>):</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    y ^= y &gt;&gt; <span class="hljs-number">11</span>; y ^= (y &lt;&lt; <span class="hljs-number">7</span>) &amp; <span class="hljs-number">0x9d2c5680</span>; y ^= (y &lt;&lt; <span class="hljs-number">15</span>) &amp; <span class="hljs-number">0xefc60000</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-keyword">return</span> (y ^ (y &gt;&gt; <span class="hljs-number">18</span>)) &amp; <span class="hljs-number">0xffffffff</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">ir</span>(<span class="hljs-params">y, s</span>):</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    x = y</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">6</span>): x = y ^ (x &gt;&gt; s)</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    <span class="hljs-keyword">return</span> x</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">il</span>(<span class="hljs-params">y, s, m</span>):</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    x = y</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">    <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">6</span>): x = y ^ ((x &lt;&lt; s) &amp; m)</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">    <span class="hljs-keyword">return</span> x &amp; <span class="hljs-number">0xffffffff</span></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">untemper</span>(<span class="hljs-params">y</span>): <span class="hljs-keyword">return</span> ir(il(il(ir(y, <span class="hljs-number">18</span>), <span class="hljs-number">15</span>, <span class="hljs-number">0xefc60000</span>), <span class="hljs-number">7</span>, <span class="hljs-number">0x9d2c5680</span>), <span class="hljs-number">11</span>)</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">finv</span>(<span class="hljs-params">t</span>):                         <span class="hljs-comment"># inverse of f(y) = (y&gt;&gt;1) ^ (A if y&amp;1)</span></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">    b = t &gt;&gt; <span class="hljs-number">31</span></span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">    <span class="hljs-keyword">if</span> b: t ^= A</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">    <span class="hljs-keyword">return</span> ((t &lt;&lt; <span class="hljs-number">1</span>) &amp; <span class="hljs-number">0xffffffff</span>) | b</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">synd</span>(<span class="hljs-params">pt</span>):                        <span class="hljs-comment"># 352 check bits, all zero for the true key</span></span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">    w = [<span class="hljs-built_in">int</span>.from_bytes(pt[<span class="hljs-number">4</span>*i:<span class="hljs-number">4</span>*i+<span class="hljs-number">4</span>], <span class="hljs-string">&#x27;little&#x27;</span>) <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(NB // <span class="hljs-number">4</span>)]</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    m = [untemper(x) <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> w[:<span class="hljs-number">624</span>]]</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">    y = {i: finv(m[i] ^ m[i-<span class="hljs-number">227</span>]) <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">227</span>, <span class="hljs-number">624</span>)}</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">    y0 = finv(m[<span class="hljs-number">0</span>] ^ ((y[<span class="hljs-number">396</span>] &amp; LO) | (y[<span class="hljs-number">397</span>] &amp; U)))</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">    bits = [(y0 &gt;&gt; <span class="hljs-number">31</span>) ^ <span class="hljs-number">1</span>]                                   <span class="hljs-comment"># MSB(mt[0]) == 1</span></span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">    d = (y[<span class="hljs-number">623</span>] ^ m[<span class="hljs-number">0</span>]) &amp; LO; bits += [(d &gt;&gt; t) &amp; <span class="hljs-number">1</span> <span class="hljs-keyword">for</span> t <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">31</span>)]</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">    mt = m[:]</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(NB // <span class="hljs-number">4</span> - <span class="hljs-number">624</span>):                            <span class="hljs-comment"># overhang</span></span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">        yy = (mt[i] &amp; U) | (mt[i+<span class="hljs-number">1</span>] &amp; LO)</span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">        mt[i] = mt[i+<span class="hljs-number">397</span>] ^ (yy &gt;&gt; <span class="hljs-number">1</span>) ^ (A <span class="hljs-keyword">if</span> yy &amp; <span class="hljs-number">1</span> <span class="hljs-keyword">else</span> <span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">        d = temper(mt[i]) ^ w[<span class="hljs-number">624</span>+i]; bits += [(d &gt;&gt; t) &amp; <span class="hljs-number">1</span> <span class="hljs-keyword">for</span> t <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">32</span>)]</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">sum</span>(b &lt;&lt; k <span class="hljs-keyword">for</span> k, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(bits))</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">key2pt</span>(<span class="hljs-params">key</span>): <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(CT[i] ^ key[i % <span class="hljs-built_in">len</span>(key)] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(NB))</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">L = <span class="hljs-number">48</span></span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">unk = [(i, t) <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">5</span>, L-<span class="hljs-number">1</span>) <span class="hljs-keyword">for</span> t <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">7</span>)]      <span class="hljs-comment"># ASCII: top bit 0</span></span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">base = <span class="hljs-built_in">bytearray</span>(L); base[:<span class="hljs-number">5</span>] = <span class="hljs-string">b&#x27;gctf{&#x27;</span>; base[-<span class="hljs-number">1</span>] = <span class="hljs-built_in">ord</span>(<span class="hljs-string">&#x27;}&#x27;</span>)</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">s0 = synd(key2pt(base))</span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">cols = []</span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc"><span class="hljs-keyword">for</span> i, t <span class="hljs-keyword">in</span> unk:</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc">    k = <span class="hljs-built_in">bytearray</span>(base); k[i] ^= <span class="hljs-number">1</span> &lt;&lt; t</span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc">    cols.append(synd(key2pt(k)) ^ s0)</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">n = <span class="hljs-built_in">len</span>(unk)</span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">rows = [[<span class="hljs-built_in">sum</span>(((cols[j] &gt;&gt; r) &amp; <span class="hljs-number">1</span>) &lt;&lt; j <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n)), (s0 &gt;&gt; r) &amp; <span class="hljs-number">1</span>] <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">352</span>)]</span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">piv, ri = [], <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc"><span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n):</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">    sel = <span class="hljs-built_in">next</span>((q <span class="hljs-keyword">for</span> q <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(ri, <span class="hljs-number">352</span>) <span class="hljs-keyword">if</span> rows[q][<span class="hljs-number">0</span>] &gt;&gt; c &amp; <span class="hljs-number">1</span>), <span class="hljs-literal">None</span>)</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">    <span class="hljs-keyword">if</span> sel <span class="hljs-keyword">is</span> <span class="hljs-literal">None</span>: <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc">    rows[ri], rows[sel] = rows[sel], rows[ri]</span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">    <span class="hljs-keyword">for</span> q <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">352</span>):</span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc">        <span class="hljs-keyword">if</span> q != ri <span class="hljs-keyword">and</span> rows[q][<span class="hljs-number">0</span>] &gt;&gt; c &amp; <span class="hljs-number">1</span>:</span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc">            rows[q][<span class="hljs-number">0</span>] ^= rows[ri][<span class="hljs-number">0</span>]; rows[q][<span class="hljs-number">1</span>] ^= rows[ri][<span class="hljs-number">1</span>]</span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc">    piv.append(c); ri += <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc"><span class="hljs-keyword">assert</span> <span class="hljs-built_in">len</span>(piv) == n                                          <span class="hljs-comment"># unique</span></span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc"><span class="hljs-keyword">for</span> k, c <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(piv):</span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc">    i, t = unk[c]; base[i] |= rows[k][<span class="hljs-number">1</span>] &lt;&lt; t</span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-built_in">bytes</span>(base))</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+48 lines" data-less="show less">+48 lines</button>
+    </figure><h2 id="verification"><a class="wu-anchor" href="#verification" aria-hidden="true">#</a>Verification</h2>
+<p>I rebuilt the pre-twist state from the recovered plaintext, set <code>mt[0] = 0x80000000</code>, loaded it with <code>random.Random().setstate((3, tuple(state + [624]), None))</code> and called <code>randbytes(2536)</code>. All 2536 bytes match <code>ct ⊕ key</code>. The <code>...4ll}</code> candidate fails this test.</p>
+<h2 id="takeaway"><a class="wu-anchor" href="#takeaway" aria-hidden="true">#</a>Takeaway</h2>
+<p>A &quot;consistent with the overhang&quot; check is not an identifying check when the key length doesn&#39;t divide evenly. Any key byte past <code>NB mod L</code> is invisible to it. The <code>init_by_array</code> fingerprint (<code>mt[0] = 0x80000000</code>) is the extra information you need.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{from_rand0m_!mpor+_n0+_s0_r4nd0m_af+3r_al1}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{from_rand0m_!mpor+_n0+_s0_r4nd0m_af+3r_al1}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="half-truths.html"><span class="wt">half-truths</span><span class="ws">Reed-Solomon list decoding</span><span class="wm">Crypto, CryoVault CTF 2026</span></a></li>
+            <li><a href="quantum-echo.html"><span class="wt">Quantum Echo</span><span class="ws">recover a register model, SHA keystream</span><span class="wm">Crypto, h4ckc0n 2026</span></a></li>
+            <li><a href="free-lunch.html"><span class="wt">free-lunch</span><span class="ws">CICO on a cube-root permutation</span><span class="wm">Crypto, CryoVault CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="more-exp.html"><span>Previous</span><b>More EXP</b></a>
+          <a href="pocket-calculator.html"><span>Next</span><b>pocket calculator</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#the-challenge">The challenge</a></li>
+            <li><a href="#key-observations">Key observations</a></li>
+            <li><a href="#why-the-obvious-approach-gives-the-wrong-tail">Why the obvious approach gives the wrong tail</a></li>
+            <li><a href="#solve-script">Solve script</a></li>
+            <li><a href="#verification">Verification</a></li>
+            <li><a href="#takeaway">Takeaway</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

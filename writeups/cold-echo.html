@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cold Echo · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The readings only expose W(x) = P(x)·revP(x), so P is known up to swapping roots with their reciprocals; recovering W, factoring it and testing the splits against P(89) and the ECDSA receipt pins the one signed profile, which unmasks the flag." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/cold-echo.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cold Echo · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The readings only expose W(x) = P(x)·revP(x), so P is known up to swapping roots with their reciprocals; recovering W, factoring it and testing the splits against P(89) and the ECDSA receipt pins the one signed profile, which unmasks the flag.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/cold-echo.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Cold Echo</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Cold Echo</h1>
+        <p class="wu-deck">Pick the right root split, the receipt decides</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="Polynomial reconstruction and factoring over GF(p) with an ambiguity to resolve.">Rated by team</span></dd></div>
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The readings only expose W(x) = P(x)·revP(x), so P is known up to swapping roots with their reciprocals; recovering W, factoring it and testing the splits against P(89) and the ECDSA receipt pins the one signed profile, which unmasks the flag.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:6">
+          <li><a class="stop" href="#the-trace-never-sees-the-split" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The trace never sees the split</span></a></li>
+          <li><a class="stop" href="#recovering-w" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Recovering W</span></a></li>
+          <li><a class="stop" href="#factoring-w-and-finding-the-split" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Factoring W and finding the split</span></a></li>
+          <li><a class="stop" href="#what-the-split-answers-to" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">What the split answers to</span></a></li>
+          <li><a class="stop" href="#dead-ends" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Dead ends</span></a></li>
+          <li><a class="stop" href="#solver" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Solver</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>We get a polynomial <code>P</code> of degree 42 over <code>GF(p)</code>, <code>p = 17179869143</code>, normalized so <code>P(1) = 1</code>. What survives of it is a trace of 42 readings <code>reading = P(u) * P(u^-1)</code>, a single forward reading <code>P(89)</code>, and an ECDSA P-256 receipt over a canonical message built from whatever <code>P</code> we recover. Recover the profile the receipt signs, then unmask the flag.</p>
+<h2 id="the-trace-never-sees-the-split"><a class="wu-anchor" href="#the-trace-never-sees-the-split" aria-hidden="true">#</a>The trace never sees the split</h2>
+<p>Everything hinges on one fact: the readings only ever expose the product <code>P(x) * P(1/x)</code>.</p>
+<p>Take a trace point <code>u</code> and scale the reading by <code>u^42</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">u^42 * reading = P(u) * (u^42 * P(u^-1)) = P(u) * revP(u)</code></pre>
+      
+    </figure><p>where <code>revP(x) = x^42 * P(1/x)</code> is <code>P</code> with its coefficients reversed. So each reading is a value of</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">W(x) = P(x) * revP(x)</code></pre>
+      
+    </figure><p>a degree-84 polynomial. <code>W</code> is palindromic (<code>x^84 * W(1/x) = W(x)</code>), so its 85 coefficients hold only 43 independent unknowns. That is one more than the 42 trace points supply, and the missing equation is the normalization: <code>P(1) = 1</code> forces <code>W(1) = P(1)^2 = 1</code>.</p>
+<p>Why the trace cannot do better: the factor contributed by a single root <code>s</code> is <code>(x - s)(x - 1/s)</code>, which is symmetric in <code>s</code> and <code>1/s</code>. Swapping any root of <code>P</code> for its reciprocal leaves <code>W</code> unchanged. No amount of trace data can say which root of a reciprocal pair belongs to <code>P</code> and which to <code>revP</code>. The trace knows <code>W</code> and nothing beyond it.</p>
+<h2 id="recovering-w"><a class="wu-anchor" href="#recovering-w" aria-hidden="true">#</a>Recovering W</h2>
+<p>43 unknowns, 43 linear equations over <code>GF(p)</code>. I built the rows from the 42 trace points plus the row that encodes <code>W(1) = 1</code>, namely <code>c42 + 2 * sum(c0..c41) = 1</code>, and ran one Gaussian elimination. Folding the palindromic coefficients back into <code>W</code> reproduces every reading.</p>
+<h2 id="factoring-w-and-finding-the-split"><a class="wu-anchor" href="#factoring-w-and-finding-the-split" aria-hidden="true">#</a>Factoring W and finding the split</h2>
+<p>Over this prime <code>W</code> splits completely: 84 distinct linear roots, forming 42 reciprocal pairs <code>{r, 1/r}</code>. The polynomial <code>P</code> is the product of one root from each pair, times a scalar.</p>
+<p>The scalar is forced. Write <code>Pm</code> for the monic product of the chosen roots. Then <code>P = lambda * Pm</code> with <code>lambda = 1/Pm(1)</code>, so <code>P(1) = 1</code>. Because <code>W = P * revP = lambda^2 * Pm * revPm</code>, and <code>Pm * revPm</code> is <code>W</code> up to its leading coefficient, every choice of roots satisfies the trace once scaled this way. Same story as above.</p>
+<h2 id="what-the-split-answers-to"><a class="wu-anchor" href="#what-the-split-answers-to" aria-hidden="true">#</a>What the split answers to</h2>
+<p>Two extra pieces of data break the tie.</p>
+<p>The forward reading <code>P(89)</code> is a single equation on the 42 binary choices. Since <code>2^42 / p</code> is about 245, it should leave roughly that many survivors. It left 243: candidate polynomials that all reproduce the trace, all satisfy <code>P(1) = 1</code>, and all give <code>P(89)</code> equal to the forward reading. That is the intended ambiguity, not a mistake.</p>
+<p>The receipt is the <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> that ends it. For each survivor, build the canonical message (the README fixes the exact bytes), and check the DER ECDSA signature against the shipped P-256 public key. Exactly one candidate verifies.</p>
+<p>I enumerated survivors with a meet-in-the-middle over the 42 pairs, split into two halves of 21, keyed on <code>P(t) / P(1)</code>.</p>
+<h2 id="dead-ends"><a class="wu-anchor" href="#dead-ends" aria-hidden="true">#</a>Dead ends</h2>
+<p>My first attempt at the split assumed <code>revP</code> was monic. It is not: reversing coefficients promotes the constant term of <code>P</code> to the leading term of <code>revP</code>. I encoded that wrong constraint and the search returned zero candidates. Zero was the useful answer. It pushed me to redo the scaling carefully, and only then did the real invariant fall out, the one where the product is blind to the reciprocal swap. The correct relation, for anyone who hits the same wall, is <code>Pm(0) = unit * Pm(1)^2</code> with <code>unit</code> the leading coefficient of <code>W</code>, and it holds automatically for every split.</p>
+<p>Smaller one: a scratch file named <code>enum.py</code> shadowed the stdlib <code>enum</code> module, so <code>import json</code> died on a circular import before any of my code ran. Renamed it.</p>
+<h2 id="solver"><a class="wu-anchor" href="#solver" aria-hidden="true">#</a>Solver</h2>
+<figure class="wu-code is-collapsible" data-lines="142">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;Cold Echo (GlacierCTF 2026) - full solve from archive.json to the flag.</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-string"></span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-string">reading = P(u)*P(u^-1)  =&gt;  u^deg * reading = P(u) * revP(u) =: W(u)</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-string">W is palindromic of degree 2*deg, so it has deg+1 independent coefficients.</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-string">The 42 trace points give 42 equations; P(1)=1 gives W(1)=1 as the 43rd.</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-string">Solve that 43x43 system over GF(p) for W, factor it, then pick the split</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-string">P (one root per reciprocal pair) that matches the forward reading and the</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-string">signed receipt.</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"><span class="hljs-keyword">import</span> json, base64, hashlib, sys</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-keyword">from</span> sympy <span class="hljs-keyword">import</span> Poly, symbols</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">load</span>(<span class="hljs-params">path</span>):</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">    d = json.load(<span class="hljs-built_in">open</span>(path))</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">    <span class="hljs-keyword">return</span> d[<span class="hljs-string">&quot;prime&quot;</span>], d[<span class="hljs-string">&quot;degree&quot;</span>], d[<span class="hljs-string">&quot;trace&quot;</span>], d[<span class="hljs-string">&quot;forward&quot;</span>], d</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">solve_W</span>(<span class="hljs-params">p, deg, trace</span>):</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">    n = deg + <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">    rows, rhs = [], []</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">    <span class="hljs-keyword">for</span> u, r <span class="hljs-keyword">in</span> trace:</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">        row = [<span class="hljs-number">0</span>] * n</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">        row[deg] = <span class="hljs-built_in">pow</span>(u, deg, p)</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">        <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(deg):</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">            row[k] = (<span class="hljs-built_in">pow</span>(u, k, p) + <span class="hljs-built_in">pow</span>(u, <span class="hljs-number">2</span> * deg - k, p)) % p</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">        rows.append(row)</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">        rhs.append(r * <span class="hljs-built_in">pow</span>(u, deg, p) % p)</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">    row = [<span class="hljs-number">2</span>] * n; row[deg] = <span class="hljs-number">1</span>           <span class="hljs-comment"># W(1) = P(1)^2 = 1</span></span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">    rows.append(row); rhs.append(<span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">    M = [rows[i][:] + [rhs[i]] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n)]</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">    <span class="hljs-keyword">for</span> col <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n):                   <span class="hljs-comment"># gaussian elimination mod p</span></span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">        piv = <span class="hljs-built_in">next</span>(i <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(col, n) <span class="hljs-keyword">if</span> M[i][col] % p)</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">        M[col], M[piv] = M[piv], M[col]</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">        inv = <span class="hljs-built_in">pow</span>(M[col][col], p - <span class="hljs-number">2</span>, p)</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">        M[col] = [v * inv % p <span class="hljs-keyword">for</span> v <span class="hljs-keyword">in</span> M[col]]</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">        <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n):</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">            <span class="hljs-keyword">if</span> i != col <span class="hljs-keyword">and</span> M[i][col]:</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">                f = M[i][col]</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">                M[i] = [(a - f * b) % p <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(M[i], M[col])]</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">    c = [M[i][n] % p <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n)]</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">    W = [<span class="hljs-number">0</span>] * (<span class="hljs-number">2</span> * deg + <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">    <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(deg + <span class="hljs-number">1</span>):</span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">        W[k] = c[k]; W[<span class="hljs-number">2</span> * deg - k] = c[k]</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc">    <span class="hljs-keyword">return</span> W</span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">reciprocal_pairs</span>(<span class="hljs-params">p, W, deg</span>):</span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">    x = symbols(<span class="hljs-string">&quot;x&quot;</span>)</span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">    wp = Poly(<span class="hljs-built_in">sum</span>(W[k] * x**k <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">2</span> * deg + <span class="hljs-number">1</span>)), x, modulus=p)</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">    _, facs = wp.factor_list()</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">    roots = [<span class="hljs-built_in">int</span>(-h.all_coeffs()[<span class="hljs-number">1</span>]) % p <span class="hljs-keyword">for</span> h, e <span class="hljs-keyword">in</span> facs]</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> <span class="hljs-built_in">len</span>(roots) == <span class="hljs-number">2</span> * deg, <span class="hljs-string">&quot;W did not split into linear factors&quot;</span></span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc">    seen, pairs = <span class="hljs-built_in">set</span>(), []</span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> roots:</span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc">        <span class="hljs-keyword">if</span> r <span class="hljs-keyword">in</span> seen:</span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc">            <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc">        ri = <span class="hljs-built_in">pow</span>(r, p - <span class="hljs-number">2</span>, p)</span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc">        pairs.append((r, ri)); seen.add(r); seen.add(ri)</span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc">    <span class="hljs-keyword">return</span> pairs</span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">find_splits</span>(<span class="hljs-params">p, deg, pairs, t, fwd</span>):</span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;MITM: enumerate 2^deg root choices, keep those with P(t)/P(1) = fwd.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc">    half = deg // <span class="hljs-number">2</span></span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc">    pA, pB = pairs[:half], pairs[half:]</span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc">    table = {}</span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">dfsA</span>(<span class="hljs-params">i, v1, vt, mask</span>):</span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc">        <span class="hljs-keyword">if</span> i == <span class="hljs-built_in">len</span>(pA):</span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc">            table.setdefault(vt * <span class="hljs-built_in">pow</span>(v1, p - <span class="hljs-number">2</span>, p) % p, []).append(mask); <span class="hljs-keyword">return</span></span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc">        r, ri = pA[i]</span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc">        dfsA(i + <span class="hljs-number">1</span>, v1 * (<span class="hljs-number">1</span> - r) % p, vt * (t - r) % p, mask | (<span class="hljs-number">1</span> &lt;&lt; i))</span></span>
+<span class="wu-line" data-line="70"><span class="wu-ln">70</span><span class="wu-lc">        dfsA(i + <span class="hljs-number">1</span>, v1 * (<span class="hljs-number">1</span> - ri) % p, vt * (t - ri) % p, mask)</span></span>
+<span class="wu-line" data-line="71"><span class="wu-ln">71</span><span class="wu-lc">    dfsA(<span class="hljs-number">0</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="72"><span class="wu-ln">72</span><span class="wu-lc">    out = []</span></span>
+<span class="wu-line" data-line="73"><span class="wu-ln">73</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">dfsB</span>(<span class="hljs-params">i, v1, vt, mask</span>):</span></span>
+<span class="wu-line" data-line="74"><span class="wu-ln">74</span><span class="wu-lc">        <span class="hljs-keyword">if</span> i == <span class="hljs-built_in">len</span>(pB):</span></span>
+<span class="wu-line" data-line="75"><span class="wu-ln">75</span><span class="wu-lc">            need = fwd * v1 % p * <span class="hljs-built_in">pow</span>(vt, p - <span class="hljs-number">2</span>, p) % p</span></span>
+<span class="wu-line" data-line="76"><span class="wu-ln">76</span><span class="wu-lc">            <span class="hljs-keyword">for</span> ma <span class="hljs-keyword">in</span> table.get(need, []):</span></span>
+<span class="wu-line" data-line="77"><span class="wu-ln">77</span><span class="wu-lc">                out.append((ma, mask))</span></span>
+<span class="wu-line" data-line="78"><span class="wu-ln">78</span><span class="wu-lc">            <span class="hljs-keyword">return</span></span></span>
+<span class="wu-line" data-line="79"><span class="wu-ln">79</span><span class="wu-lc">        r, ri = pB[i]</span></span>
+<span class="wu-line" data-line="80"><span class="wu-ln">80</span><span class="wu-lc">        dfsB(i + <span class="hljs-number">1</span>, v1 * (<span class="hljs-number">1</span> - r) % p, vt * (t - r) % p, mask | (<span class="hljs-number">1</span> &lt;&lt; i))</span></span>
+<span class="wu-line" data-line="81"><span class="wu-ln">81</span><span class="wu-lc">        dfsB(i + <span class="hljs-number">1</span>, v1 * (<span class="hljs-number">1</span> - ri) % p, vt * (t - ri) % p, mask)</span></span>
+<span class="wu-line" data-line="82"><span class="wu-ln">82</span><span class="wu-lc">    dfsB(<span class="hljs-number">0</span>, <span class="hljs-number">1</span>, <span class="hljs-number">1</span>, <span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="83"><span class="wu-ln">83</span><span class="wu-lc">    <span class="hljs-keyword">return</span> out, pA, pB</span></span>
+<span class="wu-line" data-line="84"><span class="wu-ln">84</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="85"><span class="wu-ln">85</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">build_P</span>(<span class="hljs-params">p, deg, pairs, pA, pB, ma, mb</span>):</span></span>
+<span class="wu-line" data-line="86"><span class="wu-ln">86</span><span class="wu-lc">    sel = []</span></span>
+<span class="wu-line" data-line="87"><span class="wu-ln">87</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i, (r, ri) <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(pA):</span></span>
+<span class="wu-line" data-line="88"><span class="wu-ln">88</span><span class="wu-lc">        sel.append(r <span class="hljs-keyword">if</span> (ma &gt;&gt; i) &amp; <span class="hljs-number">1</span> <span class="hljs-keyword">else</span> ri)</span></span>
+<span class="wu-line" data-line="89"><span class="wu-ln">89</span><span class="wu-lc">    <span class="hljs-keyword">for</span> j, (r, ri) <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(pB):</span></span>
+<span class="wu-line" data-line="90"><span class="wu-ln">90</span><span class="wu-lc">        sel.append(r <span class="hljs-keyword">if</span> (mb &gt;&gt; j) &amp; <span class="hljs-number">1</span> <span class="hljs-keyword">else</span> ri)</span></span>
+<span class="wu-line" data-line="91"><span class="wu-ln">91</span><span class="wu-lc">    Pm = [<span class="hljs-number">1</span>]</span></span>
+<span class="wu-line" data-line="92"><span class="wu-ln">92</span><span class="wu-lc">    <span class="hljs-keyword">for</span> s <span class="hljs-keyword">in</span> sel:</span></span>
+<span class="wu-line" data-line="93"><span class="wu-ln">93</span><span class="wu-lc">        np_ = [<span class="hljs-number">0</span>] * (<span class="hljs-built_in">len</span>(Pm) + <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="94"><span class="wu-ln">94</span><span class="wu-lc">        <span class="hljs-keyword">for</span> k, cc <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(Pm):</span></span>
+<span class="wu-line" data-line="95"><span class="wu-ln">95</span><span class="wu-lc">            np_[k] = (np_[k] - cc * s) % p; np_[k + <span class="hljs-number">1</span>] = (np_[k + <span class="hljs-number">1</span>] + cc) % p</span></span>
+<span class="wu-line" data-line="96"><span class="wu-ln">96</span><span class="wu-lc">        Pm = np_</span></span>
+<span class="wu-line" data-line="97"><span class="wu-ln">97</span><span class="wu-lc">    lam = <span class="hljs-built_in">pow</span>(<span class="hljs-built_in">sum</span>(Pm) % p, p - <span class="hljs-number">2</span>, p)     <span class="hljs-comment"># P(1)=1  =&gt;  lambda = 1/Pm(1)</span></span></span>
+<span class="wu-line" data-line="98"><span class="wu-ln">98</span><span class="wu-lc">    <span class="hljs-keyword">return</span> [cc * lam % p <span class="hljs-keyword">for</span> cc <span class="hljs-keyword">in</span> Pm]</span></span>
+<span class="wu-line" data-line="99"><span class="wu-ln">99</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="100"><span class="wu-ln">100</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">receipt_message</span>(<span class="hljs-params">d, p, deg, trace, t, fwd, coeffs</span>):</span></span>
+<span class="wu-line" data-line="101"><span class="wu-ln">101</span><span class="wu-lc">    lines = [<span class="hljs-string">&quot;GLACIER-COLD-ECHO-v1&quot;</span>, d[<span class="hljs-string">&quot;batch&quot;</span>], <span class="hljs-string">f&quot;<span class="hljs-subst">{p}</span> <span class="hljs-subst">{deg}</span>&quot;</span>]</span></span>
+<span class="wu-line" data-line="102"><span class="wu-ln">102</span><span class="wu-lc">    lines += [<span class="hljs-string">f&quot;<span class="hljs-subst">{u}</span> <span class="hljs-subst">{r}</span>&quot;</span> <span class="hljs-keyword">for</span> u, r <span class="hljs-keyword">in</span> trace]</span></span>
+<span class="wu-line" data-line="103"><span class="wu-ln">103</span><span class="wu-lc">    lines += [<span class="hljs-string">f&quot;<span class="hljs-subst">{t}</span> <span class="hljs-subst">{fwd}</span>&quot;</span>, <span class="hljs-string">&quot; &quot;</span>.join(<span class="hljs-built_in">str</span>(c) <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> coeffs)]</span></span>
+<span class="wu-line" data-line="104"><span class="wu-ln">104</span><span class="wu-lc">    <span class="hljs-keyword">return</span> (<span class="hljs-string">&quot;\n&quot;</span>.join(lines) + <span class="hljs-string">&quot;\n&quot;</span>).encode()</span></span>
+<span class="wu-line" data-line="105"><span class="wu-ln">105</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="106"><span class="wu-ln">106</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">main</span>(<span class="hljs-params">path</span>):</span></span>
+<span class="wu-line" data-line="107"><span class="wu-ln">107</span><span class="wu-lc">    p, deg, trace, (t, fwd), d = load(path)</span></span>
+<span class="wu-line" data-line="108"><span class="wu-ln">108</span><span class="wu-lc">    W = solve_W(p, deg, trace)</span></span>
+<span class="wu-line" data-line="109"><span class="wu-ln">109</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> W[<span class="hljs-number">2</span> * deg] != <span class="hljs-number">0</span> <span class="hljs-keyword">and</span> <span class="hljs-built_in">sum</span>(W) % p == <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="110"><span class="wu-ln">110</span><span class="wu-lc">    pairs = reciprocal_pairs(p, W, deg)</span></span>
+<span class="wu-line" data-line="111"><span class="wu-ln">111</span><span class="wu-lc">    splits, pA, pB = find_splits(p, deg, pairs, t, fwd)</span></span>
+<span class="wu-line" data-line="112"><span class="wu-ln">112</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="113"><span class="wu-ln">113</span><span class="wu-lc">    <span class="hljs-keyword">from</span> cryptography.hazmat.primitives.serialization <span class="hljs-keyword">import</span> load_pem_public_key</span></span>
+<span class="wu-line" data-line="114"><span class="wu-ln">114</span><span class="wu-lc">    <span class="hljs-keyword">from</span> cryptography.hazmat.primitives.asymmetric <span class="hljs-keyword">import</span> ec</span></span>
+<span class="wu-line" data-line="115"><span class="wu-ln">115</span><span class="wu-lc">    <span class="hljs-keyword">from</span> cryptography.hazmat.primitives <span class="hljs-keyword">import</span> hashes</span></span>
+<span class="wu-line" data-line="116"><span class="wu-ln">116</span><span class="wu-lc">    <span class="hljs-keyword">from</span> cryptography.exceptions <span class="hljs-keyword">import</span> InvalidSignature</span></span>
+<span class="wu-line" data-line="117"><span class="wu-ln">117</span><span class="wu-lc">    pub = load_pem_public_key(d[<span class="hljs-string">&quot;public_key_pem&quot;</span>].encode())</span></span>
+<span class="wu-line" data-line="118"><span class="wu-ln">118</span><span class="wu-lc">    sig = base64.b64decode(d[<span class="hljs-string">&quot;receipt_der_b64&quot;</span>])</span></span>
+<span class="wu-line" data-line="119"><span class="wu-ln">119</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="120"><span class="wu-ln">120</span><span class="wu-lc">    verified = <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="121"><span class="wu-ln">121</span><span class="wu-lc">    <span class="hljs-keyword">for</span> ma, mb <span class="hljs-keyword">in</span> splits:</span></span>
+<span class="wu-line" data-line="122"><span class="wu-ln">122</span><span class="wu-lc">        P = build_P(p, deg, pairs, pA, pB, ma, mb)</span></span>
+<span class="wu-line" data-line="123"><span class="wu-ln">123</span><span class="wu-lc">        msg = receipt_message(d, p, deg, trace, t, fwd, P)</span></span>
+<span class="wu-line" data-line="124"><span class="wu-ln">124</span><span class="wu-lc">        <span class="hljs-keyword">try</span>:</span></span>
+<span class="wu-line" data-line="125"><span class="wu-ln">125</span><span class="wu-lc">            pub.verify(sig, msg, ec.ECDSA(hashes.SHA256()))</span></span>
+<span class="wu-line" data-line="126"><span class="wu-ln">126</span><span class="wu-lc">            verified = (P, msg); <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="127"><span class="wu-ln">127</span><span class="wu-lc">        <span class="hljs-keyword">except</span> InvalidSignature:</span></span>
+<span class="wu-line" data-line="128"><span class="wu-ln">128</span><span class="wu-lc">            <span class="hljs-keyword">pass</span></span></span>
+<span class="wu-line" data-line="129"><span class="wu-ln">129</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> verified, <span class="hljs-string">&quot;no candidate matched the signed receipt&quot;</span></span></span>
+<span class="wu-line" data-line="130"><span class="wu-ln">130</span><span class="wu-lc">    P, msg = verified</span></span>
+<span class="wu-line" data-line="131"><span class="wu-ln">131</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="132"><span class="wu-ln">132</span><span class="wu-lc">    mask = base64.b64decode(d[<span class="hljs-string">&quot;flag_mask_b64&quot;</span>])</span></span>
+<span class="wu-line" data-line="133"><span class="wu-ln">133</span><span class="wu-lc">    pad = hashlib.sha256(<span class="hljs-string">b&quot;cold-echo-flag-pad-v1\n&quot;</span> + msg).digest()</span></span>
+<span class="wu-line" data-line="134"><span class="wu-ln">134</span><span class="wu-lc">    body = <span class="hljs-built_in">bytes</span>(a ^ b <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(mask, pad))</span></span>
+<span class="wu-line" data-line="135"><span class="wu-ln">135</span><span class="wu-lc">    flag = <span class="hljs-string">&quot;gctf{&quot;</span> + base64.urlsafe_b64encode(body).decode().rstrip(<span class="hljs-string">&quot;=&quot;</span>) + <span class="hljs-string">&quot;}&quot;</span></span></span>
+<span class="wu-line" data-line="136"><span class="wu-ln">136</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;candidate splits matching traces + forward:&quot;</span>, <span class="hljs-built_in">len</span>(splits))</span></span>
+<span class="wu-line" data-line="137"><span class="wu-ln">137</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;receipt verified for exactly one; flag:&quot;</span>)</span></span>
+<span class="wu-line" data-line="138"><span class="wu-ln">138</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(flag)</span></span>
+<span class="wu-line" data-line="139"><span class="wu-ln">139</span><span class="wu-lc">    <span class="hljs-keyword">return</span> flag</span></span>
+<span class="wu-line" data-line="140"><span class="wu-ln">140</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="141"><span class="wu-ln">141</span><span class="wu-lc"><span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">&quot;__main__&quot;</span>:</span></span>
+<span class="wu-line" data-line="142"><span class="wu-ln">142</span><span class="wu-lc">    main(sys.argv[<span class="hljs-number">1</span>] <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(sys.argv) &gt; <span class="hljs-number">1</span> <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;archive.json&quot;</span>)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+130 lines" data-less="show less">+130 lines</button>
+    </figure><p>Running it against <code>archive.json</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">candidate splits matching traces + forward: 243
+receipt verified for exactly one; flag:
+gctf{…}</code></pre>
+      
+    </figure><h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">gctf{…}</code></pre>
+      
+    </figure><p>The flag body is <code>flag_mask_b64</code> XORed with <code>SHA256(&quot;cold-echo-flag-pad-v1\n&quot; + message)</code>, where <code>message</code> is exactly the string the receipt signs. That ties the plaintext to the ECDSA signature: producing it requires the signing key, so the verified receipt is the ground truth here, not the arithmetic that happened to yield a candidate.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{th3_1c3_k3pt_th3_r3c31pt}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{th3_1c3_k3pt_th3_r3c31pt}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="double-trouble.html"><span class="wt">Double Trouble</span><span class="ws">shared RSA prime and an XOR key</span><span class="wm">Crypto, ByteMe CTF 26</span></a></li>
+            <li><a href="mid.html"><span class="wt">mid</span><span class="ws">a lying binary-search oracle</span><span class="wm">Crypto, TFC CTF 26</span></a></li>
+            <li><a href="rrsa.html"><span class="wt">RRSA</span><span class="ws">Primes of the form x*r + 1</span><span class="wm">Crypto, October 2026 SkillBit Flash CTF</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="el-clasico.html"><span>Previous</span><b>El Clásico</b></a>
+          <a href="more-exp.html"><span>Next</span><b>More EXP</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#the-trace-never-sees-the-split">The trace never sees the split</a></li>
+            <li><a href="#recovering-w">Recovering W</a></li>
+            <li><a href="#factoring-w-and-finding-the-split">Factoring W and finding the split</a></li>
+            <li><a href="#what-the-split-answers-to">What the split answers to</a></li>
+            <li><a href="#dead-ends">Dead ends</a></li>
+            <li><a href="#solver">Solver</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

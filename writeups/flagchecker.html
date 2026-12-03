@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Flagchecker · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The binary compares the XOR-0x12 input against a 1.3 MB table of 256-byte rows; dumping and un-XORing the table gives 1336 ctf{...} decoys and one row with the gctf{ prefix." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/flagchecker.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Flagchecker · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The binary compares the XOR-0x12 input against a 1.3 MB table of 256-byte rows; dumping and un-XORing the table gives 1336 ctf{...} decoys and one row with the gctf{ prefix.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/flagchecker.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Flagchecker</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Flagchecker</h1>
+        <p class="wu-deck">1347 candidate flags in .rodata, one real</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Rev</dd></div>
+          <div><dt>Difficulty</dt><dd>Easy for us<span class="meta" title="Unstripped binary, one table dump and a prefix filter.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>To make the CTF easier for you, we provide you with a flag checking binary.</p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The binary compares the XOR-0x12 input against a 1.3 MB table of 256-byte rows; dumping and un-XORing the table gives 1336 ctf{...} decoys and one row with the gctf{ prefix.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:5">
+          <li><a class="stop" href="#first-look" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">First look</span></a></li>
+          <li><a class="stop" href="#what-main-does" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">What main does</span></a></li>
+          <li><a class="stop" href="#the-detour-that-was-actually-a-hint" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The detour that was actually a hint</span></a></li>
+          <li><a class="stop" href="#pulling-the-table-out" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Pulling the table out</span></a></li>
+          <li><a class="stop" href="#the-outlier" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">The outlier</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The handout is a single non-stripped ELF that asks for a flag and answers valid or
+invalid. It keeps its expected answer in a 1.3 MB table of 256-entry rows inside
+<code>.rodata</code>, one row per candidate flag, and compares each row against the input after
+XORing the input with <code>0x12</code>. Dumping the table and XORing it back gives 1347 rows:
+1336 copies of the form <code>ctf{64 hex}</code> and one that starts with the event prefix
+<code>gctf{</code>. That last row is the flag.</p>
+<h2 id="first-look"><a class="wu-anchor" href="#first-look" aria-hidden="true">#</a>First look</h2>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">challenge: ELF 64-bit LSB executable, x86-64, dynamically linked,
+           with debug_info, not stripped</code></pre>
+      
+    </figure><p>Not stripped and with debug info, so <code>main</code> is right there in the symbol table:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">$ nm challenge | grep ' T main'
+0000000000401186 T main</code></pre>
+      
+    </figure><p>The file is 1.38 MB and <code>main</code> is a few hundred bytes, so almost everything is data.
+<code>objdump -h</code> confirms it: <code>.rodata</code> is <code>0x14e466</code> bytes, the bulk of the binary.</p>
+<h2 id="what-main-does"><a class="wu-anchor" href="#what-main-does" aria-hidden="true">#</a>What <code>main</code> does</h2>
+<p>The user input goes through <code>fgets</code> into a buffer of <code>0xff</code> bytes. Each character is
+then copied into a 1024-byte <code>int</code> array with one transform applied:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">asm</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-asm"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">movzx</span>  <span class="hljs-built_in">eax</span>,<span class="hljs-built_in">BYTE</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rax</span>]      <span class="hljs-comment">; input[i]</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">xor</span>    <span class="hljs-built_in">eax</span>,<span class="hljs-number">0x12</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">mov</span>    <span class="hljs-built_in">DWORD</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rbp</span>+<span class="hljs-built_in">rax</span>*<span class="hljs-number">4</span>-<span class="hljs-number">0x520</span>],<span class="hljs-built_in">edx</span></span></span></code></pre>
+      
+    </figure><p>A newline terminates the copy and writes a zero into the array at that position, which
+is how the length is carried over.</p>
+<p>After that, a double loop over <code>k</code> in <code>0..0x538</code> (1353 rows) and <code>i</code> in <code>0..0xff</code>:</p>
+<figure class="wu-code" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">asm</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-asm"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">mov</span>    <span class="hljs-built_in">eax</span>,<span class="hljs-built_in">DWORD</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rbp</span>+<span class="hljs-built_in">rax</span>*<span class="hljs-number">4</span>-<span class="hljs-number">0x520</span>]   <span class="hljs-comment">; x[i]</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">test</span>   <span class="hljs-built_in">eax</span>,<span class="hljs-built_in">eax</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">je</span>     done_row                          <span class="hljs-comment">; zero = end of input</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">...</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">mov</span>    <span class="hljs-built_in">eax</span>,<span class="hljs-built_in">DWORD</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rax</span>*<span class="hljs-number">4</span>+<span class="hljs-number">0x402020</span>]    <span class="hljs-comment">; table[k*256 + i]</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-keyword">xor</span>    <span class="hljs-built_in">eax</span>,<span class="hljs-built_in">edx</span>                           <span class="hljs-comment">; table[k][i] ^ x[i]</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-keyword">xor</span>    <span class="hljs-built_in">DWORD</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x4</span>],<span class="hljs-built_in">eax</span>           <span class="hljs-comment">; checksum ^= ...</span></span></span></code></pre>
+      
+    </figure><p>So for each row it folds <code>table[k][i] ^ x[i]</code> into a running XOR and stops at the first
+zero slot. Any row whose fold lands on zero prints <code>The flag is valid!</code>. The table
+lives at <code>0x402020</code>, immediately after the two strings at the start of <code>.rodata</code>.</p>
+<h2 id="the-detour-that-was-actually-a-hint"><a class="wu-anchor" href="#the-detour-that-was-actually-a-hint" aria-hidden="true">#</a>The detour that was actually a hint</h2>
+<p>Before reading any of that I piped a few test strings in, and it accepted <code>test</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">$ printf 'test\n' | ./challenge
+Enter flag:
+The flag is valid!</code></pre>
+      
+    </figure><p>That is not a coincidence and not me getting lucky. Because the comparison is an XOR
+fold and not a per-position compare, a short input only has to satisfy four equations
+at a time and plenty of rows zero out. An empty line is valid too: the first slot is
+zero, the inner loop never runs, the fold stays zero, row 0 passes.</p>
+<p>So the checker is not a real equality test. That told me the expected string had to be
+sitting in the table literally, and that I should go read the data instead of trying
+to satisfy the checker as an <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button>.</p>
+<h2 id="pulling-the-table-out"><a class="wu-anchor" href="#pulling-the-table-out" aria-hidden="true">#</a>Pulling the table out</h2>
+<p><code>.rodata</code> is at file offset <code>0x2000</code> and virtual <code>0x402000</code>, so the table at <code>0x402020</code>
+is file offset <code>0x2020</code>, 1353 rows of <code>256 * 4</code> bytes:</p>
+<figure class="wu-code" data-lines="10">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">TABLE_OFF = <span class="hljs-number">0x2020</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">ROW_BYTES = <span class="hljs-number">256</span> * <span class="hljs-number">4</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">ROWS = <span class="hljs-number">1353</span>          <span class="hljs-comment"># k = 0 .. 0x538 inclusive</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">data = <span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;challenge&quot;</span>, <span class="hljs-string">&quot;rb&quot;</span>).read()</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(ROWS):</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    vals = struct.unpack_from(<span class="hljs-string">&quot;&lt;256I&quot;</span>, data, TABLE_OFF + k * ROW_BYTES)</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    text = <span class="hljs-string">&quot;&quot;</span>.join(<span class="hljs-built_in">chr</span>(v ^ <span class="hljs-number">0x12</span>) <span class="hljs-keyword">for</span> v <span class="hljs-keyword">in</span> vals <span class="hljs-keyword">if</span> <span class="hljs-number">0</span> &lt; (v ^ <span class="hljs-number">0x12</span>) &lt; <span class="hljs-number">0x80</span>)</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    text = text.replace(<span class="hljs-string">&quot;\x12&quot;</span>, <span class="hljs-string">&quot;&quot;</span>).strip()   <span class="hljs-comment"># zero slots decode to 0x12</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(k, text)</span></span></code></pre>
+      
+    </figure><p>The last two lines matter. Zero-filled slots in each row decode to <code>0x12</code> under the
+same XOR, so they show up as a tail of control characters unless they are stripped;
+the first run printed every row with a hundred-odd trailing <code>\x12</code> bytes.</p>
+<p>XORing the table back gives 1347 rows, and grouping them by prefix is the whole solve:</p>
+<figure class="wu-code wu-code-output" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">rows: 1347
+    363  'sec{'
+    328  'los{'
+    327  'ctf{'
+    318  'flg{'
+      2  '{'
+      1  'gctf{'
+      9  (scrambled, non-printable)</code></pre>
+      
+    </figure><p>1336 rows are 69-character strings in four different fake flag formats. The other ten
+are one line of noise and the single row that uses the real GlacierCTF prefix.</p>
+<h2 id="the-outlier"><a class="wu-anchor" href="#the-outlier" aria-hidden="true">#</a>The outlier</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">row 706: gctf{…}</code></pre>
+      
+    </figure><p>Row 706 is the only <code>gctf{...}</code> in the table, which is also why it is one character
+longer than every decoy. Finding it is just a <code>startswith</code> over the decoded rows.</p>
+<p>Confirmation, and the check that the decoys are real decoys rather than something I
+mis-decoded:</p>
+<figure class="wu-code wu-code-output" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">$ printf 'gctf{…}\n' | ./challenge
+Enter flag:
+The flag is valid!
+
+$ printf 'ctf{1e9d1c2a5bf429b1cd6b4f8cdaf45c919bd34ffaf7e4fbecf0f487c6ebd6b874}\n' | ./challenge
+Enter flag:
+The flag is valid!</code></pre>
+      
+    </figure><p>Both pass, which is consistent with the XOR-fold check: a full-length row matches
+exactly and folds to zero. The decoys are there to punish stopping at the first string
+that looks like a flag.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{cf776a78f2488869cebfefd87a3e6a9fd582b9e556d0779216c5bb5b45ea4a70}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{cf776a78f2488869cebfefd87a3e6a9fd582b9e556d0779216c5bb5b45ea4a70}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="palimpest.html"><span class="wt">Palimpest</span><span class="ws">bitcode VM solved with SMT</span><span class="wm">Rev, CryoVault CTF 2026</span></a></li>
+            <li><a href="flaguard.html"><span class="wt">FlaGuard</span><span class="ws">shadow dex decoy and a missing flip()</span><span class="wm">Rev, CryoVault CTF 2026</span></a></li>
+            <li><a href="fs-enc.html"><span class="wt">FS Enc</span><span class="ws">Argon2 + ChaCha20 key stored in the file</span><span class="wm">Rev, platypwnies 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="frostgate-license-manager.html"><span>Previous</span><b>Frostgate License Manager</b></a>
+          <a href="csi-hash.html"><span>Next</span><b>CSI-HASH</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#first-look">First look</a></li>
+            <li><a href="#what-main-does">What main does</a></li>
+            <li><a href="#the-detour-that-was-actually-a-hint">The detour that was actually a hint</a></li>
+            <li><a href="#pulling-the-table-out">Pulling the table out</a></li>
+            <li><a href="#the-outlier">The outlier</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

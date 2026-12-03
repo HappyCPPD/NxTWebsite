@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>thin-ice · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Pushes are always refused, but receive-pack still resolves a thin pack's REF_DELTA base by SHA against hidden objects, so the connectivity check leaks whether a guessed object exists; walking commit to tree to blob recovers flag.txt byte by byte." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/thin-ice.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="thin-ice · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Pushes are always refused, but receive-pack still resolves a thin pack's REF_DELTA base by SHA against hidden objects, so the connectivity check leaks whether a guessed object exists; walking commit to tree to blob recovers flag.txt byte by byte.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/thin-ice.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>thin-ice</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>thin-ice</h1>
+        <p class="wu-deck">Thin-pack REF_DELTA as a git content oracle</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Misc</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="Needs packfile wire-format work and a novel oracle over an unreadable repo.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>The ice is thin - pack light.</p>
+<p>nc challs.glacierctf.com 13372</p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Pushes are always refused, but receive-pack still resolves a thin pack's REF_DELTA base by SHA against hidden objects, so the connectivity check leaks whether a guessed object exists; walking commit to tree to blob recovers flag.txt byte by byte.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route" style="--n:9">
+          <li><a class="stop" href="#what-the-box-gives-you" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">What the box gives you</span></a></li>
+          <li><a class="stop" href="#no-write-path" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">No write path</span></a></li>
+          <li><a class="stop" href="#the-primitive" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The primitive</span></a></li>
+          <li><a class="stop" href="#phase-a-commit-to-tree" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Phase A: commit to tree</span></a></li>
+          <li><a class="stop" href="#phase-b-tree-to-blob-sha-and-a-mistake-i-made" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Phase B: tree to blob SHA, and a mistake I made</span></a></li>
+          <li><a class="stop" href="#phase-c-how-long-is-the-blob" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Phase C: how long is the blob</span></a></li>
+          <li><a class="stop" href="#phase-d-the-blob" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">7</text></svg><span class="lbl">Phase D: the blob</span></a></li>
+          <li><a class="stop" href="#two-wire-details-that-will-waste-an-afternoon" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">8</text></svg><span class="lbl">Two wire details that will waste an afternoon</span></a></li>
+          <li><a class="stop" href="#why-the-flag-is-real" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">9</text></svg><span class="lbl">Why the flag is real</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A <code>git daemon</code> runs with receive-pack enabled and upload-pack disabled, over a bare repo
+whose single commit holds <code>flag.txt</code>. Every push is refused, because <code>hooks/update</code> is a
+bare <code>exit 1</code>. There is no read path and no write path. But receive-pack still accepts a
+thin pack, and a thin pack&#39;s <code>REF_DELTA</code> base is resolved server-side by SHA against
+objects I cannot fetch. That turns the connectivity check into a byte-at-a-time content
+<button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> over the secret objects.</p>
+<h2 id="what-the-box-gives-you"><a class="wu-anchor" href="#what-the-box-gives-you" aria-hidden="true">#</a>What the box gives you</h2>
+<p><code>entrypoint.sh</code> builds a worktree with <code>flag.txt</code>, clones it bare to <code>/srv/git/shared.git</code>,
+drops in a hook, then:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-sh"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-built_in">exec</span> git daemon --reuseaddr --base-path=/srv/git --strict-paths --export-all \</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    --listen=0.0.0.0 --port=1337 \</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    --<span class="hljs-built_in">enable</span>=receive-pack --<span class="hljs-built_in">disable</span>=upload-pack --<span class="hljs-built_in">disable</span>=upload-archive</span></span></code></pre>
+      
+    </figure><p>So receive-pack is the only service. The commit itself is fixed: author <code>losfuzzys</code>, date
+2004-10-04T00:00:00Z, message <code>test.</code>. That matters, because it makes the object layout
+predictable, including its total length.</p>
+<h2 id="no-write-path"><a class="wu-anchor" href="#no-write-path" aria-hidden="true">#</a>No write path</h2>
+<p>The obvious move is to just push. The daemon advertises <code>refs/heads/main</code>, so the repo is
+exported for receive-pack. The push unpacks fine and then dies at the update hook. That
+hook is:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-sh"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-meta">#!/bin/sh</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-built_in">exit</span> 1</span></span></code></pre>
+      
+    </figure><p>I tried other namespaces (<code>refs/tags/</code>, <code>refs/notes/</code>, <code>HEAD</code>) on the theory that the hook
+might be scoped to heads. It is not. <code>update</code> runs once per ref update whatever the
+namespace is, and it exits 1 every time. Nothing lands.</p>
+<p>I also tried the read side first, since a repo with a flag in it invites a clone.
+upload-pack is disabled, so the daemon answers <code>ERR access denied or repository not exported</code>. Nothing to fetch.</p>
+<p>Which leaves exactly one capability: I can make the daemon unpack a pack I wrote, and then
+make it check connectivity of objects I name.</p>
+<h2 id="the-primitive"><a class="wu-anchor" href="#the-primitive" aria-hidden="true">#</a>The primitive</h2>
+<p>receive-pack accepts thin packs. A <code>REF_DELTA</code> object carries a base object&#39;s SHA plus a
+delta against it, and when the base is not in the pack git resolves it out of the
+repository&#39;s object database. I never need to read that base. I only need its SHA, and the
+commit SHA comes straight out of the ref advertisement.</p>
+<p>So I can compute an object whose bytes are a function of a secret object&#39;s bytes, without
+ever seeing them:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment"># delta that emits PREFIX + base[i] + SUFFIX</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">body = ins(pre) + copy(i, <span class="hljs-number">1</span>) + ins(suf)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">obj  = make_obj(<span class="hljs-number">7</span>, delta(<span class="hljs-built_in">len</span>(base), <span class="hljs-built_in">len</span>(pre) + <span class="hljs-number">1</span> + <span class="hljs-built_in">len</span>(suf), body),</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">                base=<span class="hljs-built_in">bytes</span>.fromhex(base_sha))</span></span></code></pre>
+      
+    </figure><p>Once unpacked, that object really does contain <code>pre + base[i] + suf</code>, and its name is
+<code>sha1(&quot;&lt;type&gt; &lt;len&gt;\0&quot; + content)</code>.</p>
+<p>Now the other half. A ref-update command is</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">&lt;old&gt; &lt;new_oid&gt; &lt;ref&gt;</code></pre>
+      
+    </figure><p>and <code>new_oid</code> is a 40-hex SHA that does not have to appear in the pack. receive-pack never
+cross-checks the command&#39;s <code>new_oid</code> against what it just unpacked; it runs the
+connectivity check on whatever object that SHA names. Two outcomes come back in
+report-status, as different strings:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">unpack ok
+ng refs/heads/x hook declined              &lt;- object exists and is connected
+ng refs/heads/x missing necessary objects  &lt;- object is not there</code></pre>
+      
+    </figure><p>The first line means the object I named is in the store. Since the object I built embeds
+<code>base[i]</code>, I can enumerate all 256 candidates for that byte, hash each one, name all of
+them as separate refs in a single push, and read off which one the daemon found. One push
+per byte, for any object whose SHA I know.</p>
+<h2 id="phase-a-commit-to-tree"><a class="wu-anchor" href="#phase-a-commit-to-tree" aria-hidden="true">#</a>Phase A: commit to tree</h2>
+<p>The commit body is fixed apart from the tree line, and offsets 5..44 are the tree SHA in
+hex. I delta on the commit and emit a syntactically valid commit whose tree is the empty
+tree, with a trailer carrying the candidate byte:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">mk</span>(<span class="hljs-params">i, _</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    pre = (<span class="hljs-string">b&quot;tree &quot;</span> + EMPTY_TREE +</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">           <span class="hljs-string">b&quot;\nauthor x &lt;x@x&gt; 0 +0000\ncommitter x &lt;x@x&gt; 0 +0000\n\np%d=&quot;</span> % i)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-keyword">return</span> pre, <span class="hljs-string">b&quot;\n&quot;</span></span></span></code></pre>
+      
+    </figure><p>The empty tree is added to the pack as a literal so connectivity passes. 40 positions
+times 16 hex digits is 640 commands in one push. That recovered
+<code>6fe60ef3d25dd3e8bccec929a4b44297e80e41a0</code>.</p>
+<p>One thing that cost me a push: the delta&#39;s declared source size has to equal the base
+object&#39;s real size exactly. <code>patch_delta</code> returns NULL when they differ, so a wrong size
+surfaces as <code>unpack &lt;error&gt;</code> and nothing else. The commit&#39;s length has to be known before
+you start. It is fixed by the author and committer lines, so I counted it out by hand: 166.</p>
+<h2 id="phase-b-tree-to-blob-sha-and-a-mistake-i-made"><a class="wu-anchor" href="#phase-b-tree-to-blob-sha-and-a-mistake-i-made" aria-hidden="true">#</a>Phase B: tree to blob SHA, and a mistake I made</h2>
+<p>The tree is <code>100644 flag.txt\0</code> followed by the blob&#39;s 20-byte SHA. I delta on the tree and
+emit a tree with one gitlink entry (<code>160000 s&lt;i&gt;\0</code>) plus one copied byte. Gitlinks do not
+have to resolve, so the result stays valid enough for the connectivity check.</p>
+<p>Here I tripped over my own reasoning. The commit&#39;s tree field is 40 hex <em>characters</em>, so
+phase A only ever needs 16 candidates per position. I carried that over to the tree and
+searched 16 candidates per byte. It appeared to work: one position came back with a value.
+I then checked that value against the object store and found every other byte missing.</p>
+<p>The blob SHA inside a tree is stored as 20 raw bytes, not hex text. A 16-value charset can
+only ever match a byte that happens to be below <code>0x10</code>, and position 27 happens to hold
+<code>0x08</code>. I had recovered one byte by luck and 19 misses that looked like a working oracle.
+Widened to all 256 values, the whole SHA falls out in one push:
+<code>5c5955cf03e044090e9db2f2280fe08acdb1c5e1</code>.</p>
+<h2 id="phase-c-how-long-is-the-blob"><a class="wu-anchor" href="#phase-c-how-long-is-the-blob" aria-hidden="true">#</a>Phase C: how long is the blob</h2>
+<p>The delta&#39;s <code>src_size</code> has to match the base exactly, so before I can read the blob I need
+its length. There is no shortcut in the tree, because trees do not record blob sizes. I
+scanned candidate lengths one push at a time, looking for <code>unpack ok</code> rather than
+<code>unpack &lt;error&gt;</code>. Length 27.</p>
+<h2 id="phase-d-the-blob"><a class="wu-anchor" href="#phase-d-the-blob" aria-hidden="true">#</a>Phase D: the blob</h2>
+<p>Same shape as before, emitting <code>@&lt;i&gt;@</code>, one copied byte, <code>@</code>, with printable ASCII as the
+charset:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">mk</span>(<span class="hljs-params">i, _</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-string">b&quot;@%d@&quot;</span> % i, <span class="hljs-string">b&quot;@&quot;</span></span></span></code></pre>
+      
+    </figure><p>27 bytes in one push, and the plaintext comes out:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">gctf{…}</code></pre>
+      
+    </figure><h2 id="two-wire-details-that-will-waste-an-afternoon"><a class="wu-anchor" href="#two-wire-details-that-will-waste-an-afternoon" aria-hidden="true">#</a>Two wire details that will waste an afternoon</h2>
+<p>The response on a receive-pack connection is <em>two</em> pkt-line sections: the ref advertisement,
+then the report. Both end in a <code>0000</code> flush. A reader that stops at the first flush stops at
+the advertisement and never sees the report, so the stop condition has to be a flush that
+arrives after a pkt-line containing <code>unpack</code>.</p>
+<p>The second one is that the daemon does not close the connection when receive-pack exits.
+Reading until EOF blocks forever. You stop on the report terminator, not on the socket
+closing.</p>
+<p>Worth knowing about the deployment too, since it is not visible in the challenge files: the
+instance port sits behind a load balancer over several pods, and only the pod holding your
+instance id exports the repo. About one connection in six reaches it; the rest answer
+<code>ERR access denied or repository not exported</code> in half a second. Every request has to be
+fanned out and retried. That is cheap once you have seen that a miss is fast and not a hang.</p>
+<h2 id="why-the-flag-is-real"><a class="wu-anchor" href="#why-the-flag-is-real" aria-hidden="true">#</a>Why the flag is real</h2>
+<p>The four recovered values form a closed SHA-1 chain, and I checked it instead of trusting
+the oracle&#39;s output:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">sha1(&quot;blob 27\0&quot;    + flag)                         = 5c5955cf03e044090e9db2f2280fe08acdb1c5e1  MATCH
+sha1(&quot;tree 36\0&quot;    + &quot;100644 flag.txt\0&quot; + blob)   = 6fe60ef3d25dd3e8bccec929a4b44297e80e41a0  MATCH
+sha1(&quot;commit 166\0&quot; + commit body with that tree)   = 2c7c30925427d63273b2fb14c7b81c6fe4197074  MATCH</code></pre>
+      
+    </figure><p>The commit SHA came from the ref advertisement; the tree SHA, the blob SHA and the blob
+bytes each came out of the oracle independently. Nothing in the chain was supplied by me,
+so the flag is the only string that can sit at the bottom of it.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{p4ck_y0ur_d3lt4_6afn7}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{p4ck_y0ur_d3lt4_6afn7}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="ghostbus.html"><span class="wt">GhostBus</span><span class="ws">UART nonce and a word-swapped AES record</span><span class="wm">Misc, HICyberCon CTF 2026</span></a></li>
+            <li><a href="ouija.html"><span class="wt">Ouija</span><span class="ws">reading a planchette's pauses out of a GIF</span><span class="wm">Misc, RedReaper Qualification 2026</span></a></li>
+            <li><a href="rules.html"><span class="wt">RULES</span><span class="ws">read the rules page</span><span class="wm">Misc, TFC CTF 26</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="cold-storage.html"><span>Previous</span><b>Cold Storage</b></a>
+          <a href="orbital-privacy-screwer.html"><span>Next</span><b>Orbital Privacy Screwer</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#what-the-box-gives-you">What the box gives you</a></li>
+            <li><a href="#no-write-path">No write path</a></li>
+            <li><a href="#the-primitive">The primitive</a></li>
+            <li><a href="#phase-a-commit-to-tree">Phase A: commit to tree</a></li>
+            <li><a href="#phase-b-tree-to-blob-sha-and-a-mistake-i-made">Phase B: tree to blob SHA, and a mistake I made</a></li>
+            <li><a href="#phase-c-how-long-is-the-blob">Phase C: how long is the blob</a></li>
+            <li><a href="#phase-d-the-blob">Phase D: the blob</a></li>
+            <li><a href="#two-wire-details-that-will-waste-an-afternoon">Two wire details that will waste an afternoon</a></li>
+            <li><a href="#why-the-flag-is-real">Why the flag is real</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>find me if you can · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The red winglet points to Austrian's morning OS572 (callsign AUA57M in 2024); with GPS stripped, rendering Copernicus DEM terrain and correlating ridges, anchored on the Wilder Kaiser, puts the aircraft at 47.75 N, 12.35 E." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/find-me-if-you-can.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="find me if you can · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The red winglet points to Austrian's morning OS572 (callsign AUA57M in 2024); with GPS stripped, rendering Copernicus DEM terrain and correlating ridges, anchored on the Wilder Kaiser, puts the aircraft at 47.75 N, 12.35 E.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/find-me-if-you-can.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>find me if you can</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>find me if you can</h1>
+        <p class="wu-deck">Geolocate a wing photo by rendering the Alps</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>OSINT</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="Needed a custom terrain renderer and pose search to fix the position to 0.01°.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>GVA - VIE
+This is Glacier CTF, what did you expect??
+Flag format: gctf{{Marketed flight/Flightnumber}<em>{ATC callsign}</em>{LAT.xx}_{LONG.xx}}</p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The red winglet points to Austrian's morning OS572 (callsign AUA57M in 2024); with GPS stripped, rendering Copernicus DEM terrain and correlating ridges, anchored on the Wilder Kaiser, puts the aircraft at 47.75 N, 12.35 E.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:6">
+          <li><a class="stop" href="#the-short-version" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The short version</span></a></li>
+          <li><a class="stop" href="#1-photo-triage" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Photo triage</span></a></li>
+          <li><a class="stop" href="#2-flight-and-callsign" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Flight and callsign</span></a></li>
+          <li><a class="stop" href="#3-position-terrain-rendering-and-matching" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Position: terrain rendering and matching</span></a></li>
+          <li><a class="stop" href="#reproducing" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Reproducing</span></a></li>
+          <li><a class="stop" href="#notes-and-lessons" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Notes and lessons</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>The only file is <code>2024.JPG</code>, a phone photo out of an airliner window.</p>
+<p><img src="../images/writeups/glacier-find-me-if-you-can-1.jpg" alt="2024.JPG, the handout: a white wing with a red winglet over snowy Alpine ridges and fog-filled valleys" width="1600" height="1200" loading="lazy"></p>
+
+<div class="hints" data-spoil="hints">
+      <p class="hints-h">Hints</p>
+      <details class="wu-hint">
+        <summary><span>Hint 1</span><span class="act"></span></summary>
+        <div class="wu-spoiler-body"><p>The flight number and the ATC callsign are not the same string for this airline.</p>
+</div>
+      </details>
+      <details class="wu-hint">
+        <summary><span>Hint 2</span><span class="act"></span></summary>
+        <div class="wu-spoiler-body"><p>No GPS? Render the terrain yourself and match the ridges.</p>
+</div>
+      </details>
+    </div>
+<h2 id="the-short-version"><a class="wu-anchor" href="#the-short-version" aria-hidden="true">#</a>The short version</h2>
+<ol>
+<li><strong>EXIF has nothing useful.</strong> The GPS block and all timestamps are stripped. The only useful fields are the camera (Sony <code>XQ-CT54</code>, 5.1 mm lens), which gives the field of view, and the filename <code>2024</code>.</li>
+<li><strong>Airline.</strong> A white wing with a <strong>red winglet</strong> on a GVA→VIE flight points to <strong>Austrian Airlines</strong> (<code>OS</code>/<code>AUA</code>). The winglet shape matches Austrian&#39;s <strong>Embraer E195</strong>, which flies this route.</li>
+<li><strong>Flight.</strong> Austrian&#39;s GVA→VIE departures are OS572 (morning), OS574/OS154 (~17:40–18:00) and OS576 (19:50). The photo has high, bright sun, which fits the <strong>morning OS572</strong> best.</li>
+<li><strong>Callsign.</strong> OS572&#39;s ATC callsign changes over the years (<code>AUA5H</code>, <code>AUA57C</code>, <code>AUA57M</code>, …). Flightera&#39;s 2024 GVA→VIE records show it as <strong><code>AUA57M</code></strong>. One example is 15 Apr 2024 on E195 OE-LWE, off blocks 09:52 and landing 11:02.</li>
+<li><strong>Position.</strong> I rendered the terrain from the Copernicus GLO-30 DEM and searched aircraft positions and camera angles for the best match with the photo. The jagged foreground ridge is the <strong>Wilder Kaiser</strong> (Tyrol), seen from the north while looking almost due south. The best fit is <strong>47.75 N, 12.35 E</strong>.</li>
+</ol>
+<h2 id="1-photo-triage"><a class="wu-anchor" href="#1-photo-triage" aria-hidden="true">#</a>1. Photo triage</h2>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">exiftool -a -G1 -s 2024.JPG</span></span></code></pre>
+      
+    </figure><ul>
+<li>No <code>GPSLatitude</code>/<code>GPSLongitude</code>: the GPS IFD only has 4 non-coordinate tags.</li>
+<li>No <code>DateTimeOriginal</code>/<code>CreateDate</code>/<code>ModifyDate</code>.</li>
+<li><code>Make=Sony</code>, <code>Model=XQ-CT54</code>, <code>FocalLength=5.1 mm</code>. At 4032×3024 that is about a <strong>24–25 mm full-frame equivalent</strong>, which became the renderer&#39;s focal-length prior.</li>
+</ul>
+<p>What the image shows:</p>
+<ul>
+<li>The <strong>left wing</strong>, so we&#39;re looking out of the left-hand window. Flying roughly east (GVA→VIE), that means looking <strong>south</strong> at the Alps.</li>
+<li>A white wing with a <strong>red winglet</strong>, Austrian&#39;s livery. The blended winglet shape matches the E195 rather than an A320 sharklet.</li>
+<li>Cruise altitude, with every low valley <strong>filled with cloud or fog</strong>. Only snowy ridge bands stick out, so there are no towns, lakes or roads to geolocate from.</li>
+<li>Three stacked ridge bands, and a sharp, jagged limestone ridge in the lower right foreground.</li>
+</ul>
+<p><img src="../images/writeups/glacier-find-me-if-you-can-6.jpg" alt="Crop of the wing: white wing, blended red-and-dark winglet in Austrian livery" width="1000" height="786" loading="lazy"></p>
+<h2 id="2-flight-and-callsign"><a class="wu-anchor" href="#2-flight-and-callsign" aria-hidden="true">#</a>2. Flight and callsign</h2>
+<p>The flag wants the <strong>marketed flight number</strong> and the <strong>ATC callsign</strong>, and these differ. Austrian uses alphanumeric callsigns to avoid similar-sounding ones (e.g. <code>OS572</code> → <code>AUA57M</code>).</p>
+<ul>
+<li>GVA→VIE Austrian flights: <strong>OS572</strong> (morning), OS574 / OS154 (evening, ~17:40–18:00), OS576 (19:50).</li>
+<li>The light in the photo is high, bright daytime sun from the south-east, which fits the <strong>morning OS572</strong>. The evening flights would have low western sun or dark.</li>
+<li>AirNav/RadarBox list <code>Flight OS572 / AUA57M</code>, and Flightera&#39;s dated 2024 GVA→VIE pages show <strong><code>AUA57M</code></strong> on E195s.</li>
+</ul>
+<p>Flightera was behind a Cloudflare check, so it had to be read in a real browser.</p>
+<h2 id="3-position-terrain-rendering-and-matching"><a class="wu-anchor" href="#3-position-terrain-rendering-and-matching" aria-hidden="true">#</a>3. Position: terrain rendering and matching</h2>
+<p>With no GPS and no time, you can&#39;t take the position from a flight track. Instead, reproduce the view: render the real terrain from candidate camera positions and keep the one that looks like the photo.</p>
+<h3 id="31-data"><a class="wu-anchor" href="#31-data" aria-hidden="true">#</a>3.1 Data</h3>
+<p><a href="https://registry.opendata.aws/copernicus-dem/">Copernicus GLO-30</a> DEM tiles (1 arc-second, about 30 m), from the public S3 bucket:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">for</span> t <span class="hljs-keyword">in</span> N47_00_E011_00 N47_00_E012_00; <span class="hljs-keyword">do</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">  n=Copernicus_DSM_COG_10_<span class="hljs-variable">${t}</span>_DEM</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">  curl -fSL -C - -o dem/<span class="hljs-variable">$n</span>.tif https://copernicus-dem-30m.s3.amazonaws.com/<span class="hljs-variable">$n</span>/<span class="hljs-variable">$n</span>.tif</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">done</span></span></span></code></pre>
+      
+    </figure><h3 id="32-renderer-terrainpy"><a class="wu-anchor" href="#32-renderer-terrainpy" aria-hidden="true">#</a>3.2 Renderer (<code>terrain.py</code>)</h3>
+<p>It&#39;s a point-splat pinhole renderer, written in plain numpy:</p>
+<ul>
+<li><strong>World to camera.</strong> Each DEM sample becomes local east/north/up metres relative to the aircraft. Earth curvature plus standard refraction is applied as <code>up -= d² / (2·R_eff)</code>, with <code>R_eff = 7/6 · 6371 km</code>.</li>
+<li><strong>Camera.</strong> Heading (yaw), &quot;down&quot; (pitch below the horizon) and roll. Points project as <code>u = f·x/z</code>, <code>v = f·y/z</code>, with <code>f</code> from the 24–25 mm equivalent.</li>
+<li><strong>Shading.</strong> Lambert lighting from the DEM gradient with a south-east morning sun, multiplied by a snow factor that ramps from 1500 to 2000 m. Snowy ridges come out bright and everything below goes dark, which mimics the fog-filled valleys.</li>
+<li><strong>Visibility.</strong> Painter&#39;s algorithm: sort by depth from far to near, then splat.</li>
+</ul>
+<h3 id="33-scoring-searchpy"><a class="wu-anchor" href="#33-scoring-searchpy" aria-hidden="true">#</a>3.3 Scoring (<code>search.py</code>)</h3>
+<p>The photo and the render are both band-pass filtered (<code>G(σ=0.8) − G(σ=7)</code>) to keep ridge structure and drop brightness and haze. The score is the <strong>normalised cross-correlation</strong> over the lower-right part of the frame, where the mountains are and the wing isn&#39;t.</p>
+<h3 id="34-search-history-what-failed-and-what-worked"><a class="wu-anchor" href="#34-search-history-what-failed-and-what-worked" aria-hidden="true">#</a>3.4 Search history (what failed and what worked)</h3>
+<table>
+<thead>
+<tr>
+<th>Stage</th>
+<th>Script</th>
+<th>Area</th>
+<th>Candidates</th>
+<th>Best NCC</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Coarse #1</td>
+<td><code>search.py</code> (on E013/E014)</td>
+<td>13.3–15.0 E (Gesäuse/Enns)</td>
+<td>27,720</td>
+<td>0.30</td>
+<td>✗ ridges don&#39;t line up by eye</td>
+</tr>
+<tr>
+<td>Coarse #2</td>
+<td><code>search.py</code> (E011/E012)</td>
+<td>11.6–13.0 E</td>
+<td>31,581</td>
+<td>0.26</td>
+<td>~ points to about 47.70, 12.40</td>
+</tr>
+<tr>
+<td>Anchored</td>
+<td><code>kaiser.py</code></td>
+<td>47.66–47.96 N, 12.0–12.8 E, 0.01° steps</td>
+<td>110,904</td>
+<td><strong>0.54</strong></td>
+<td>✓ clear winner at <strong>47.75, 12.35</strong>, heading 174°</td>
+</tr>
+<tr>
+<td>Refine</td>
+<td><code>refine.py</code></td>
+<td>Nelder–Mead on 6 seeds × 4 altitudes × 3 focals</td>
+<td>72 fits</td>
+<td>0.568</td>
+<td>✓ 47.74–47.75 N, 12.35 E</td>
+</tr>
+</tbody></table>
+<p>What made the difference: by eye, the foreground ridge looked like the <strong>Wilder Kaiser</strong>, a sharp east–west limestone wall north of Kitzbühel. <code>kaiser.py</code> finds its highest DEM point (47.5638 N, 12.3012 E, 2269 m, the Ellmauer Halt area). It then keeps only camera poses that place that peak inside the photo&#39;s foreground-ridge box (x 520–980, y 630–720 at 1008×756). That cut the search to physically plausible poses, and the score jumped from 0.26 to 0.54.</p>
+<p><img src="../images/writeups/glacier-find-me-if-you-can-4.jpg" alt="Coarse #1, the wrong area: band-passed photo crops on the left, renders of the Gesäuse candidates on the right, ridges not lining up" width="1400" height="788" loading="lazy"></p>
+<p><img src="../images/writeups/glacier-find-me-if-you-can-5.jpg" alt="The anchored search: the same photo crops against Wilder Kaiser renders, where the foreground ridge finally matches" width="1400" height="788" loading="lazy"></p>
+<h3 id="35-refinement-and-the-altitudelatitude-trade-off"><a class="wu-anchor" href="#35-refinement-and-the-altitudelatitude-trade-off" aria-hidden="true">#</a>3.5 Refinement and the altitude/latitude trade-off</h3>
+<p>From <code>refine.log</code>, the best fit at each assumed cruise altitude:</p>
+<table>
+<thead>
+<tr>
+<th>Altitude</th>
+<th>Lat</th>
+<th>Lon</th>
+<th>NCC</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>10 058 m (FL330)</td>
+<td>47.7435</td>
+<td>12.3530</td>
+<td>0.568</td>
+</tr>
+<tr>
+<td>10 668 m (FL350)</td>
+<td><strong>47.7514</strong></td>
+<td><strong>12.3522</strong></td>
+<td>0.562</td>
+</tr>
+<tr>
+<td>11 278 m (FL370)</td>
+<td>47.7605</td>
+<td>12.3506</td>
+<td>0.534</td>
+</tr>
+<tr>
+<td>11 887 m (FL390)</td>
+<td>47.7681</td>
+<td>12.3654</td>
+<td>0.504</td>
+</tr>
+</tbody></table>
+<p>Altitude and distance trade off: higher up looks like further away, so latitude creeps north as the assumed altitude rises. Longitude stays at 12.35 throughout. At the typical FL350 cruise level the fit rounds to <strong>47.75 / 12.35</strong>, which was accepted.</p>
+<h3 id="36-exact-position-render-render-exactpy"><a class="wu-anchor" href="#36-exact-position-render-render-exactpy" aria-hidden="true">#</a>3.6 Exact-position render (<code>render_exact.py</code>)</h3>
+<p>This is a higher-quality render pinned to the flag coordinates. Latitude and longitude are fixed at 47.75 / 12.35, the altitude at 10 668 m and the focal length at 25 mm equivalent. Only the camera angles are re-fit against the photo:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">heading 174.47°   down -0.61°   roll -4.32°   NCC 0.557</code></pre>
+      
+    </figure><p>The angles agree with <code>refine.py</code>&#39;s free fit (174.6 / −0.66 / −4.19). The render adds:</p>
+<ul>
+<li>the full 1-arcsec DEM (about 19 M points) with depth-scaled splats, so nearby terrain doesn&#39;t break up into blocks;</li>
+<li>colours for snow (sun-lit vs. shadowed, less snow on steep faces), rock and forest;</li>
+<li>a patchy valley cloud deck (smooth-noise fog top around 1150 ± 450 m);</li>
+<li>distance haze, plus a sky gradient above the curvature-corrected horizon.</li>
+</ul>
+<p><img src="../images/writeups/glacier-find-me-if-you-can-2.jpg" alt="The photo next to the render from 47.75 N 12.35 E at FL350" width="1600" height="600" loading="lazy"></p>
+<p><img src="../images/writeups/glacier-find-me-if-you-can-3.jpg" alt="Silhouettes of terrain above 1700 m drawn on the photo" width="1600" height="1200" loading="lazy"></p>
+<p>In the overlay, the Wilder Kaiser outline lands on the jagged foreground ridge in the lower right. The Kitzbühel Alps and the Hohe Tauern chain line up with the photo&#39;s middle and far snow bands.</p>
+<h2 id="reproducing"><a class="wu-anchor" href="#reproducing" aria-hidden="true">#</a>Reproducing</h2>
+<p>Needs Python 3 with <code>numpy scipy pillow</code> and the two DEM tiles from §3.1 (about 84 MB).</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">python3 search.py        <span class="hljs-comment"># coarse grid over 11.6–13.0 E   (~minutes, uses all cores)</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">python3 kaiser.py        <span class="hljs-comment"># Wilder-Kaiser-anchored search  -&gt; out/kaiser.json</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">python3 refine.py        <span class="hljs-comment"># Nelder–Mead refinement         -&gt; out/refined.json</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">python3 render_exact.py  <span class="hljs-comment"># render at the flag position    -&gt; out/*.png</span></span></span></code></pre>
+      
+    </figure><p><code>render_exact.py</code> options: <code>--alt 10668</code> (metres), <code>--focal 25</code> (35 mm-equivalent), <code>--no-fit</code> (skip the angle re-fit).</p>
+<h2 id="notes-and-lessons"><a class="wu-anchor" href="#notes-and-lessons" aria-hidden="true">#</a>Notes and lessons</h2>
+<ul>
+<li>For aerial photos without GPS, <strong>reproduce the view</strong>. A crude DEM render plus NCC is enough. Band-pass filtering before correlating removes most of the haze and exposure differences.</li>
+<li><strong>Anchor the search on a feature you&#39;re confident about.</strong> The unconstrained coarse grid peaked at a weak 0.26–0.30. Requiring the Wilder Kaiser to land in the foreground box doubled the score and gave a clear winner.</li>
+<li><strong>Marketed flight ≠ ATC callsign.</strong> Austrian&#39;s alphanumeric callsigns change over the years, so check a dated record for the right year.</li>
+</ul>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{OS572_AUA57M_47.75_12.35}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{OS572_AUA57M_47.75_12.35}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="the-only-guests.html"><span class="wt">The Only Guests</span><span class="ws">Stephen King's own account of The Shining's genesis</span><span class="wm">OSINT, RedReaper Qualification 2026</span></a></li>
+            <li><a href="ten-years-is-long-enough.html"><span class="wt">Ten Years Is Long Enough</span><span class="ws">Houdini and Bess's decade of unanswered Halloween seances</span><span class="wm">OSINT, RedReaper Qualification 2026</span></a></li>
+            <li><a href="the-last-transmission.html"><span class="wt">The Last Transmission</span><span class="ws">self-contained AES-GCM chain, OSINT framing is bait</span><span class="wm">OSINT, L3m0n CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="glacier-catch.html"><span>Previous</span><b>Glacier Catch</b></a>
+          <a href="flag-on-the-flag.html"><span>Next</span><b>Flag on the flag</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#the-short-version">The short version</a></li>
+            <li><a href="#1-photo-triage">1. Photo triage</a></li>
+            <li><a href="#2-flight-and-callsign">2. Flight and callsign</a></li>
+            <li><a href="#3-position-terrain-rendering-and-matching">3. Position: terrain rendering and matching</a></li>
+            <li><a href="#reproducing">Reproducing</a></li>
+            <li><a href="#notes-and-lessons">Notes and lessons</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

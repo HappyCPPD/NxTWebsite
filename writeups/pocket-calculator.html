@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>pocket calculator · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="An ALG-mode 'ADDR + VALUE' line is a planted 32-bit store; overwriting .fini_array with a leave;ret pivot runs an open/read/write chain, as long as the writes go in increasing value order so the SIGSEGV-driven SecureHeap does not kill the process." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/pocket-calculator.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="pocket calculator · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="An ALG-mode 'ADDR + VALUE' line is a planted 32-bit store; overwriting .fini_array with a leave;ret pivot runs an open/read/write chain, as long as the writes go in increasing value order so the SIGSEGV-driven SecureHeap does not kill the process.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/pocket-calculator.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>pocket calculator</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>pocket calculator</h1>
+        <p class="wu-deck">Backdoored ALG op, .fini_array, ORW ROP</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Pwn</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="Simple primitive, but an order-sensitive crash looked like a race and cost hours.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>Become the operator of your pocket calculator!</p>
+<p>nc srv01.glacierctf.com 13373</p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>An ALG-mode 'ADDR + VALUE' line is a planted 32-bit store; overwriting .fini_array with a leave;ret pivot runs an open/read/write chain, as long as the writes go in increasing value order so the SIGSEGV-driven SecureHeap does not kill the process.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:6">
+          <li><a class="stop" href="#the-calculator" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The calculator</span></a></li>
+          <li><a class="stop" href="#the-planted-store" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The planted store</span></a></li>
+          <li><a class="stop" href="#where-to-write" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Where to write</span></a></li>
+          <li><a class="stop" href="#the-trap-the-write-is-order-sensitive" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">The trap: the write is order-sensitive</span></a></li>
+          <li><a class="stop" href="#the-chain-and-256-null-bytes" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">The chain, and 256 null bytes</span></a></li>
+          <li><a class="stop" href="#why-the-flag-is-real" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Why the flag is real</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A statically linked, non-PIE C++ RPN/ALG calculator. <code>Operation::apply</code> has been
+backdoored: an ALG-mode line <code>ADDR + VALUE</code> performs a raw 32-bit store
+<code>*(u32*)ADDR = (u32)VALUE</code> for <code>VALUE != 0</code> and any writable <code>ADDR &gt;= 0x400000</code>.
+The objects themselves live in a custom &quot;SecureHeap&quot; that keeps every page
+<code>PROT_NONE</code> and decompresses one instruction at a time out of a SIGSEGV handler,
+which is where the challenge&#39;s real difficulty lives. <code>.fini_array</code> is writable
+(no RELRO at all), so the store targets <code>[0x5e4328]</code> and <code>[0x5e4320]</code>, and a
+<code>leave;ret</code> pivot drops into a short <code>open</code>/<code>read</code>/<code>write</code> <button type="button" class="wu-gloss" data-def="Return-oriented programming: chaining existing code fragments (gadgets) via the stack to execute arbitrary logic without injecting new code.">ROP</button> chain.</p>
+<p>The part that cost the most time was not the chain. It was that the write
+primitive is <em>not</em> free-form: a write whose value is smaller than the previous
+write&#39;s value kills the process deterministically, which looks exactly like the
+SecureHeap&#39;s own decompression race and sent me down a long wrong path.</p>
+<h2 id="the-calculator"><a class="wu-anchor" href="#the-calculator" aria-hidden="true">#</a>The calculator</h2>
+<p><code>main</code> sets up a <code>Stack</code>, prints a banner, and loops over lines. Two modes:</p>
+<ul>
+<li><code>rpn</code> — one number or operator per line.</li>
+<li><code>alg</code> — infix, e.g. <code>12 + 3</code>. Entered with the command <code>alg</code>.</li>
+</ul>
+<p>Both end up in the same place: two <code>Number</code> objects are built for the operands
+and <code>Operation::apply</code> is invoked on them.</p>
+<p>The tell that something is off with this binary is in <code>main</code>&#39;s preamble:
+<code>SecureHeap init...</code> / <code>SecureHeap done</code>. Every object allocation goes to a
+custom allocator that <code>mmap</code>s pages <code>PROT_NONE</code> and faults them in on demand.
+Under a debugger the whole thing falls over immediately: the moment a tracer is
+attached, the single-step decompressor&#39;s notion of &quot;the one active region&quot;
+(<code>g_active_base</code>) desynchronises and the process dies in
+<code>std::_Rb_tree_insert_and_rebalance</code> via <code>__memmove</code>. There is no way to watch
+the runtime state of a working session. Everything below was established by
+reading, and by running without a tracer and looking at the output.</p>
+<h2 id="the-planted-store"><a class="wu-anchor" href="#the-planted-store" aria-hidden="true">#</a>The planted store</h2>
+<p><code>Operation::apply</code> at <code>0x4070c0</code> is a <code>this</code>-less member: <code>rdi</code> = operand A,
+<code>rsi</code> = operand B, plus the usual <code>rdx</code>. Its prologue stashes them, then:</p>
+<figure class="wu-code wu-code-output" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">4070ec:  mov  -0x8(%rbp),%rdx      ; rdx = ArgA
+4070f0:  mov  -0x10(%rbp),%rsi     ; rsi = ArgB
+4070f4:  mov  0x8(%rdx),%eax       ; eax = *(int32*)(ArgA+8)  -&gt; ADDR
+4070f7:  mov  0x8(%rsi),%ecx       ; ecx = *(int32*)(ArgB+8)  -&gt; VALUE
+4070fa:  test %eax,%eax
+4070fc:  je   407109               ; ADDR == 0 -&gt; the &quot;vtable&quot; branch
+4070fe:  cmp   $0x400000,%eax
+407103:  jb   40710b               ; ADDR &lt; 0x400000 -&gt; do nothing
+407105:  mov   %ecx,(%rax)         ; *(u32*)ADDR = VALUE</code></pre>
+      
+    </figure><p><code>Number</code> stores a 32-bit field at <code>+8</code>, and for infix <code>A + B</code> the parser hands
+<code>apply</code> the first operand as A and the second as B. So <code>6177568 + 305419896</code>
+really does store <code>0x12345678</code> at <code>0x5e4320</code>. Both operands are pushed through
+<code>stoll</code> and truncated to <code>int32</code>, so a 32-bit value with the top bit set is
+passed as its unsigned decimal form.</p>
+<p>The <code>ADDR == 0</code> branch at <code>407109</code> (<code>mov %ecx,(%rdx)</code>) writes <code>VALUE</code> over the
+<em>operand&#39;s own vtable pointer</em>. That is a fake-vtable primitive, but the objects
+live in the SecureHeap, so corrupting one of them makes the very next allocation
+come apart. It is not usable.</p>
+<h2 id="where-to-write"><a class="wu-anchor" href="#where-to-write" aria-hidden="true">#</a>Where to write</h2>
+<p><code>challenge</code> is an <code>EXEC</code> with a single <code>RW</code> LOAD segment and — check
+<code>readelf -l</code> — <em>no</em> <code>PT_GNU_RELRO</code>. <code>.init_array</code> (<code>0x5e42c8</code>), <code>.fini_array</code>
+(<code>0x5e4328</code>, exactly two 8-byte entries), <code>.data.rel.ro</code>, the GOTs and <code>.bss</code> are
+all genuinely writable at runtime. <code>.data.rel.ro</code> is where the C++ vtables live
+and they are still needed while the process is shutting down, so the chain does
+not go there. It goes to <code>0x604548</code>, past the allocator&#39;s own tables, in the
+unused tail of <code>.bss</code>.</p>
+<p><code>call_fini</code> at <code>0x4c4be0</code> is the exit hook:</p>
+<figure class="wu-code wu-code-output" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">4c4be1:  lea  0x5e4328(%rip),%rax
+4c4be9:  lea  0x5e4338(%rip),%rbx
+4c4bf0:  sub  %rax,%rbx            ; rbx = 2
+4c4bfd:  lea  -0x8(%rax),%rbp      ; rbp = 0x5e4320   &lt;-- known and writable
+4c4c10:  call *0x0(%rbp,%rbx,8)    ; [0x5e4330], then [0x5e4328]
+4c4c14:  sub  $0x1,%rbx
+4c4c18:  jne  4c4c10</code></pre>
+      
+    </figure><p>It calls <code>[0x5e4330]</code> (which is <code>release_registered_frames</code>) and then
+<code>[0x5e4328]</code> (<code>__do_global_dtors_aux</code>), with <code>rbp</code> pinned to <code>0x5e4320</code>. Leave
+<code>release_registered_frames</code> alone — it is the normal destructor and returns
+cleanly — and overwrite only <code>[0x5e4328]</code> with <code>leave;ret</code> (<code>0x4c1087</code>). The
+first <code>leave</code> sets <code>rsp = rbp = 0x5e4320</code> and pops <code>rbp</code> from <code>[0x5e4320]</code>; the
+following <code>ret</code> reads <code>[0x5e4328]</code>, which is the same <code>leave;ret</code>, so the second
+<code>leave</code> moves <code>rsp</code> to whatever we planted at <code>[0x5e4320]</code>. Put <code>CHAIN - 8</code>
+there: the chain&#39;s first gadget is then popped by the <code>ret</code> that follows.</p>
+<p>That is two 32-bit writes to get a fully controlled stack, fired after the whole
+session when <code>quit</code> runs the exit handlers.</p>
+<h2 id="the-trap-the-write-is-order-sensitive"><a class="wu-anchor" href="#the-trap-the-write-is-order-sensitive" aria-hidden="true">#</a>The trap: the write is order-sensitive</h2>
+<p>My first attempt built the chain the obvious way — write each 8-byte slot as a
+low dword and a high dword — and it died on the second line, every time. That is
+the same failure mode as the SecureHeap race, and the notes I had said the race
+worsens with operation count, so I assumed I had simply blown the budget.</p>
+<p>Bisecting killed that theory. A run of twenty writes to one scratch dword
+survives; forty plain additions survive; one write followed by a plain
+<code>1 + 2</code> dies <em>at the addition</em>, deterministically, on every repeat. The write
+itself is not the problem — the write leaves the process unable to perform a
+non-write operation.</p>
+<p>The rule turned out to be about the operand values, not the 32-bit store. Writing
+<code>VALUE</code> where <code>VALUE</code> is large is fine; writing a large value and then a small one
+crashes. Concretely, with <code>A = 6177568</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">A + 286331153   then A + 0          -&gt; dies
+A + 286331153   then A + 286331153  -&gt; fine
+A + 286331153   then A + 572662306  -&gt; fine
+A + 0           then A + 286331153  -&gt; fine
+A + 1           then A + 0          -&gt; fine</code></pre>
+      
+    </figure><p>It is the <em>decrease</em> that matters, and it is about the parsed operand, not the
+low half of the store: <code>A + 4294967296</code> (whose low 32 bits are zero) survives
+after a large value, while <code>A + 0</code> does not. The only self-consistent reading is
+that a small value written after a large value corrupts something the next parse
+touches; whatever the exact mechanism, the fix is the same and it costs nothing,
+because the write order is entirely free: <strong>emit every write sorted by value,
+ascending.</strong> Each write is to an independent address, so ordering is a free
+variable. Zero-valued writes are dropped altogether — the 8-byte high dwords of
+these targets are already zero, so nothing needs writing.</p>
+<p>Once the writes are sorted, a twenty-four-write run survives roughly four times
+out of five. The remaining fifth is the SecureHeap race showing up as designed,
+and the remote service forks per connection, so retrying is cheap.</p>
+<h2 id="the-chain-and-256-null-bytes"><a class="wu-anchor" href="#the-chain-and-256-null-bytes" aria-hidden="true">#</a>The chain, and 256 null bytes</h2>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">open(&quot;/flag.txt&quot;, O_RDONLY, 0)      ; rax = 2, rdi = path, rsi = 0
+read(3, BUF, 0x100)
+write(1, BUF, 0x100)</code></pre>
+      
+    </figure><p>Gadgets: <code>pop rax; ret</code> <code>0x447c0a</code>, <code>pop rdi; ret</code> <code>0x402e37</code>,
+<code>pop rsi; ret</code> <code>0x402b58</code>, <code>pop rdx; ret</code> <code>0x4249d2</code>,
+<code>syscall; ret</code> <code>0x4fd432</code>. There is no <code>mov rdi, rax</code>, so the read hardcodes
+<code>fd = 3</code>; <code>rsi</code> and <code>rdx</code> are preserved across the <code>syscall</code>, so the write only
+needs <code>rax</code> and <code>rdi</code>.</p>
+<p>My first fully-working pivot produced this:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">SecureHeap destruction done
+\x00\x00\x00...   (256 nulls)</code></pre>
+      
+    </figure><p>The chain ran — the <code>write</code> syscall executed and dumped 256 bytes — but the
+bytes were all zero, so <code>read</code> had returned nothing. The cause: <code>call_fini</code>
+invokes <code>release_registered_frames</code> <em>before</em> <code>[0x5e4328]</code>, and that destructor
+walks two rb-trees, clobbering <code>rsi</code>. At the call site <code>rsi</code> is 0, but by the
+time the chain executes it is not, so <code>open</code> was called with garbage flags and
+failed; <code>read(3, ...)</code> then read a descriptor that did not exist. Adding an
+explicit <code>pop rsi; 0</code> (whose slot is already zero in <code>.bss</code>, so it costs no
+write) fixed it, and <code>/etc/passwd</code> came out on the next run.</p>
+<h2 id="why-the-flag-is-real"><a class="wu-anchor" href="#why-the-flag-is-real" aria-hidden="true">#</a>Why the flag is real</h2>
+<p>The chain is built from the binary&#39;s own gadgets and the process&#39; own exit
+plumbing: <code>leave;ret</code> in <code>.fini_array[0]</code> is executed by <code>call_fini</code> as a
+genuine destructor call, and the <code>syscall</code> gadget is a real <code>syscall</code>
+instruction in <code>.text</code>. Nothing is guessed. Locally the identical payload reads
+<code>/etc/passwd</code> and prints <code>root:x:0:0:root:/root:/bin/bash</code> and the rest of the
+file; the only change for the remote is the three bytes of the path string
+(<code>/etc/passwd</code> → <code>/flag.txt</code>), and a local 9-character-path control
+(<code>/tmp/abcd</code>) reproduces the same chunking. On the remote, <code>read</code> returns the
+flag followed by the zero padding of the rest of the buffer, which is exactly
+the 256-byte <code>write</code> the chain asks for:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">root:x:0:0:root:/root:/bin/bash
+...
+gctf{…}</code></pre>
+      
+    </figure>
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{Iiu1kZ4Wdl_sysc4ll_g4dg3t_ftw!_QkH80tgUSw}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{Iiu1kZ4Wdl_sysc4ll_g4dg3t_ftw!_QkH80tgUSw}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="broken-boundaries.html"><span class="wt">Broken Boundaries</span><span class="ws">32-bit address wraparound logic, re-randomised per connect</span><span class="wm">Pwn, RedReaper Qualification 2026</span></a></li>
+            <li><a href="mirage.html"><span class="wt">mirage</span><span class="ws">blind format string, no binary</span><span class="wm">Pwn, CryoVault CTF 2026</span></a></li>
+            <li><a href="titan-relay.html"><span class="wt">Titan Relay</span><span class="ws">Rust VM capsule to a privileged handler</span><span class="wm">Pwn, HICyberCon CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="twisted-vigenere.html"><span>Previous</span><b>Twisted Vigenere</b></a>
+          <a href="brainrot.html"><span>Next</span><b>brainrot</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#the-calculator">The calculator</a></li>
+            <li><a href="#the-planted-store">The planted store</a></li>
+            <li><a href="#where-to-write">Where to write</a></li>
+            <li><a href="#the-trap-the-write-is-order-sensitive">The trap: the write is order-sensitive</a></li>
+            <li><a href="#the-chain-and-256-null-bytes">The chain, and 256 null bytes</a></li>
+            <li><a href="#why-the-flag-is-real">Why the flag is real</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

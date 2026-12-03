@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Orbital Privacy Screwer · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The dashboard's Server-Sent Events carry no symbol data, but the pauses between frames encode the flag as dot, dash and letter-gap durations; timing the stream and fixing the dropped wrapper and Morse's lost case gives the flag." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/orbital-privacy-screwer.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Orbital Privacy Screwer · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The dashboard's Server-Sent Events carry no symbol data, but the pauses between frames encode the flag as dot, dash and letter-gap durations; timing the stream and fixing the dropped wrapper and Morse's lost case gives the flag.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/orbital-privacy-screwer.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Orbital Privacy Screwer</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Orbital Privacy Screwer</h1>
+        <p class="wu-deck">Morse in the gaps between SSE frames</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Misc</dd></div>
+          <div><dt>Difficulty</dt><dd>Medium for us<span class="meta" title="Timing side channel; the decode is simple once the jitter is handled.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>You better hide well, and you do it fast, because otherwise we will find you,
+and if we have to go to orbit for it, we will.</p>
+<p>Flagformat: gctf&lt;something something&gt;
+nc challs.glacierctf.com 13381</p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The dashboard's Server-Sent Events carry no symbol data, but the pauses between frames encode the flag as dot, dash and letter-gap durations; timing the stream and fixing the dropped wrapper and Morse's lost case gives the flag.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:5">
+          <li><a class="stop" href="#what-the-service-is" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">What the service is</span></a></li>
+          <li><a class="stop" href="#two-false-starts" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Two false starts</span></a></li>
+          <li><a class="stop" href="#decoding" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Decoding</span></a></li>
+          <li><a class="stop" href="#the-wrapper-and-the-case" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">The wrapper and the case</span></a></li>
+          <li><a class="stop" href="#why-the-decode-is-trustworthy" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Why the decode is trustworthy</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A Python dashboard streams Server-Sent Events while it &quot;acquires&quot; a target, and the flag is
+carried as Morse in the pauses between frames rather than in the frames themselves. The JSON
+on the wire holds no symbol data, and the one field that would have leaked it in the shipped
+source has been flattened in the deployed build. After the timing decode there is a second
+step: the deployed encoder drops the wrapper, and Morse cannot carry case.</p>
+<h2 id="what-the-service-is"><a class="wu-anchor" href="#what-the-service-is" aria-hidden="true">#</a>What the service is</h2>
+<p><code>server.py</code> is the whole challenge. It reads <code>flag.txt</code>, converts the flag to Morse with a
+custom table, and turns that into a flat list of events, one per dot, per dash, and one
+between letters. Each event carries a duration.</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">DOT_DURATION_MS = <span class="hljs-number">67</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">DASH_DURATION_MS = <span class="hljs-number">133</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">SEPARATOR_DURATION_MS = <span class="hljs-number">200</span></span></span></code></pre>
+      
+    </figure><p>The SSE handler walks that list, writes a <code>step</code> frame for each event, then sleeps for that
+event&#39;s duration:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-variable language_">self</span>.send_sse_message(payload)</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">precise_sleep(event_data[<span class="hljs-string">&quot;duration_ms&quot;</span>] / <span class="hljs-number">1000.0</span>)</span></span></code></pre>
+      
+    </figure><p>The symbol is not in the frame. The symbol is the wait before the next frame. The flavour
+text about hiding well and doing it fast is the hint.</p>
+<h2 id="two-false-starts"><a class="wu-anchor" href="#two-false-starts" aria-hidden="true">#</a>Two false starts</h2>
+<p>The <code>step</code> frame does carry a <code>pct</code>, and in the shipped source it is duration-weighted:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">pct = <span class="hljs-built_in">round</span>((accumulated / total_duration) * <span class="hljs-number">100</span>, <span class="hljs-number">2</span>)</span></span></code></pre>
+      
+    </figure><p>The difference between two consecutive values would then be exactly one symbol&#39;s duration,
+and the flag would fall straight out of the JSON with no timing involved. On the live service
+that does not happen. All 67 deltas were the same number, 1.492537, which is 100/67. The
+deployed build reports flat progress, so the field is worthless. The bundled file and the
+running one are not the same file, and that is worth checking early instead of assuming.</p>
+<p>The second false start was timing a single connection. The gaps came back anywhere from 41 ms
+to 234 ms:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">143.3 119.5  60.8 217.6 148.0  65.3 117.9  85.6 171.8 143.4 ...</code></pre>
+      
+    </figure><p><code>precise_sleep</code> is exact on the server side, so all of that spread is transport and proxy
+scheduling noise. A dot lands at 85 and a dash at 108, the classes overlap, and thresholding
+that decodes garbage. The stream is deterministic though, the same 67 events in the same
+order every time, so fetching it a few times and taking the per-position median cancels the
+jitter:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">133.3 134.1  66.0 201.6 133.9  65.0 134.4  65.8 201.7 ...</code></pre>
+      
+    </figure><p>Dots then sit in 61 to 70, dashes in 132 to 138, separators in 196 to 203, and the
+classification is unambiguous.</p>
+<p>One detail that costs an afternoon if you miss it: the gap between two <code>step</code> frames is the
+duration of the earlier event, so 67 steps give only 66 gaps. The last symbol is the gap from
+the final <code>step</code> to the <code>complete</code> frame.</p>
+<h2 id="decoding"><a class="wu-anchor" href="#decoding" aria-hidden="true">#</a>Decoding</h2>
+<p>Splitting on the separators:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">--. -.-. - ..-. ----- -... .-.. .. ...- - -.. .-. ...-- ... --... -
+ G   C   T  F    0    B    L   I   V  T  D   R   3   S   7    T</code></pre>
+      
+    </figure><p>Two things say this is right and not merely plausible. The counts match the constants the
+server prints on boot: 30 dots, 22 dashes, 15 separators, 67 events, 7936 ms. And the
+<code>carrier</code> boolean on each frame, which only distinguishes dot/dash from separator, marks the
+same 15 separator positions that the timing does.</p>
+<h2 id="the-wrapper-and-the-case"><a class="wu-anchor" href="#the-wrapper-and-the-case" aria-hidden="true">#</a>The wrapper and the case</h2>
+<p>That decode gives <code>gctf0BLIVTDR3S7T</code>, which is not the flag. Two pieces of the flag are
+simply absent from the wire, and both of them bit.</p>
+<p>The braces are dropped. A braced 18-character flag costs 81 events with the bundled table;
+the service transmits 67, which is 16 characters. The deployed encoder is not encoding the
+braces at all, so what comes out is the flag with the wrapper quietly removed. Any other
+character the deployed table does not know would disappear the same way, which is worth
+knowing before you trust the length.</p>
+<p>The case is not there either. The server does <code>flag_str.strip().upper()</code> before encoding, and
+Morse has no case, so nothing transmitted distinguishes <code>0BLIVTDR3S7T</code> from <code>0blivtdr3s7t</code>. I
+sent the uppercase form first and it was rejected. The hint for the right one is in the
+bundle: the placeholder <code>flag.txt</code> shipped with the challenge is <code>gctffakefakefake</code>,
+lowercase and unbraced, the same 16-character shape as the real flag.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">gctf{…}</code></pre>
+      
+    </figure><h2 id="why-the-decode-is-trustworthy"><a class="wu-anchor" href="#why-the-decode-is-trustworthy" aria-hidden="true">#</a>Why the decode is trustworthy</h2>
+<p>The classifier is the weak link, so I ran the shipped <code>server.py</code> locally with a known dummy
+in <code>flag.txt</code> and put the same script against it. <code>gctffakefakefake</code> came back as
+<code>GCTFFAKEFAKEFAKE</code>, counts 24/18/15. Same thresholds, same decode path, and the answer was
+known in advance.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{0blivtdr3s7t}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{0blivtdr3s7t}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="the-list.html"><span class="wt">THE LIST</span><span class="ws">Quire save-file forensics, Mentalist ep5</span><span class="wm">Misc, L3m0n CTF 2026</span></a></li>
+            <li><a href="kill-chain.html"><span class="wt">Kill Chain</span><span class="ws">Four-stage pcap kill chain, five decoys</span><span class="wm">Misc, L3m0n CTF 2026</span></a></li>
+            <li><a href="tombstone-typeface.html"><span class="wt">Tombstone typeface</span><span class="ws">a GSUB state machine hiding inside a font file</span><span class="wm">Misc, RedReaper Qualification 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="thin-ice.html"><span>Previous</span><b>thin-ice</b></a>
+          <a href="sensory-box.html"><span>Next</span><b>Sensory Box</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#what-the-service-is">What the service is</a></li>
+            <li><a href="#two-false-starts">Two false starts</a></li>
+            <li><a href="#decoding">Decoding</a></li>
+            <li><a href="#the-wrapper-and-the-case">The wrapper and the case</a></li>
+            <li><a href="#why-the-decode-is-trustworthy">Why the decode is trustworthy</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

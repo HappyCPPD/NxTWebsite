@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>El Clásico · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The pinned gnark version only checks s1 + λ·s2 = s for its GLV sub-scalars, so a dishonest decomposition steers the last doubleAndAdd into an unconstrained slope; solving that slope puts the scalar-mul output on the cubic and the shipped proving key yields an accepted proof." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/el-clasico.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="El Clásico · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The pinned gnark version only checks s1 + λ·s2 = s for its GLV sub-scalars, so a dishonest decomposition steers the last doubleAndAdd into an unconstrained slope; solving that slope puts the scalar-mul output on the cubic and the shipped proving key yields an accepted proof.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/el-clasico.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>El Clásico</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>El Clásico</h1>
+        <p class="wu-deck">Groth16 proof for a statement with no witness</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          <div><dt>Difficulty</dt><dd>Insane for us<span class="meta" title="Requires finding and weaponising a soundness bug inside a ZK circuit library.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>Can you prove the impossible?</p>
+<p><a href="https://el-clasico.web.glacierctf.com">https://el-clasico.web.glacierctf.com</a></p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The pinned gnark version only checks s1 + λ·s2 = s for its GLV sub-scalars, so a dishonest decomposition steers the last doubleAndAdd into an unconstrained slope; solving that slope puts the scalar-mul output on the cubic and the shipped proving key yields an accepted proof.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The service hands out a random BLS12-381 point <code>A</code> and wants a Groth16 proof for a
+statement that has no witness: <code>Q = [s]P</code> must satisfy <code>(Q.x - A.x)^3 = (Q.y + A.y)^2</code>
+with <code>Q.x != A.x</code>. The only points that satisfy the cubic are <code>-A</code> (rejected by the
+inequality) and the point at infinity. The way through is a soundness bug in the
+version of gnark the challenge pins: classic-GLV scalar multiplication takes its
+sub-scalars from a hint and only checks <code>s1 + lambda*s2 == s (mod r)</code>, so a bounded
+dishonest decomposition can steer the last incomplete <code>doubleAndAdd</code> into
+<code>doubleAndAdd(U, U)</code>, where the chord slope is unconstrained. I solved that one
+slope so the scalar-mul output lands anywhere on the cubic, then generated the proof
+with the shipped proving key.</p>
+<h2 id="solution"><a class="wu-anchor" href="#solution" aria-hidden="true">#</a>Solution</h2>
+<h3 id="step-1-what-the-circuit-actually-asks-for"><a class="wu-anchor" href="#step-1-what-the-circuit-actually-asks-for" aria-hidden="true">#</a>Step 1: what the circuit actually asks for</h3>
+<p><code>challenge.go</code> compiles one gnark circuit over the BLS12-381 emulated fields. All
+three inputs (<code>S</code>, <code>P</code>, <code>A</code>) are public; <code>A</code> is the server&#39;s random target, <code>S</code> and
+<code>P</code> are mine. The constraints are:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">s != 0,  s not a multiple of 9
+P on y^2 = x^3 + 4   and   P in the prime-order subgroup
+Q = [s]P
+Q.x != A.x
+(Q.x - A.x)^3 == (Q.y + A.y)^2      (mod p)</code></pre>
+      
+    </figure><p>There is no private input and no check that <code>[s]P == Q</code>, because <code>Q</code> is computed by
+the gadget itself. So the whole challenge is: find one honest, self-consistent
+witness.</p>
+<h3 id="step-2-the-honest-intersection-and-why-it-dies"><a class="wu-anchor" href="#step-2-the-honest-intersection-and-why-it-dies" aria-hidden="true">#</a>Step 2: the honest intersection, and why it dies</h3>
+<p><code>(X-a)^3 = (Y+b)^2</code> is a cuspidal cubic, and it factors through a single parameter:
+<code>X = a + t^2</code>, <code>Y = t^3 - b</code>. Substituting into the curve <code>y^2 = x^3 + 4</code> and using
+<code>b^2 = a^3 + 4</code> (A is on the curve) left</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">t^2 (3a t^2 + 2b t + 3a^2) = 0</code></pre>
+      
+    </figure><p>The double root <code>t = 0</code> is <code>(a, -b) = -A</code>, which the <code>AssertIsDifferent(Q.x, A.x)</code>
+check throws out. The quadratic gives <code>t = (-b +- 2*sqrt(1 - 2a^3)) / (3a)</code>. For the
+live target <code>1 - 2a^3</code> was a square, so those two points existed and were on the
+curve. They were also both outside the prime-order subgroup, which kills them: <code>Q = [s]P</code> with <code>P</code> in G1 is in G1, and <code>P</code> itself has to pass <code>AssertIsInSubgroup</code>, so
+none of the off-subgroup intersection points is reachable.</p>
+<p>I also tried the cheap escape hatch: <code>P = (0,0)</code> is accepted as the infinity encoding
+by <code>AssertIsOnCurve</code>, and the subgroup check is deliberately vacuous for it, but the
+circuit then needs <code>a^3 = -2</code>, which a random target never satisfies. That was the
+point where it became clear the challenge really is &quot;prove the impossible&quot; and the
+witness has to come from a broken gadget, not from the curve.</p>
+<h3 id="step-3-where-the-hole-is"><a class="wu-anchor" href="#step-3-where-the-hole-is" aria-hidden="true">#</a>Step 3: where the hole is</h3>
+<p><code>go.mod</code> pins gnark <code>v0.16.4</code>. The module cache on my machine also had <code>v0.16.5</code>, so
+diffing the two was a free hint, and it is decisive: v0.16.5 adds a <code>GLVTorsionOffset</code>
+to classic GLV, with a comment spelling out the bug I was about to look for. In
+v0.16.4, <code>scalarMulGLV</code> gets <code>(s1, s2)</code> from the <code>decomposeScalarG1</code> hint and
+constrains them only by</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">s1 + lambda*s2 == s   (mod r),   |s1|, |s2| &lt; 2^129</code></pre>
+      
+    </figure><p>Everything after that is an incomplete-formula ladder (<code>double</code> and <code>doubleAndAdd</code>
+with the raw chord slopes). If some step doubles a point onto itself, the chord
+denominator and numerator are both zero, <code>assertedRatio</code>&#39;s <code>lambda*den - num == 0</code> is
+satisfied by any <code>lambda</code>, and the rest of the multiplication runs off that free
+value. The fix sidesteps it by adding a rational 3-torsion point to the accumulator so
+no accumulator can ever equal a table entry.</p>
+<p>The v0.16.5 regression test also hands over a working decomposition: <code>s1 = 2*lambda + 9</code>, <code>s2 = 7</code>, which expands to <code>s = 9(lambda+1)</code>. That one is dead here, because
+<code>s = 9(lambda+1) &lt; r</code> is literally divisible by 9 and the server rejects it. Which is
+now obviously why that odd <code>s % 9</code> check exists in <code>challenge.go</code> at all.</p>
+<p>So I searched instead. With the reduced GLV lattice basis of
+<code>{(u,v) : u + lambda*v == 0 mod r}</code>, small multiples give the vector I need: for
+<code>(U,V)</code> of 128 and 1 bits, the opposite-coordinate digits come out <code>t = (3,1)</code> and
+<code>s % 9 = 4</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">s1 = 457977620305299156129707153920788267015     (129 bits)
+s2 = 5
+s  = 52435875175126190479447740508185965837003586070069689088409097969057398784013</code></pre>
+      
+    </figure><p>I wrote a literal simulator of the ladder (the <code>selectorY</code>/<code>selectorX</code> mux, the
+<code>muxY8Signed</code> conditional negation, the two trailing <code>AddUnified</code> corrections) and
+checked it against <code>[s]P</code> on random honest decompositions first. With this
+decomposition the exception lands exactly at the last loop iteration <code>i = 2</code>, and
+because bit 0 of both sub-scalars is 1, both trailing corrections are selected away.
+The scalar multiplication therefore returns the garbage point verbatim. That is the
+whole trick: the output of the gadget is not <code>[s]P</code>, it is whatever the forged slope
+makes it.</p>
+<h3 id="step-4-aiming-the-free-slope-at-the-cubic"><a class="wu-anchor" href="#step-4-aiming-the-free-slope-at-the-cubic" aria-hidden="true">#</a>Step 4: aiming the free slope at the cubic</h3>
+<p>With <code>p</code> the table point at <code>i = 2</code> (so <code>2*Acc == T == p</code>), the final chord slope
+<code>u</code> fully determines the returned point:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">x2 = u^2 - 2*p.x
+L  = u + 2*p.y/(u^2 - 3*p.x)
+X3 = L^2 - p.x - x2
+Y3 = L*(X3 - p.x) - p.y</code></pre>
+      
+    </figure><p>Requiring <code>(X3-a)^3 = (Y3+b)^2</code> turns into a degree-8 polynomial in <code>u</code> over <code>Fp</code>.
+For a random input point <code>P</code> it has a root with probability about 0.6, so a few
+retries are enough. The matching snippet, given the decomposition:</p>
+<figure class="wu-code" data-lines="12">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">build</span>(<span class="hljs-params">a, b</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    j = (e1*t1 + LAMBDA*e2*t2) % r          <span class="hljs-comment"># table point T = [t1]Q +- [t2]Phi(Q)</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">400</span>):</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">        P = mul(random.randrange(<span class="hljs-number">1</span>, r), G)  <span class="hljs-comment"># input point, in G1</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">        ptab = mul(j, P)                    <span class="hljs-comment"># must equal the doubled accumulator</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">        <span class="hljs-keyword">for</span> u <span class="hljs-keyword">in</span> slope_roots(ptab, a, b):   <span class="hljs-comment"># deg-8 poly in the free chord slope</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">            Q = out_of_slope(ptab, u)</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">            <span class="hljs-keyword">if</span> (Q[<span class="hljs-number">0</span>]-a)**<span class="hljs-number">3</span> % p != (Q[<span class="hljs-number">1</span>]+b)**<span class="hljs-number">2</span> % p:   <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">            <span class="hljs-keyword">if</span> Q[<span class="hljs-number">0</span>] % p == a % p:                    <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">            <span class="hljs-keyword">if</span> simulate(P, s1, s2, neg1, neg2, free={<span class="hljs-number">2</span>: u})[<span class="hljs-number">0</span>] != Q:</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">                <span class="hljs-keyword">continue</span>                     <span class="hljs-comment"># full-ladder confirmation</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">            <span class="hljs-keyword">return</span> P, u, Q</span></span></code></pre>
+      
+    </figure><p>One root came out per target, the simulated ladder returned exactly that point, and
+<code>Q.x != A.x</code> held.</p>
+<h3 id="step-5-proving-it-without-touching-the-r1cs"><a class="wu-anchor" href="#step-5-proving-it-without-touching-the-r1cs" aria-hidden="true">#</a>Step 5: proving it without touching the R1CS</h3>
+<p><code>pk.hex</code> ships with the archive (only <code>vk.hex</code> goes into the container), so the
+intended path is to produce the proof myself. Hints are witness-generation only, they
+add no constraints, so I copied gnark v0.16.4 and patched two hint bodies: 
+<code>decomposeScalarG1</code> returns my <code>(s1, s2)</code> and sign bits, and <code>ratioHint</code> returns my
+slope when <code>num == den == 0</code>. The circuit definition is byte-for-byte the challenge&#39;s,
+so the constraint system is identical and the shipped key pair still applies. I
+verified the proof against <code>vk.hex</code> locally, then POSTed <code>s</code>, <code>p_x</code>, <code>p_y</code> and the
+proof to <code>/submit</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">$ python3 solve.py
+[*] ccs: 192987 constraints, 29 public
+[+] local verify OK
+[*] forging witness
+    s      = 52435875175126190479447740508185965837003586070069689088409097969057398784013 (s % 9 = 4)
+    slope  = 626722134264363908275836391846928411907436649655383706726538764513737413531882695463038330733640089830378794642689
+    Q      = (3366401648915365197411979977545809700070889043905348718559391323958610244459243550277384042129075889687454186807080, ...)
+[*] submitting
+Flag is: gctf{…}</code></pre>
+      
+    </figure><p><code>solve.py</code>, the ladder simulator and the gnark hint patch are in this directory.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{cl4ss1c_glv_n0t_s0_cl4ss1c}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{cl4ss1c_glv_n0t_s0_cl4ss1c}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="cairn.html"><span class="wt">Cairn</span><span class="ws">A 2^20-step isogeny walk, done fast</span><span class="wm">Crypto, HICyberCon CTF 2026</span></a></li>
+            <li><a href="one-more.html"><span class="wt">one-more</span><span class="ws">polynomial-time ROS attack on blind Schnorr</span><span class="wm">Crypto, CryoVault CTF 2026</span></a></li>
+            <li><a href="two-souls-one-nonce.html"><span class="wt">Two Souls, One Nonce</span><span class="ws">a DSA nonce derived from the message, not random</span><span class="wm">Crypto, RedReaper Qualification 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="csi-hash.html"><span>Previous</span><b>CSI-HASH</b></a>
+          <a href="cold-echo.html"><span>Next</span><b>Cold Echo</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#solution">Solution</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

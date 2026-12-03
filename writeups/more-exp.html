@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>More EXP · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The service encrypts the flag under any e ≥ 65537; gcds of m^e - c over chosen messages recover N, and two coprime exponents on the flag combine by Bézout into the plaintext." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/more-exp.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="More EXP · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The service encrypts the flag under any e ≥ 65537; gcds of m^e - c over chosen messages recover N, and two coprime exponents on the flag combine by Bézout into the plaintext.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/more-exp.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>More EXP</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>More EXP</h1>
+        <p class="wu-deck">Recover N with gcds, then common-modulus RSA</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          <div><dt>Difficulty</dt><dd>Easy for us<span class="meta" title="Beginner RSA math: gcd for the modulus, common-modulus attack for the flag.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>FuzzyGmbH built a Encryption Service.
+It has not been audited yet, because currently decryption is not supported.</p>
+<p>However, one of the interns already raised some concerns.
+But he is just the intern, that does he know</p>
+<p>nc challs.glacierctf.com 13374</p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The service encrypts the flag under any e ≥ 65537; gcds of m^e - c over chosen messages recover N, and two coprime exponents on the flag combine by Bézout into the plaintext.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:4">
+          <li><a class="stop" href="#the-service" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The service</span></a></li>
+          <li><a class="stop" href="#the-idea" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The idea</span></a></li>
+          <li><a class="stop" href="#recovering-n" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Recovering N</span></a></li>
+          <li><a class="stop" href="#solve" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Solve</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="the-service"><a class="wu-anchor" href="#the-service" aria-hidden="true">#</a>The service</h2>
+<p><code>challenge</code> is a small Python &quot;signature service&quot;. It builds a fresh RSA modulus
+<code>N = p*q</code> from two 2048-bit primes, then loops asking for JSON on stdin:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">{&quot;e&quot;: &lt;int&gt;, &quot;msg&quot;: &lt;int optional&gt;}</code></pre>
+      
+    </figure><p>If <code>msg</code> is absent, the message it &quot;signs&quot; is the flag itself. It then returns</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">c = msg^e mod N</code></pre>
+      
+    </figure><p>with the only guard being <code>e &gt;= 0x10001</code> (65537). Decryption is never offered.</p>
+<h2 id="the-idea"><a class="wu-anchor" href="#the-idea" aria-hidden="true">#</a>The idea</h2>
+<p>There is no padding and no check that <code>e</code> is coprime to <code>phi(N)</code>, but more
+importantly the service will happily exponentiate the <em>same secret message</em> with
+<em>any</em> exponent we choose. That is textbook RSA malleability: if we get
+<code>m^a</code> and <code>m^b</code> for coprime <code>a, b</code>, Bezout gives <code>x*a + y*b = 1</code>, so</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">m = (m^a)^x * (m^b)^y mod N</code></pre>
+      
+    </figure><p>Negative exponents are just modular inverses. So two queries suffice.</p>
+<p>I picked <code>e1 = 65537</code>, <code>e2 = 65538</code>. They are consecutive, hence coprime, and
+both clear the <code>&gt;= 0x10001</code> gate. Solving <code>x*e1 + y*e2 = 1</code> gives <code>x = -1, y = 1</code>, which is convenient:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">m = c2 * c1^{-1} mod N     (c1 = m^65537, c2 = m^65538 = m*c1)</code></pre>
+      
+    </figure><h2 id="recovering-n"><a class="wu-anchor" href="#recovering-n" aria-hidden="true">#</a>Recovering N</h2>
+<p>The service never sends <code>N</code>, so I had to get it first. For any base <code>b</code>, the
+residues satisfy <code>(b^e)^2 ≡ (b^2)^e (mod N)</code>, i.e. <code>N</code> divides <code>(b^e)^2 - (b^2)^e</code>.
+Asking for a couple of bases and taking a gcd of those differences isolates <code>N</code>
+(down to the gcd of the accidental cofactors). Bases 2,3,5,7,11,13 were enough to
+land on the 4096-bit modulus.</p>
+<p>My first attempt only used two bases and the gcd came out 4098 bits (an extra factor
+of 4 from the quotients), and feeding that &quot;N&quot; into the Bezout step
+returned junk bytes. Adding more bases collapsed it to the real 4095-bit modulus
+and the flag fell straight out.</p>
+<h2 id="solve"><a class="wu-anchor" href="#solve" aria-hidden="true">#</a>Solve</h2>
+<figure class="wu-code is-collapsible" data-lines="56">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">import</span> socket, json, time</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">from</span> math <span class="hljs-keyword">import</span> gcd</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">HOST, PORT = <span class="hljs-string">&quot;challs.glacierctf.com&quot;</span>, <span class="hljs-number">13374</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">s = socket.create_connection((HOST, PORT), timeout=<span class="hljs-number">15</span>)</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">buf = <span class="hljs-string">b&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">recv_until</span>(<span class="hljs-params">tok=<span class="hljs-string">b&quot;&gt; &quot;</span>, timeout=<span class="hljs-number">15</span></span>):</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    <span class="hljs-keyword">global</span> buf</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    s.settimeout(timeout)</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    <span class="hljs-keyword">while</span> tok <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> buf:</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">        d = s.recv(<span class="hljs-number">4096</span>)</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> d:</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">            <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">        buf += d</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">    out, buf = buf, <span class="hljs-string">b&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">    <span class="hljs-keyword">return</span> out</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">ask</span>(<span class="hljs-params">obj</span>):</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">    s.sendall((json.dumps(obj) + <span class="hljs-string">&quot;\n&quot;</span>).encode())</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    time.sleep(<span class="hljs-number">0.4</span>)</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">    text = recv_until().decode(errors=<span class="hljs-string">&quot;replace&quot;</span>)</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    lines = [l <span class="hljs-keyword">for</span> l <span class="hljs-keyword">in</span> text.splitlines() <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;Your encrypted message&quot;</span> <span class="hljs-keyword">in</span> l]</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">int</span>(lines[-<span class="hljs-number">1</span>].split(<span class="hljs-string">&quot;0x&quot;</span>)[<span class="hljs-number">1</span>].strip(), <span class="hljs-number">16</span>)</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">recv_until()</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">E = <span class="hljs-number">0x10001</span></span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">e1, e2 = E, E + <span class="hljs-number">1</span>  <span class="hljs-comment"># 65537, 65538 -&gt; coprime</span></span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc"><span class="hljs-comment"># recover N:  N | (b^E)^2 - (b^2)^E</span></span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">N = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc"><span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> (<span class="hljs-number">2</span>, <span class="hljs-number">3</span>, <span class="hljs-number">5</span>, <span class="hljs-number">7</span>, <span class="hljs-number">11</span>, <span class="hljs-number">13</span>):</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">    x = ask({<span class="hljs-string">&quot;e&quot;</span>: E, <span class="hljs-string">&quot;msg&quot;</span>: b})</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">    y = ask({<span class="hljs-string">&quot;e&quot;</span>: E, <span class="hljs-string">&quot;msg&quot;</span>: b * b})</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">    N = gcd(N, x * x - y) <span class="hljs-keyword">if</span> N <span class="hljs-keyword">else</span> (x * x - y)</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">c1 = ask({<span class="hljs-string">&quot;e&quot;</span>: e1})   <span class="hljs-comment"># flag^e1</span></span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">c2 = ask({<span class="hljs-string">&quot;e&quot;</span>: e2})   <span class="hljs-comment"># flag^e2</span></span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">egcd</span>(<span class="hljs-params">a, b</span>):</span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">    <span class="hljs-keyword">if</span> b == <span class="hljs-number">0</span>:</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc">        <span class="hljs-keyword">return</span> a, <span class="hljs-number">1</span>, <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc">    g, x, y = egcd(b, a % b)</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">    <span class="hljs-keyword">return</span> g, y, x - (a // b) * y</span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">g, u, v = egcd(e1, e2)          <span class="hljs-comment"># u*e1 + v*e2 = 1</span></span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">pe</span>(<span class="hljs-params">base, exp</span>):</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">    <span class="hljs-keyword">if</span> exp &lt; <span class="hljs-number">0</span>:</span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-built_in">pow</span>(<span class="hljs-built_in">pow</span>(base, -exp, N), -<span class="hljs-number">1</span>, N)</span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">pow</span>(base, exp, N)</span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc">m = (pe(c1, u) * pe(c2, v)) % N</span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc"><span class="hljs-built_in">print</span>(m.to_bytes((m.bit_length() + <span class="hljs-number">7</span>) // <span class="hljs-number">8</span>, <span class="hljs-string">&quot;big&quot;</span>))</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+44 lines" data-less="show less">+44 lines</button>
+    </figure><p>Output:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">b'gctf{…}\n'</code></pre>
+      
+    </figure><h2 id="takeaway"><a class="wu-anchor" href="#takeaway" aria-hidden="true">#</a>Takeaway</h2>
+<p>Never let an attacker pick the RSA exponent, and never expose the same secret
+under two different exponents. Coprime exponents turn a signing <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> into a
+decryption oracle through Bezout.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{a6f3cf9ce77fb0debba1f2852bbe652e9daabd0ae2cd57aada7a2fa3bffb2c25}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{a6f3cf9ce77fb0debba1f2852bbe652e9daabd0ae2cd57aada7a2fa3bffb2c25}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="salads-life.html"><span class="wt">Salad's life</span><span class="ws">GBA ROM, reused key, SceneScript</span><span class="wm">Crypto, h4ckc0n 2026</span></a></li>
+            <li><a href="hidden-weights.html"><span class="wt">hidden-weights</span><span class="ws">orthogonal relation lattice</span><span class="wm">Crypto, CryoVault CTF 2026</span></a></li>
+            <li><a href="soul-forge.html"><span class="wt">Soul Forge</span><span class="ws">two-time pad and crib dragging</span><span class="wm">Crypto, ByteMe CTF 26</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="cold-echo.html"><span>Previous</span><b>Cold Echo</b></a>
+          <a href="twisted-vigenere.html"><span>Next</span><b>Twisted Vigenere</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#the-service">The service</a></li>
+            <li><a href="#the-idea">The idea</a></li>
+            <li><a href="#recovering-n">Recovering N</a></li>
+            <li><a href="#solve">Solve</a></li>
+            <li><a href="#takeaway">Takeaway</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

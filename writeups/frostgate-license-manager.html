@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Frostgate License Manager · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="A Free Pascal licence checker ships a plain XOR decoy and a real check run by a hand-written self-modifying VM in a non-readable .frost0 section; emulating the VM's entry points with Unicorn gives a per-character oracle that recovers the key." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/frostgate-license-manager.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Frostgate License Manager · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="A Free Pascal licence checker ships a plain XOR decoy and a real check run by a hand-written self-modifying VM in a non-readable .frost0 section; emulating the VM's entry points with Unicorn gives a per-character oracle that recovers the key.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/frostgate-license-manager.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Frostgate License Manager</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Frostgate License Manager</h1>
+        <p class="wu-deck">Self-modifying VM in an execute-only section</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Rev</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="Custom VM with anti-debug; needed emulation rather than reading it.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>Our new license manager is unbreakable. Find a valid license key.
+(Tested under wine &amp; Windows)</p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>A Free Pascal licence checker ships a plain XOR decoy and a real check run by a hand-written self-modifying VM in a non-readable .frost0 section; emulating the VM's entry points with Unicorn gives a per-character oracle that recovers the key.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route" style="--n:8">
+          <li><a class="stop" href="#first-look" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">First look</span></a></li>
+          <li><a class="stop" href="#two-checks-and-one-of-them-tells-you-it-is-a-lie" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Two checks, and one of them tells you it is a lie</span></a></li>
+          <li><a class="stop" href="#the-real-check" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The real check</span></a></li>
+          <li><a class="stop" href="#a-wrong-address-that-was-useful" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">A wrong address that was useful</span></a></li>
+          <li><a class="stop" href="#the-vm-in-frost0" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">The VM in .frost0</span></a></li>
+          <li><a class="stop" href="#emulating-the-interpreter" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Emulating the interpreter</span></a></li>
+          <li><a class="stop" href="#recovering-the-key" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">7</text></svg><span class="lbl">Recovering the key</span></a></li>
+          <li><a class="stop" href="#confirming-it-against-the-real-check" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">8</text></svg><span class="lbl">Confirming it against the real check</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>A 154 KB Windows console program asks for a licence key and answers granted or denied.
+It is a Free Pascal build (<code>FPC 3.2.3 ... for x86_64 - Win64</code>), and the per-character
+transform that decides the answer is not compiler output at all: it is a hand-written,
+self-modifying virtual machine that lives in a PE section called <code>.frost0</code>, marked
+writable and executable but <em>not</em> readable. There are two licence checks in the binary.
+One is a plain XOR decoy that spells out that it is a decoy in its own answer. The real
+one walks the input byte by byte through the VM. I emulated the VM&#39;s two entry points
+with Unicorn and used one of them as an <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> to recover the key one character at a
+time.</p>
+<h2 id="first-look"><a class="wu-anchor" href="#first-look" aria-hidden="true">#</a>First look</h2>
+<p>The handout is a single PE32+ console binary:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">virt.exe: PE32+ executable for MS Windows 4.00 (console), x86-64 (stripped to external PDB)</code></pre>
+      
+    </figure><p><code>strings</code> gives away the toolchain and the whole console protocol:</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">FPC 3.2.3 [2026/02/07] for x86_64 - Win64
+   Frostgate License Manager  v3.1
+Enter license key:
+ Checking license, please wait...
+[+] Access granted. The key you entered is the flag.
+[-] Access denied.</code></pre>
+      
+    </figure><p>The section table is where the interesting part shows up:</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">Idx Name    Size      VMA               File off  Algn
+  0 .text   000175b0  0000000100001000  00000400  ...
+  1 .data   00001524  0000000100019000  00017a00  ...
+  2 .rdata  000069ac  000000010001b000  00019000  ...
+  7 .frost0 000038e4  0000000100029000  00022200  ...
+             CONTENTS, CODE, NOREAD</code></pre>
+      
+    </figure><p><code>.frost0</code> is <code>0xa0000000</code> in the raw section header, i.e. <code>IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_WRITE</code> with no read bit. On x86-64 you cannot have execute without read,
+so the loader maps it readable anyway, but the intent is clear: this is scratch space
+the program writes and jumps into, not a normal code section.</p>
+<h2 id="two-checks-and-one-of-them-tells-you-it-is-a-lie"><a class="wu-anchor" href="#two-checks-and-one-of-them-tells-you-it-is-a-lie" aria-hidden="true">#</a>Two checks, and one of them tells you it is a lie</h2>
+<p><code>main</code> sits at <code>0x100001710</code>. It prints the banner, reads a line, copies the string
+into a global buffer at <code>0x1000260d0</code> and stores its length at <code>0x100026110</code>, then goes
+looking for the verdict. There are two candidate check functions and neither is called
+directly. Both are only ever referenced with <code>lea</code>, i.e. their addresses are taken and
+passed around.</p>
+<p>The first one, at <code>0x1000125c0</code>, is short enough to read straight off:</p>
+<figure class="wu-code" data-lines="10">
+      <figcaption>
+        
+        <span class="wu-code-lang">asm</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-asm"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">cmp</span>   <span class="hljs-built_in">DWORD</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-number">0x100026110</span>],<span class="hljs-number">0x27</span>   <span class="hljs-comment">; length must be 39</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">...</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">imul</span>  <span class="hljs-built_in">eax</span>,<span class="hljs-built_in">eax</span>,<span class="hljs-number">0x2f</span>                   <span class="hljs-comment">; k = (i * 0x2f + 0xa7) &amp; 0xff</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">lea</span>   <span class="hljs-built_in">eax</span>,[<span class="hljs-built_in">eax</span>+<span class="hljs-number">0xa7</span>]</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">and</span>   <span class="hljs-built_in">eax</span>,<span class="hljs-number">0xff</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-keyword">movzx</span> <span class="hljs-built_in">ecx</span>,<span class="hljs-built_in">BYTE</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rdx</span>+<span class="hljs-built_in">rax</span>*<span class="hljs-number">1</span>]       <span class="hljs-comment">; table[i]</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-keyword">xor</span>   <span class="hljs-built_in">ecx</span>,[<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0xc</span>]                  <span class="hljs-comment">; ^ k</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-keyword">movzx</span> <span class="hljs-built_in">eax</span>,<span class="hljs-built_in">BYTE</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rax</span>+<span class="hljs-built_in">rdx</span>*<span class="hljs-number">1</span>]       <span class="hljs-comment">; key[i]</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-keyword">xor</span>   <span class="hljs-built_in">ecx</span>,<span class="hljs-built_in">eax</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-keyword">or</span>    <span class="hljs-built_in">ecx</span>,[<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x8</span>]                  <span class="hljs-comment">; acc |= table[i] ^ k ^ key[i]</span></span></span></code></pre>
+      
+    </figure><p>That is a per-byte XOR with a position-dependent constant. Inverting it is one line, and
+the table at <code>0x100019890</code> gives up its secret immediately:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">t2 = <span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;virt.exe&quot;</span>,<span class="hljs-string">&quot;rb&quot;</span>).read()[<span class="hljs-number">0x18290</span>:<span class="hljs-number">0x18290</span>+<span class="hljs-number">39</span>]</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-built_in">bytes</span>(t2[i] ^ ((i*<span class="hljs-number">0x2f</span> + <span class="hljs-number">0xa7</span>) &amp; <span class="hljs-number">0xff</span>) <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">39</span>))</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-comment"># b&#x27;wrong{f1n4l1z3r_d3c0y_n0t_th3_r34l_0n3}&#x27;</span></span></span></code></pre>
+      
+    </figure><p><code>wrong{..._d3c0y_...}</code>. So this checker is the bait, and the real one has to be the
+other function, at <code>0x100012490</code>, which is 40 bytes long instead of 39.</p>
+<p>There is also a format pre-check at <code>0x100011fa0</code> that inspects the string before
+anything else: length at least 7, <code>g</code> <code>c</code> <code>t</code> <code>f</code> <code>{</code> at the front and <code>}</code> at the end.
+So whatever comes out has to look like <code>gctf{...}</code>.</p>
+<h2 id="the-real-check"><a class="wu-anchor" href="#the-real-check" aria-hidden="true">#</a>The real check</h2>
+<p>The function at <code>0x100012490</code> is easy to read; everything hard about it is hidden inside
+the two calls it makes per character:</p>
+<figure class="wu-code" data-lines="22">
+      <figcaption>
+        
+        <span class="wu-code-lang">asm</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-asm"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">mov</span>   <span class="hljs-built_in">eax</span>,[<span class="hljs-number">0x100026110</span>]      <span class="hljs-comment">; length</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">xor</span>   <span class="hljs-built_in">eax</span>,<span class="hljs-number">0xdeadbeef</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">mov</span>   [<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x8</span>],<span class="hljs-built_in">eax</span>          <span class="hljs-comment">; state = len ^ 0xdeadbeef</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">mov</span>   <span class="hljs-built_in">DWORD</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x4</span>],-<span class="hljs-number">1</span> <span class="hljs-comment">; i = -1</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-symbol">loop:</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">  ...                        <span class="hljs-comment">; i++</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">  <span class="hljs-keyword">movzx</span> <span class="hljs-built_in">ecx</span>,<span class="hljs-built_in">BYTE</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rdx</span>+<span class="hljs-built_in">rax</span>*<span class="hljs-number">1</span>]   <span class="hljs-comment">; ecx = key[i]</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">  <span class="hljs-keyword">mov</span>   <span class="hljs-built_in">r8d</span>,[<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x4</span>]              <span class="hljs-comment">; r8d = i</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">  <span class="hljs-keyword">mov</span>   <span class="hljs-built_in">edx</span>,[<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x8</span>]              <span class="hljs-comment">; edx = state</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">  <span class="hljs-keyword">call</span>  <span class="hljs-number">0x100012340</span>                <span class="hljs-comment">; tmp = VM1(key[i], state, i)</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">  <span class="hljs-keyword">movzx</span> <span class="hljs-built_in">eax</span>,<span class="hljs-built_in">BYTE</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-number">0x100019860</span>+<span class="hljs-built_in">rax</span>]  <span class="hljs-comment">; expected[i]</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">  <span class="hljs-keyword">xor</span>   <span class="hljs-built_in">eax</span>,[<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0xc</span>]</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">  <span class="hljs-keyword">or</span>    <span class="hljs-built_in">eax</span>,[<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x10</span>]</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">  <span class="hljs-keyword">mov</span>   [<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x10</span>],<span class="hljs-built_in">eax</span>             <span class="hljs-comment">; acc |= expected[i] ^ tmp</span></span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">  <span class="hljs-keyword">movzx</span> <span class="hljs-built_in">edx</span>,<span class="hljs-built_in">BYTE</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rdx</span>+<span class="hljs-built_in">rax</span>*<span class="hljs-number">1</span>]   <span class="hljs-comment">; edx = key[i]</span></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">  <span class="hljs-keyword">mov</span>   <span class="hljs-built_in">r8d</span>,[<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x4</span>]              <span class="hljs-comment">; r8d = i</span></span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">  <span class="hljs-keyword">mov</span>   <span class="hljs-built_in">ecx</span>,[<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x8</span>]              <span class="hljs-comment">; ecx = state</span></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">  <span class="hljs-keyword">call</span>  <span class="hljs-number">0x100012410</span>                <span class="hljs-comment">; state = VM2(state, key[i], i)</span></span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">  <span class="hljs-keyword">cmp</span>   <span class="hljs-built_in">DWORD</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x4</span>],<span class="hljs-number">0x27</span></span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">  <span class="hljs-keyword">jl</span>    <span class="hljs-keyword">loop</span></span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc"><span class="hljs-keyword">cmp</span>   <span class="hljs-built_in">DWORD</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-built_in">rbp</span>-<span class="hljs-number">0x10</span>],<span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc"><span class="hljs-keyword">sete</span>  <span class="hljs-built_in">BYTE</span> <span class="hljs-built_in">PTR</span> [<span class="hljs-number">0x100026120</span>]       <span class="hljs-comment">; result = (acc == 0)</span></span></span></code></pre>
+      
+    </figure><p>So the length must be <code>0x28</code> (40), and for every position:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">VM1(key[i], state, i) == expected[i]
+state = VM2(state, key[i], i)          starting from state = 0x28 ^ 0xdeadbeef</code></pre>
+      
+    </figure><p><code>expected</code> is a 40-byte table at <code>0x100019860</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">2e 85 73 e8 b6 9b 94 0e 49 1a 6c 7d 91 3f 57 1e
+11 b7 50 9e 43 66 64 f4 81 d3 58 44 49 ea 26 42
+ec ca 3b 19 42 65 d1 f7</code></pre>
+      
+    </figure><p>If <code>VM1</code> is invertible in the key byte, and <code>VM2</code> is deterministic, then the whole key
+falls out forward. Both wrappers turn out to be entry points into the same VM, so the
+job is to get a working copy of that VM.</p>
+<h2 id="a-wrong-address-that-was-useful"><a class="wu-anchor" href="#a-wrong-address-that-was-useful" aria-hidden="true">#</a>A wrong address that was useful</h2>
+<p>Before any of that I tried to read the <code>expected</code> table and got this back:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">0d db 15 00 00 e8 56 cb fe ff 48 8d 0d df 15 00 00 e8 4a cb fe ff ...</code></pre>
+      
+    </figure><p>which is plausible x86 (<code>lea rcx,[rip+...]</code>, <code>call ...</code>), not a table. The mistake was
+the section mapping: the <code>VirtualAddress</code> in a PE section header is an RVA, and I had
+used it as if it were already the full virtual address, which put me in <code>.rdata</code> instead
+of <code>.data</code>. Adding the image base (<code>0x100000000</code>) and picking the right section gives
+the 40 bytes above. Worth writing down because a wrong-but-plausible table is exactly
+the kind of thing that wastes an hour later.</p>
+<h2 id="the-vm-in-frost0"><a class="wu-anchor" href="#the-vm-in-frost0" aria-hidden="true">#</a>The VM in <code>.frost0</code></h2>
+<p>Both <code>0x100012340</code> and <code>0x100012410</code> are tiny wrappers: save three dword arguments into
+the stack frame, <code>sub rsp,0x808</code>, <code>push</code> a small constant (<code>0</code> for the first, <code>0x241</code>
+for the second) and <code>call 0x100029000</code>, the interpreter. The return address of that
+call is the program the interpreter runs, so the two wrappers hand it two different
+programs, one right after each <code>call</code> instruction.</p>
+<p>The interpreter prologue pops the return address and that constant, then builds its own
+dispatch table by storing handler pointers into the tail of <code>.frost0</code> at <code>0x10002c804</code>,
+one 8-byte slot at a time. The obfuscation is a splice trick: a <code>pushf</code> /
+<code>mov dword ptr [rip+1], imm32</code> / <code>popf</code> triple writes an instruction (<code>add r9,8</code>, or
+<code>xor eax,eax</code>, or <code>mov [rsp],rsp</code>) into the <em>next</em> instruction slot, and the fifth byte
+of what the file holds there survives as a REX prefix for the following instruction. So
+the bytes on disk do not disassemble into the code that actually runs, which is why the
+handlers at <code>0x10002943a</code>, <code>0x10002965c</code>, <code>0x100029b2c</code>, ... only make sense if you
+replay the writes.</p>
+<p>I could not run it either. Under Wine the binary dies before it ever prints a verdict:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-text">An unhandled exception occurred at $0000000100012430:
+EExternalException: External exception 80000003</code></pre>
+      
+    </figure><p><code>0x80000003</code> is <code>EXCEPTION_BREAKPOINT</code>, and <code>0x100012430</code> is a <code>0xcc</code> byte that is just
+the displacement of a <code>call</code> instruction. Something jumped into the middle of an
+instruction. That is the anti-tamper, not the VM. A helper at <code>0x100011f80</code> reads
+<code>gs:[0x60]</code> (the PEB) and returns <code>PEB-&gt;BeingDebugged | (NtGlobalFlag &amp; 0x70)</code>, and
+<code>0x100012100</code> turns any &quot;suspicious environment&quot; into an all-ones mask that XORs the two
+check addresses together and stores the result into the FPC unit/finaliser table in
+<code>.data</code>. The exit path later calls through that corrupted slot and lands on the <code>0xcc</code>.
+With a real console instead of a pipe it does not crash but hangs the same way. Either
+way the VM never gets a clean run, so static-plus-emulation was the only route.</p>
+<h2 id="emulating-the-interpreter"><a class="wu-anchor" href="#emulating-the-interpreter" aria-hidden="true">#</a>Emulating the interpreter</h2>
+<p>Nothing in <code>.frost0</code> references the import table, so the two wrappers call no Windows API
+at all. That makes them safe to lift wholesale. I mapped the eight
+PE sections at their load addresses plus a scratch stack, and ran each wrapper directly
+under Unicorn, returning <code>eax</code>. The only real complication is that the interpreter
+rewrites its own code while it runs, so every write inside the image has to invalidate
+the translated block (<code>uc.ctl_remove_cache</code>) or Unicorn keeps executing stale
+translations.</p>
+<p>One detail cost me a run: the two wrappers do not share an argument order. The check
+calls the first with <code>ecx = key[i]</code>, <code>edx = state</code>, <code>r8d = i</code>, and the second with
+<code>ecx = state</code>, <code>edx = key[i]</code>, <code>r8d = i</code>. I used one order for both to start with, and
+<code>VM1(0x67, 0xdeadbec7, 0)</code> came back <code>0x8e</code> when <code>expected[0]</code> is <code>0x2e</code>. Swapping
+<code>ecx</code>/<code>edx</code> made it <code>0x2e</code>, which is the check that the emulation is faithful at all.</p>
+<h2 id="recovering-the-key"><a class="wu-anchor" href="#recovering-the-key" aria-hidden="true">#</a>Recovering the key</h2>
+<p>With <code>VM1</code> behaving, the key is a plain loop:</p>
+<figure class="wu-code" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-11" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-11"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">state = <span class="hljs-number">0x28</span> ^ <span class="hljs-number">0xdeadbeef</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">key = <span class="hljs-built_in">bytearray</span>()</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">40</span>):</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">256</span>):</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">        <span class="hljs-keyword">if</span> vm.call(VM1, b, state, i) == expected[i]:   <span class="hljs-comment"># ecx=b, edx=state, r8d=i</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">            key.append(b)</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">            state = vm.call(VM2, state, b, i)          <span class="hljs-comment"># ecx=state, edx=b, r8d=i</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">            <span class="hljs-keyword">break</span></span></span></code></pre>
+      
+    </figure><p>Every position had exactly one byte that satisfied it, which is a strong signal the
+emulation matches the binary rather than approximating it. The recovered bytes come out
+as a 40-character string that starts <code>gctf{</code> and ends <code>}</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-12" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-12"><code class="language-text">gctf{…}</code></pre>
+      
+    </figure><h2 id="confirming-it-against-the-real-check"><a class="wu-anchor" href="#confirming-it-against-the-real-check" aria-hidden="true">#</a>Confirming it against the real check</h2>
+<p>Rather than trust the byte-by-byte reconstruction, I put the key into the global buffer
+and ran the actual 40-byte check function (<code>0x100012490</code>) in the same emulator, stopping
+at the two branch heads and reading the result flag it sets at <code>0x100026120</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-13" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-13"><code class="language-text">key:    gctf{…}
+flag:   gctf{…}
+verify: ACCESS GRANTED</code></pre>
+      
+    </figure><p>The granted branch is taken and the flag byte is set to 1, so the real check accepts the
+reconstructed key.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{I_h4t3_d3lph1_4nd_n0w_h0pefully_u2}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{I_h4t3_d3lph1_4nd_n0w_h0pefully_u2}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="wardens-maze.html"><span class="wt">Warden's Maze</span><span class="ws">Seed-derived prize token in a Rust maze</span><span class="wm">Rev, HICyberCon CTF 2026</span></a></li>
+            <li><a href="lion-city-layover.html"><span class="wt">Lion City Layover</span><span class="ws">fake WASM VM + Fermat RSA</span><span class="wm">Rev, TISC 2026</span></a></li>
+            <li><a href="grave-digger.html"><span class="wt">Grave Digger</span><span class="ws">TracerPid-gated XOR chain behind a dead hash check</span><span class="wm">Rev, RedReaper Qualification 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="mircosoft.html"><span>Previous</span><b>mircosoft</b></a>
+          <a href="flagchecker.html"><span>Next</span><b>Flagchecker</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#first-look">First look</a></li>
+            <li><a href="#two-checks-and-one-of-them-tells-you-it-is-a-lie">Two checks, and one of them tells you it is a lie</a></li>
+            <li><a href="#the-real-check">The real check</a></li>
+            <li><a href="#a-wrong-address-that-was-useful">A wrong address that was useful</a></li>
+            <li><a href="#the-vm-in-frost0">The VM in .frost0</a></li>
+            <li><a href="#emulating-the-interpreter">Emulating the interpreter</a></li>
+            <li><a href="#recovering-the-key">Recovering the key</a></li>
+            <li><a href="#confirming-it-against-the-real-check">Confirming it against the real check</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

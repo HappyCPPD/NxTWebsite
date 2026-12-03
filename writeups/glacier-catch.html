@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Glacier Catch · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Unchecked FX55/FX65 let a ROM write past its memory onto the SDL renderer pointer; a self-locating fake renderer pivots through longjmp into a ROP chain that reads /flag.txt into the window title, which /api/status reports." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/glacier-catch.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Glacier Catch · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Unchecked FX55/FX65 let a ROM write past its memory onto the SDL renderer pointer; a self-locating fake renderer pivots through longjmp into a ROP chain that reads /flag.txt into the window title, which /api/status reports.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/glacier-catch.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Glacier Catch</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Glacier Catch</h1>
+        <p class="wu-deck">CHIP-8 OOB to a fake SDL renderer</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Pwn</dd></div>
+          <div><dt>Difficulty</dt><dd>Insane for us<span class="meta" title="ASLR-blind exploit written entirely in CHIP-8 with no computed I register.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>Have fun playing and hopefully catch some snowflakes!</p>
+<p>nc challs.glacierctf.com 13380</p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Unchecked FX55/FX65 let a ROM write past its memory onto the SDL renderer pointer; a self-locating fake renderer pivots through longjmp into a ROP chain that reads /flag.txt into the window title, which /api/status reports.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:6">
+          <li><a class="stop" href="#what-it-was" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">What it was</span></a></li>
+          <li><a class="stop" href="#the-bug" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The bug</span></a></li>
+          <li><a class="stop" href="#the-aslr-problem" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The ASLR problem</span></a></li>
+          <li><a class="stop" href="#the-fake-renderer-and-the-chain" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">The fake renderer and the chain</span></a></li>
+          <li><a class="stop" href="#the-truncation-and-the-last-bug" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">The truncation, and the last bug</span></a></li>
+          <li><a class="stop" href="#getting-it-out" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Getting it out</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="what-it-was"><a class="wu-anchor" href="#what-it-was" aria-hidden="true">#</a>What it was</h2>
+<p>A Flask app takes a CHIP-8 ROM and runs it in a custom interpreter. The binary is a static-pie musl build with a hand-written <code>Cpu</code> class. The flag sits at <code>/flag.txt</code>. The ROM has no network channel back to me, so the only way to get the flag out is to make the emulator leak it. The app serves <code>/api/status</code>, and that JSON includes the window title. That is the channel.</p>
+<h2 id="the-bug"><a class="wu-anchor" href="#the-bug" aria-hidden="true">#</a>The bug</h2>
+<p>The interpreter trusts <code>I</code>. <code>FX1E</code> does <code>I += Vx</code> with no bounds check, and <code>FX55</code>/<code>FX65</code> copy <code>V0..Vx</code> to and from <code>mem[I..]</code>, also unchecked. The <code>Cpu</code> object lays out memory at <code>Cpu+0x866</code> and the renderer pointer at <code>Cpu+0x1868</code>. So an out-of-bounds write from a ROM can reach the renderer pointer.</p>
+<p><code>DXYN</code> goes through <code>SDL_RenderClear(renderer)</code>. If I point <code>Cpu+0x1868</code> at a fake renderer I control in the heap, the next <code>DXYN</code> calls <code>SDL_RenderClear</code> on my object. The clear path ends in <code>FlushRenderCommands</code>, which does <code>call [renderer+0x68]</code>. Put musl&#39;s <code>longjmp</code> there and the call becomes a stack pivot.</p>
+<h2 id="the-aslr-problem"><a class="wu-anchor" href="#the-aslr-problem" aria-hidden="true">#</a>The ASLR problem</h2>
+<p>The first version of the ROM hardcoded <code>D = R - obj = 0x1930</code>. That is the offset between the renderer pointer and the object base on my local heap. On the live instance the heap layout is different, so every absolute pointer in the fake renderer was wrong. The ROM has to find its own base at runtime.</p>
+<p>CHIP-8 cannot set <code>I</code> to a computed value. <code>I</code> is only ever a 12-bit constant. So the locator has to work without arithmetic on <code>I</code>. The trick is to scan the OOB window from a known address in steps of 16 and look for the renderer&#39;s signature. At the hit, <code>I</code> happens to equal <code>j</code>, the renderer&#39;s offset inside the object. <code>FX65(9)</code> then reads <code>mem[j..j+9]</code> in one go, and the first two bytes and the two bytes at <code>+8</code> are <button type="button" class="wu-gloss" data-def="Address Space Layout Randomization: randomizes memory addresses each run to make exploits harder to write reliably.">ASLR</button>-invariant:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">[j+0] &amp; 0xff == 0x44   and  ([j+1] &amp; 0xf) == 0x0e
+[j+8] &amp; 0xff == 0x2d   and  ([j+9] &amp; 0xf) == 0x0f</code></pre>
+      
+    </figure><p>Those are the magic pointer and the SDL window-event type in the binary&#39;s rodata. A hit gives <code>j</code>. Then <code>M = *(renderer+0)</code> is <code>base+0x484e44</code>, so <code>base = M - 0x484e44</code>. <code>R = *(Cpu+0x1868)</code> at mem index <code>0x1002</code>, and <code>obj = R - 0x866 - j</code>. Everything else is an offset from <code>base</code> or <code>obj</code>.</p>
+<p>The scan runs as two passes. <code>FX65(9)</code> clobbers <code>V0..V9</code>, and the phase flag lived in one of those registers. So the first pass reads the window pointer and writes a flag to memory, then jumps back to <code>0x200</code>; the second pass reads the magic. The first real bug was in the scan itself: it stopped with <code>I = j+8</code>, so the magic read was eight bytes off. Starting the scan at <code>0x100A</code> and stepping by 16 fixed it.</p>
+<h2 id="the-fake-renderer-and-the-chain"><a class="wu-anchor" href="#the-fake-renderer-and-the-chain" aria-hidden="true">#</a>The fake renderer and the chain</h2>
+<p>I zero <code>0x300</code> bytes at <code>obj+0x1D00</code> for the fake renderer, then fill the fields the clear path touches. The important one is <code>+0x68</code>, which gets musl&#39;s <code>longjmp</code>. The window pointer goes in <code>+0x148</code> (the ROM reads it during the scan and stores it in the low memory page), and the pivot gadget at <code>+0x38</code>.</p>
+<p>The chain opens <code>/flag.txt</code>, reads <code>0x100</code> bytes into a buffer at <code>obj+0x2000</code>, calls <code>SDL_SetWindowTitle(window, buf)</code>, and then jumps to a <code>jmp $</code> so the process and its window stay alive. If the process dies, the window disappears and the title with it.</p>
+<p>Several things broke here. The pivot gadget&#39;s stack grows down, and at first it grew into the read buffer. I moved the persistent data above the chain. The address-building step that zeroes the high bytes left <code>j</code> in bytes 6 and 7 of every computed address, which made non-canonical pointers. The post-exploit &quot;restore&quot; step re-read the already-hijacked renderer pointer instead of the saved real one. <code>SDL_SetWindowTitle</code> uses <code>movaps</code>, so the chain needed correct 16-byte stack alignment at every call entry. And the title only appears if the process survives the call, which is why the chain ends in <code>jmp $</code>.</p>
+<p>One timing detail matters for the remote run. <code>Cpu::run</code> only renders when <code>pc % 6 == 0</code>, and it calls <code>SDL_Delay(1)</code> per instruction. The hijack therefore fires once every six instructions, and a full ROM run takes 30 to 90 seconds on the instance.</p>
+<h2 id="the-truncation-and-the-last-bug"><a class="wu-anchor" href="#the-truncation-and-the-last-bug" aria-hidden="true">#</a>The truncation, and the last bug</h2>
+<p>The first successful run used <code>READ_LEN = 0x40</code>. The flag came back cut at 64 bytes and the tail after it was uninitialised heap. I rebuilt with <code>READ_LEN = 0x100</code> and a zeroed buffer. A local run had shown the title stuck at &quot;CHIP8 interpreter&quot;, but I could not reproduce that: in my runs the title changed within a second. The earlier reading was a timing artifact, not a dead ROM.</p>
+<p>The real bug was in the buffer-zero loop. It set the <code>I</code> step in <code>V8</code> and then ran a loop that zeroed <code>V0..VF</code> to prepare the store. That loop clears <code>V8</code> too, so <code>FX1E</code> added zero and <code>I</code> never advanced. The same 16 bytes got written 16 times. Locally the heap was already zero, so the title looked clean. On the live instance the heap was dirty, and the title picked up a garbage byte after the flag. The fix is to write 8 bytes per iteration with <code>FX55(7)</code> so <code>V8</code> is not part of the written set, and load <code>V8 = 8</code> after the zeroing. Then the buffer is genuinely <code>0x100</code> zero bytes and the title stops at the flag.</p>
+<h2 id="getting-it-out"><a class="wu-anchor" href="#getting-it-out" aria-hidden="true">#</a>Getting it out</h2>
+<p>The app&#39;s <code>/api/status</code> returns the title as <code>xdotool</code> sees it, minus trailing CR/LF. The title is the flag, and that is the whole leak.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">gctf{…}</code></pre>
+      
+    </figure><p>The ROM is generated by a small Python script (<code>romgen3.py</code>) that assembles the locator, the fake renderer and the chain into one <code>.ch8</code> file.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{c0n6r475_70_c47ch1n6_7h3_fl46_c08c094e9fb0449e873f8a03f374e03b}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{c0n6r475_70_c47ch1n6_7h3_fl46_c08c094e9fb0449e873f8a03f374e03b}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="echoes-of-memory.html"><span class="wt">Echoes of Memory</span><span class="ws">two format strings, one leak and one write</span><span class="wm">Pwn, RedReaper Qualification 2026</span></a></li>
+            <li><a href="slopgate.html"><span class="wt">SlopGate</span><span class="ws">QEMU escape</span><span class="wm">Pwn, Kaspersky CTF 2026</span></a></li>
+            <li><a href="the-forgotten-return.html"><span class="wt">The Forgotten Return</span><span class="ws">textbook ret2win, no canary no PIE</span><span class="wm">Pwn, RedReaper Qualification 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="brainrot.html"><span>Previous</span><b>brainrot</b></a>
+          <a href="find-me-if-you-can.html"><span>Next</span><b>find me if you can</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#what-it-was">What it was</a></li>
+            <li><a href="#the-bug">The bug</a></li>
+            <li><a href="#the-aslr-problem">The ASLR problem</a></li>
+            <li><a href="#the-fake-renderer-and-the-chain">The fake renderer and the chain</a></li>
+            <li><a href="#the-truncation-and-the-last-bug">The truncation, and the last bug</a></li>
+            <li><a href="#getting-it-out">Getting it out</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>mircosoft · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="A state-machine loader unpacks a second PE that binds license.bin to a machine fingerprint; the admin's memory dump holds that fingerprint, which decrypts and forges the license." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/mircosoft.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="mircosoft · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="A state-machine loader unpacks a second PE that binds license.bin to a machine fingerprint; the admin's memory dump holds that fingerprint, which decrypts and forges the license.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/mircosoft.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>mircosoft</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>mircosoft</h1>
+        <p class="wu-deck">Packed DRM exe, machine key from a memory dump</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Rev</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="Static unpacking of an obfuscated loader plus memory-dump forensics.">Rated by team</span></dd></div>
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>A state-machine loader unpacks a second PE that binds license.bin to a machine fingerprint; the admin's memory dump holds that fingerprint, which decrypts and forges the license.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:4">
+          <li><a class="stop" href="#stage-1" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Stage 1</span></a></li>
+          <li><a class="stop" href="#stage-2-how-the-license-is-bound-to-a-machine" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Stage 2 — how the license is bound to a machine</span></a></li>
+          <li><a class="stop" href="#getting-the-fingerprint-out-of-the-dump" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Getting the fingerprint out of the dump</span></a></li>
+          <li><a class="stop" href="#dead-ends-worth-mentioning" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Dead ends worth mentioning</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>We&#39;re given three files: <code>mircosoft.exe</code>, <code>license.bin</code> and <code>admin_machine.dmp</code>.
+Running the exe under Wine prints <code>Invalid license file.</code> and exits. There&#39;s no
+hint text, no obvious string in the binary, and <code>license.bin</code> is 0x68 bytes of
+what looks like noise.</p>
+<h2 id="stage-1"><a class="wu-anchor" href="#stage-1" aria-hidden="true">#</a>Stage 1</h2>
+<p>The exe is packed. <code>strings</code> shows almost nothing useful and the entry point
+sits in a <code>.text</code> that decompiles into a long chain of junk arithmetic. The
+loader is a state machine in <code>main</code> that eventually does a
+<code>memcpy(VirtualAlloc(0x9240), .rdata+…, …)</code> — i.e. it builds a second PE in
+memory and jumps to it.</p>
+<p>Rather than fight the obfuscation dynamically I wrote a small static
+interpreter for the state machine. Two things tripped me up:</p>
+<ul>
+<li>The per-byte key is <code>src[i] ^ r11b ^ ((i*0x5a + 0x3c) &amp; 0xff)</code>. I first had
+the counter term applied before the <code>r11b</code> XOR, which produced garbage.</li>
+<li>The 8-bit rotate at <code>0x1400010f0</code> is a <strong>right</strong> rotate. It&#39;s written as
+<code>shl al, cl</code> with <code>cl = 8 - s</code>, and because the shift count is masked to 5
+bits for an 8-bit operand, <code>cl = 8</code> turns into <code>cl = 0</code> — so the instruction
+is really <code>rol</code> by <code>s</code> in the other direction. A brute-forcer over the two
+orders and both rotate directions settled it: only one combination turns the
+first decrypted blob into bytes <code>00..07</code>.</li>
+</ul>
+<p>Stage 2 came out as a clean PE (image base <code>0x140000000</code>, entry <code>0x140001000</code>)
+with a <code>MSLC</code> signature and, more importantly, the string
+<code>License valid. Flag: </code>.</p>
+<h2 id="stage-2-how-the-license-is-bound-to-a-machine"><a class="wu-anchor" href="#stage-2-how-the-license-is-bound-to-a-machine" aria-hidden="true">#</a>Stage 2 — how the license is bound to a machine</h2>
+<p>Stage 2 does its own thing entirely: it resolves <code>ntdll</code>/<code>kernel32</code> by walking
+the PEB loader list and hashing export names, then talks to the kernel through
+hand-rolled syscall stubs. It also installs a <strong><code>ProcessInstrumentationCallback</code></strong>
+and a vectored exception handler, and then deliberately faults three times:</p>
+<ol>
+<li>a syscall with <code>r15d = 0x13371337</code>, which makes the instrumentation callback
+run the CPUID collector;</li>
+<li>an <code>int3</code>, which the vectored handler answers with the volume-serial and
+<code>MachineGuid</code> collection;</li>
+<li>a <code>ud2</code>, which the handler answers with the SMBIOS and NIC collection.</li>
+</ol>
+<p>All three passes append into one buffer at <code>0x140006070</code>, tracking the length in
+<code>0x140006498</code>. The handler that collects the CPUID brand also hashes it, then the
+volume/<code>MachineGuid</code> pass hashes its slice, then the SMBIOS/MAC pass hashes its
+slice — a chained ARX sponge seeded with the MD5 IV but using SHA-256&#39;s round
+constants and SHA-256&#39;s IV in different places, which is a fun bit of trolling.
+The final 16 bytes of that chain get mixed by a tiny hand-written shellcode stub
+to produce the 16-byte &quot;table&quot;.</p>
+<p>The actual licence check is:</p>
+<ul>
+<li><code>value1 = sponge(MD5_IV, fingerprint)</code> must equal <code>license[0x08:0x18]</code>;</li>
+<li><code>value2 = G-chain(license[0x00:0x60], table)</code> must equal <code>license[0x60:0x68]</code>;</li>
+<li>the flag is <code>license[0x20:0x60]</code> XORed with an 8-block keystream generated by
+the same 32-round mixer seeded from <code>license[0x18:0x20]</code> and keyed by <code>table</code>.</li>
+</ul>
+<p>So the table is machine-specific, and <code>license.bin</code> is only valid on the machine
+in the dump.</p>
+<h2 id="getting-the-fingerprint-out-of-the-dump"><a class="wu-anchor" href="#getting-the-fingerprint-out-of-the-dump" aria-hidden="true">#</a>Getting the fingerprint out of the dump</h2>
+<p>The minidump carries seven memory ranges. Five of them are the buffers stage 2
+handed to the APIs that collect the identity, which is why they&#39;re in the dump
+at all:</p>
+<ul>
+<li><code>0x7ffe0000</code> — KUSER_SHARED_DATA, with the CPU brand text at <code>+0x274</code></li>
+<li><code>0x1c000000000</code> — the SOFTWARE hive image (the <code>MachineGuid</code> value)</li>
+<li><code>0x200000000000</code> — <code>RawSMBIOSData</code></li>
+<li><code>0x210000000000</code> — <code>IP_ADAPTER_INFO</code></li>
+<li><code>0x220000000000</code> — <code>FILE_FS_VOLUME_INFORMATION</code></li>
+</ul>
+<p>I had the layout from the disassembly, so reconstructing was mostly bookkeeping,
+but I could not be sure of the SMBIOS piece: the parser walks the structure table
+looking for type 1 and copies either 16 bytes from <code>structure+8</code> or a string,
+depending on what it finds. Rather than reimplement that parser I used the
+license itself as an <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button>. <code>value1</code> is a hash of the whole 110-byte buffer, so
+if my reconstruction is right it has to equal the bytes already in <code>license.bin</code>.
+I brute-forced the one unknown (a 16-byte window somewhere in the SMBIOS range)
+against that check, and it landed at offset <code>0x55</code> — the type-1 UUID field.
+<code>value1</code> matched. <code>value2</code> then matched too, which independently confirms the
+table, since it&#39;s derived from the same fingerprint.</p>
+<p>With the table in hand the flag falls out of the XOR.</p>
+<h2 id="dead-ends-worth-mentioning"><a class="wu-anchor" href="#dead-ends-worth-mentioning" aria-hidden="true">#</a>Dead ends worth mentioning</h2>
+<ul>
+<li>Trying to run it under Wine gets nowhere on its own: Wine doesn&#39;t implement
+<code>ProcessInstrumentationCallback</code>, so the CPUID pass never fires and the
+fingerprint stays empty.</li>
+<li>Patching the syscall stub to call the CPUID collector directly crashed until I
+noticed the collector writes above its own frame (<code>[rsp+0x50]</code>, <code>[rsp+0x58]</code>)
+and therefore needs the exact stack layout the callback wrapper sets up. Going
+through the real wrapper (and neutering its trailing <code>jmp r10</code>) fixed it.</li>
+<li>The packer XORs the 48-byte &quot;extra&quot; blob in place, so the patched copy also
+needs <code>.text</code> marked writable — otherwise you get a write fault on your own
+code section.</li>
+<li>I spent a while assuming the volume serial came from the NTFS boot sector in
+the dump. It doesn&#39;t; it comes from <code>NtQueryVolumeInformationFile</code>. The dump
+range just happens to contain several file-system info structures side by side.</li>
+</ul>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">gctf{…}</code></pre>
+      
+    </figure><p><code>solve.py</code> in this directory parses <code>admin_machine.dmp</code>, rebuilds the fingerprint,
+asserts both oracles and prints the flag.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{m3m0ry_dump_DRM_c3rt_f0rg3d_7b2e}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{m3m0ry_dump_DRM_c3rt_f0rg3d_7b2e}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="strings-attached.html"><span class="wt">Strings Attached</span><span class="ws">hardcoded password, found by strings</span><span class="wm">Rev, L3m0n CTF 2026</span></a></li>
+            <li><a href="cold-circuit.html"><span class="wt">Cold Circuit</span><span class="ws">Invertible 20-round SPN</span><span class="wm">Rev, HICyberCon CTF 2026</span></a></li>
+            <li><a href="the-inner-engine.html"><span class="wt">The Inner Engine</span><span class="ws">Nim binary with a bytecode VM</span><span class="wm">Rev, HICyberCon CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="sensory-box.html"><span>Previous</span><b>Sensory Box</b></a>
+          <a href="frostgate-license-manager.html"><span>Next</span><b>Frostgate License Manager</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#stage-1">Stage 1</a></li>
+            <li><a href="#stage-2-how-the-license-is-bound-to-a-machine">Stage 2 — how the license is bound to a machine</a></li>
+            <li><a href="#getting-the-fingerprint-out-of-the-dump">Getting the fingerprint out of the dump</a></li>
+            <li><a href="#dead-ends-worth-mentioning">Dead ends worth mentioning</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cold Storage · GlacierCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The GCM nonce is a hash of the parsed timestamp, and Temporal normalises ':60' to ':59', so importing at the leap-second twin of an archived record reuses its nonce; two known plaintexts give H by one square root in GF(2^128), and a forged restricted/Ice-VII record opens the flag." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/cold-storage.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Cold Storage · GlacierCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The GCM nonce is a hash of the parsed timestamp, and Temporal normalises ':60' to ':59', so importing at the leap-second twin of an archived record reuses its nonce; two known plaintexts give H by one square root in GF(2^128), and a forged restricted/Ice-VII record opens the flag.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/cold-storage.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=bd96f0f5" />
+<link rel="stylesheet" href="../css/pages.css?v=dc8e60f9" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Cold Storage</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Cold Storage</h1>
+        <p class="wu-deck">AES-GCM nonce reuse via a leap second</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/glacierctf-2026.html">GlacierCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Web</dd></div>
+          <div><dt>Difficulty</dt><dd>Medium for us<span class="meta" title="Leap-second parser quirk plus a standard GCM forbidden-attack forge.">Rated by team</span></dd></div>
+          
+        </dl>
+        <div class="brief"><p>Ice VII is pretty cool.</p>
+<p>nc challs.glacierctf.com 13379</p>
+</div>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The GCM nonce is a hash of the parsed timestamp, and Temporal normalises ':60' to ':59', so importing at the leap-second twin of an archived record reuses its nonce; two known plaintexts give H by one square root in GF(2^128), and a forged restricted/Ice-VII record opens the flag.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:5">
+          <li><a class="stop" href="#the-two-files-that-matter" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The two files that matter</span></a></li>
+          <li><a class="stop" href="#lanes-that-went-nowhere" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Lanes that went nowhere</span></a></li>
+          <li><a class="stop" href="#the-tell-a-leap-second" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The tell: a leap second</span></a></li>
+          <li><a class="stop" href="#forging-the-record" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Forging the record</span></a></li>
+          <li><a class="stop" href="#why-the-flag-is-real" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Why the flag is real</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The app is a little &quot;cold storage&quot; archive for ice samples. On boot it builds 32
+records, AES-128-GCM encrypts each one under a random key, and serves the lot at
+<code>/archive</code>. There is one write endpoint, <code>/api/import</code>, which lets you encrypt a
+single record of your choosing, and one read endpoint, <code>/api/open</code>, which
+decrypts any <code>(recorded, ciphertext, tag)</code> you hand it and returns the flag if
+the plaintext says <code>classification=restricted</code> and <code>sample=Ice-VII</code>.</p>
+<p>The nonce is not random. It is <code>sha256(epochNanoseconds(recorded))[:12]</code>, so the
+timestamp <em>is</em> the nonce. Encrypt two records under the same timestamp and you
+have reused a GCM nonce, which is the whole ballgame. The obvious way to collide
+with an archived record (import at its exact timestamp) is blocked by a string
+comparison. The way past it is that the timestamp is parsed by <code>Temporal</code>, whose
+ISO parser accepts a leap second <code>:60</code> and quietly normalises it to <code>:59</code>. So
+<code>1972-12-31T23:59:59Z</code> and <code>1972-12-31T23:59:60Z</code> are two different strings that
+resolve to the same instant, hence the same nonce.</p>
+<h2 id="the-two-files-that-matter"><a class="wu-anchor" href="#the-two-files-that-matter" aria-hidden="true">#</a>The two files that matter</h2>
+<p><code>record-crypto.js</code> is where the nonce lives:</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">js</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-js"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">function</span> <span class="hljs-title function_">createNonce</span>(<span class="hljs-params">recorded</span>) {</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">  <span class="hljs-keyword">return</span> <span class="hljs-title function_">createHash</span>(<span class="hljs-string">&#x27;sha256&#x27;</span>)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    .<span class="hljs-title function_">update</span>(<span class="hljs-title class_">Temporal</span>.<span class="hljs-property">Instant</span>.<span class="hljs-title function_">from</span>(recorded).<span class="hljs-property">epochNanoseconds</span>.<span class="hljs-title function_">toString</span>())</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    .<span class="hljs-title function_">digest</span>()</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    .<span class="hljs-title function_">subarray</span>(<span class="hljs-number">0</span>, <span class="hljs-number">12</span>);</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">}</span></span></code></pre>
+      
+    </figure><p>and the plaintext is a fixed 32-byte field record:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">js</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-js"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">function</span> <span class="hljs-title function_">encodeRecord</span>(<span class="hljs-params">{ classification, sample }</span>) {</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">  <span class="hljs-keyword">return</span> <span class="hljs-title class_">Buffer</span>.<span class="hljs-title function_">from</span>(<span class="hljs-string">`<span class="hljs-subst">${classification.padEnd(<span class="hljs-number">10</span>)}</span>|<span class="hljs-subst">${sample.padEnd(<span class="hljs-number">21</span>)}</span>`</span>);</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">}</span></span></code></pre>
+      
+    </figure><p><code>server.js</code> sets the rules. Import forces <code>classification: &#39;open&#39;</code> and validates
+your <code>sample</code> against <code>/^[a-z0-9-]{2,21}$/</code>:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">js</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-js"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">if</span> (archive.<span class="hljs-title function_">some</span>(<span class="hljs-function"><span class="hljs-params">record</span> =&gt;</span> record.<span class="hljs-property">recorded</span> === recorded)) {</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">  <span class="hljs-keyword">return</span> <span class="hljs-title function_">sendForm</span>(response, <span class="hljs-number">409</span>, { <span class="hljs-attr">error</span>: <span class="hljs-string">&#x27;A record already exists at that timestamp.&#x27;</span> });</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">}</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">const</span> record = { <span class="hljs-attr">classification</span>: <span class="hljs-string">&#x27;open&#x27;</span>, sample };</span></span></code></pre>
+      
+    </figure><p>Open has no such restriction; it just decrypts and checks the target:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">js</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-js"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">const</span> isTarget = record.<span class="hljs-property">classification</span> === <span class="hljs-string">&#x27;restricted&#x27;</span> &amp;&amp; record.<span class="hljs-property">sample</span> === <span class="hljs-string">&#x27;Ice-VII&#x27;</span>;</span></span></code></pre>
+      
+    </figure><p>So the goal is to produce a ciphertext+tag that decrypts to
+<code>restricted|Ice-VII</code> under a nonce we can compute.</p>
+<h2 id="lanes-that-went-nowhere"><a class="wu-anchor" href="#lanes-that-went-nowhere" aria-hidden="true">#</a>Lanes that went nowhere</h2>
+<p>First lane: collide two timestamps inside the archive. The 32 timestamps are
+spread over ~770 million seconds (1970 → 1994), so a birthday collision is about
+one in a million. I dumped <code>/archive</code>, recomputed all 32 nonces, and confirmed
+they are all distinct. It also became clear why <code>entrypoint.sh</code> runs node with
+<code>--random-seed=1337</code>: the archive is deterministic, so <code>/archive</code> always shows
+the same set of records. That is a convenience, not a weakness: the key comes
+from <code>randomBytes</code>, so the archive tells you nothing you cannot already read off
+the endpoint.</p>
+<p>Second lane: reuse an archive timestamp on import. The <code>archive.some(...)</code>
+string-equality guard returns 409 for that, and it reads like the challenge
+author deliberately closed nonce reuse. I nearly filed it as &quot;unreachable&quot;.</p>
+<p>Third lane: recover the GCM hash key <code>H</code> from a single known-plaintext pair. A
+tag is <code>E_K(J0) ⊕ GHASH_H(C)</code>, one equation with two unknowns per record, and
+across records the <code>E_K(J0)</code> terms are all different because the nonces differ.
+Underdetermined. You genuinely need two messages under the <em>same</em> nonce.</p>
+<h2 id="the-tell-a-leap-second"><a class="wu-anchor" href="#the-tell-a-leap-second" aria-hidden="true">#</a>The tell: a leap second</h2>
+<p>The guard compares strings, but the nonce is a function of the <em>instant</em>. That
+gap is the bug. <code>Temporal</code>&#39;s ISO parser takes a seconds field of <code>60</code>:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">js</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-js"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-title class_">Temporal</span>.<span class="hljs-property">Instant</span>.<span class="hljs-title function_">from</span>(<span class="hljs-string">&quot;2016-12-31T23:59:59Z&quot;</span>).<span class="hljs-property">epochNanoseconds</span>  <span class="hljs-comment">// 1483228799000000000n</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-title class_">Temporal</span>.<span class="hljs-property">Instant</span>.<span class="hljs-title function_">from</span>(<span class="hljs-string">&quot;2016-12-31T23:59:60Z&quot;</span>).<span class="hljs-property">epochNanoseconds</span>  <span class="hljs-comment">// 1483228799000000000n</span></span></span></code></pre>
+      
+    </figure><p>Same number, different string. <code>:60</code> still matches the server&#39;s
+<code>/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/</code> check, and it still passes the
+<code>archive.some</code> comparison because the string differs. So if I import at the
+<code>:60</code> twin of an archived record&#39;s <code>:59</code> timestamp, I get a second ciphertext
+under a nonce I already have a known plaintext for. The seeded PRNG even
+guarantees a usable record: <code>1972-12-31T23:59:59Z</code> (<code>ice-e1512db7</code>) is always in
+the archive.</p>
+<h2 id="forging-the-record"><a class="wu-anchor" href="#forging-the-record" aria-hidden="true">#</a>Forging the record</h2>
+<p>Two messages, one nonce, both plaintexts fully known (mine is <code>open|ice-e</code>,
+theirs is <code>open|ice-e1512db7</code>). Both ciphertexts are 32 bytes, two GCM blocks
+plus the length block. For a two-block message,</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">GHASH_H(C) = C_a·H³ ⊕ C_b·H² ⊕ L·H</code></pre>
+      
+    </figure><p>and the length block <code>L</code> is identical for both, so it cancels in the tag
+difference:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">T1 ⊕ T2 = D_a·H³ ⊕ D_b·H²</code></pre>
+      
+    </figure><p>where <code>D_a</code>, <code>D_b</code> are the blockwise XORs of the two ciphertexts. If I choose my
+sample so that the first plaintext block matches the archived record&#39;s first
+block, <code>sample = archive_sample[:5]</code>, that puts <code>&quot;open      |ice-e&quot;</code> on both
+sides, so <code>D_a = 0</code> and the cubic collapses to a quadratic:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">H² = (T1 ⊕ T2) / D_b
+H  = sqrt(H²) = (H²)^(2^127)</code></pre>
+      
+    </figure><p>That is one square root in GF(2^128), no root-finding needed. With <code>H</code> in hand,
+<code>E_K(J0) = T1 ⊕ GHASH_H(C1)</code>, and then for any ciphertext <code>C3</code> under the same
+nonce:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">T3 = E_K(J0) ⊕ GHASH_H(C3)</code></pre>
+      
+    </figure><p>The keystream falls out of either known pair (<code>KS = C1 ⊕ P1</code>), so
+<code>C3 = encode(&quot;restricted&quot;, &quot;Ice-VII&quot;) ⊕ KS</code>. Post it to <code>/api/open</code> with the
+archived timestamp and the server does the rest.</p>
+<p>One self-inflicted stumble on the way: my first field implementation used <code>1</code> as
+the multiplicative identity in <code>gpow</code>. In the bit-reversed GCM representation the
+identity is <code>0x8000...0</code>, not <code>0x1</code>, so every exponentiation was silently wrong
+and the square-root check failed. Once <code>ONE = 0x8000...0</code> the Frobenius identity
+<code>a^(2^128) = a</code> held and the forged tag verified.</p>
+<h2 id="why-the-flag-is-real"><a class="wu-anchor" href="#why-the-flag-is-real" aria-hidden="true">#</a>Why the flag is real</h2>
+<p>The forged tag is accepted by the server&#39;s own <code>decipher.final()</code>, which means
+<code>H</code> and <code>E_K(J0)</code> are the real key-derived values, not a coincidence. The
+ciphertext I send is built from the server&#39;s own keystream: <code>C1 ⊕ P1</code> and
+<code>C2 ⊕ P2</code> are byte-identical, so <code>C3</code> is the server&#39;s keystream XORed with the
+plaintext I want. And the response is the app&#39;s own form, with the flag field
+present only because the decrypted record matched the restricted/Ice-VII target:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">text</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-text">message=Record+opened.&amp;classification=restricted&amp;sample=Ice-VII&amp;temperature=-48.2+%C2%B0C&amp;iciness=54%25&amp;flag=gctf%7Bh1gh_prec1s1i0n_m34sur1ng%7D</code></pre>
+      
+    </figure><p>The negative control is the archive itself: opening an untouched record with its
+own <code>(recorded, ciphertext, tag)</code> returns <code>classification=open</code> and no flag,
+because its plaintext says <code>open</code>. The flag only appears when the plaintext is
+the one I forged.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>gctf{h1gh_prec1s1i0n_m34sur1ng}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">gctf{h1gh_prec1s1i0n_m34sur1ng}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="draftpad.html"><span class="wt">Draftpad</span><span class="ws">CRDT range redaction leak</span><span class="wm">Web, CryoVault CTF 2026</span></a></li>
+            <li><a href="voltbay.html"><span class="wt">VoltBay</span><span class="ws">a divide-by-zero discount on a 100,000 CR core</span><span class="wm">Web, RedReaper Qualification 2026</span></a></li>
+            <li><a href="cookie-monsters-jar.html"><span class="wt">Cookie Monster's Jar</span><span class="ws">unsigned base64 JSON session cookie</span><span class="wm">Web, L3m0n CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from GlacierCTF 2026">
+          <a href="team-check.html"><span>Previous</span><b>Team-Check</b></a>
+          <a href="thin-ice.html"><span>Next</span><b>thin-ice</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#the-two-files-that-matter">The two files that matter</a></li>
+            <li><a href="#lanes-that-went-nowhere">Lanes that went nowhere</a></li>
+            <li><a href="#the-tell-a-leap-second">The tell: a leap second</a></li>
+            <li><a href="#forging-the-record">Forging the record</a></li>
+            <li><a href="#why-the-flag-is-real">Why the flag is real</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>
