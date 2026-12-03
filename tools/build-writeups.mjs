@@ -476,7 +476,10 @@ function attackPath(toc) {
 }
 
 function renderToc(toc) {
-  const items = toc.filter((t) => t.level === 2).map((t) => `<li><a href="#${t.id}">${t.text}</a></li>`);
+  /* The flag gets its own entry below, so skip the writeup's own "## Flag" heading. */
+  const items = toc
+    .filter((t) => t.level === 2 && !/^flags?$/i.test(t.text.replace(/<[^>]+>/g, '').trim()))
+    .map((t) => `<li><a href="#${t.id}">${t.text}</a></li>`);
   return `<ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
             ${items.join('\n            ')}
@@ -529,6 +532,7 @@ function buildDetail(ev, c, i) {
     <article class="wu-main">
       <header class="wu-head">
         <h1>${esc(c.name)}</h1>
+        ${c.subtitle ? `<p class="wu-deck">${esc(c.subtitle)}</p>` : ''}
         <dl class="facts">
           <div><dt>Event</dt><dd><a href="${evHref}">${esc(ev.event)}</a></dd></div>
           <div><dt>Category</dt><dd>${esc(catLabel(c.category))}</dd></div>
@@ -538,13 +542,10 @@ function buildDetail(ev, c, i) {
         ${briefHtml ? `<div class="brief">${briefHtml}</div>` : ''}
       </header>
 
-      <section class="tldr" id="tldr" aria-labelledby="tldr-h">
+      ${blurb ? `<section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
         <h2 class="sech" id="tldr-h">TL;DR</h2>
-        <dl>
-          <div><dt>You'll learn</dt><dd>${esc(c.subtitle)}</dd></div>
-          <div data-spoil="solution"><dt>How it falls</dt><dd>${esc(blurb)}</dd></div>
-        </dl>
-      </section>
+        <p>${esc(blurb)}</p>
+      </section>` : ''}
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
