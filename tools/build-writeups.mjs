@@ -19,7 +19,7 @@ import { applyGlossary } from './lib/glossary.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const cfg = JSON.parse(readFileSync(join(root, 'tools/writeups.config.json'), 'utf8'));
 const glossary = JSON.parse(readFileSync(join(root, 'tools/glossary.json'), 'utf8'));
-/* Original challenge info as the CTF platform showed it (description, points, author, files). Optional. */
+/* Original challenge info as the CTF platform showed it (description, author, files). Optional. */
 const challengesPath = join(root, 'tools/challenges.json');
 const challenges = existsSync(challengesPath) ? JSON.parse(readFileSync(challengesPath, 'utf8')) : {};
 
@@ -496,7 +496,7 @@ function renderToc(toc) {
           </ul>`;
 }
 
-/* The challenge as the CTF platform showed it: description, points, author, files.
+/* The challenge as the CTF platform showed it: description, author, files.
  * Source text is untrusted (copied from platform dumps), so tags are stripped before
  * rendering as markdown, and the writeup's own flag is masked. */
 const fmtBytes = (n) =>
@@ -508,7 +508,6 @@ function challengeCard(c, briefHtml) {
     : briefHtml;
   const files = Array.isArray(info.files) ? info.files.filter((f) => f && f.name) : [];
   const facts = [
-    Number.isInteger(info.points) ? `<div><dt>Points</dt><dd>${info.points}</dd></div>` : '',
     info.author ? `<div><dt>Author</dt><dd>${esc(info.author)}</dd></div>` : '',
     files.length
       ? `<div class="chall-files"><dt>${files.length === 1 ? 'File' : 'Files'}</dt><dd><ul>${files
