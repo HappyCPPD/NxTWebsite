@@ -19,6 +19,9 @@ import { applyGlossary } from './lib/glossary.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const cfg = JSON.parse(readFileSync(join(root, 'tools/writeups.config.json'), 'utf8'));
 const glossary = JSON.parse(readFileSync(join(root, 'tools/glossary.json'), 'utf8'));
+/* Original challenge info as the CTF platform showed it (description, points, author, files). Optional. */
+const challengesPath = join(root, 'tools/challenges.json');
+const challenges = existsSync(challengesPath) ? JSON.parse(readFileSync(challengesPath, 'utf8')) : {};
 
 const SITE = 'NxT_CTFs';
 const TAGLINE = 'Break things. Capture flags.';
@@ -243,8 +246,14 @@ function buildHome() {
 const homeDesc = `${SITE} is a CTF team. We write up every challenge we solve, so you can learn how it was broken.`;
 
 /* ---------- shared bits ---------- */
-const row = (href, name, sub, meta) =>
-  `<li><a href="${href}"><span class="wt">${esc(name)}</span><span class="ws">${esc(sub)}</span><span class="wm">${meta}</span></a></li>`;
+/* Every list row shows the writeup's summary (its config blurb, flag removed), as the old listings did. */
+const bySlug = new Map(cfg.events.flatMap((ev) => ev.challenges.map((c) => [c.slug, c])));
+const blurbOf = (slug) => {
+  const c = bySlug.get(slug);
+  return c && c.blurb ? redactFlag(c.blurb, c.flag) : '';
+};
+const row = (href, name, sub, meta, blurb = '') =>
+  `<li><a href="${href}"><span class="wt">${esc(name)}</span><span class="ws">${esc(sub)}</span>${blurb ? `<span class="wb">${esc(blurb)}</span>` : ''}<span class="wm">${meta}</span></a></li>`;
 
 function statsHtml(ev, member) {
   const r = ev.result;
@@ -272,7 +281,7 @@ function buildAllWriteups() {
     for (const c of ev.challenges) {
       cats[c.category] = (cats[c.category] || 0) + 1;
       const k = [c.name, c.subtitle, c.blurb, catLabel(c.category), c.category, ev.event].join(' ').toLowerCase();
-      rows.push(`<li class="wl-item" data-s="${esc(c.slug)}" data-c="${esc(c.category)}" data-d="${c.difficulty ? c.difficulty.level : ''}" data-k="${esc(k)}"><a href="writeups/${esc(c.slug)}.html"><span class="wt">${esc(c.name)}</span><span class="ws">${esc(c.subtitle)}</span><span class="wm">${esc(catLabel(c.category))}, ${esc(ev.event)}</span></a></li>`);
+      rows.push(`<li class="wl-item" data-s="${esc(c.slug)}" data-c="${esc(c.category)}" data-d="${c.difficulty ? c.difficulty.level : ''}" data-k="${esc(k)}"><a href="writeups/${esc(c.slug)}.html"><span class="wt">${esc(c.name)}</span><span class="ws">${esc(c.subtitle)}</span>${blurbOf(c.slug) ? `<span class="wb">${esc(blurbOf(c.slug))}</span>` : ''}<span class="wm">${esc(catLabel(c.category))}, ${esc(ev.event)}</span></a></li>`);
     }
   }
   const catButtons = Object.keys(cats)
@@ -375,7 +384,7 @@ function buildEventsIndex() {
 
 function buildEvent(ev) {
   const rows = ev.challenges
-    .map((c) => row(`../writeups/${esc(c.slug)}.html`, c.name, c.subtitle, esc(catLabel(c.category))))
+    .map((c) => row(`../writeups/${esc(c.slug)}.html`, c.name, c.subtitle, esc(catLabel(c.category)), blurbOf(c.slug)))
     .join('\n        ');
   const body = `<main class="page-main" id="main">
   <div class="wrap">
@@ -487,6 +496,35 @@ function renderToc(toc) {
           </ul>`;
 }
 
+/* The challenge as the CTF platform showed it: description, points, author, files.
+ * Source text is untrusted (copied from platform dumps), so tags are stripped before
+ * rendering as markdown, and the writeup's own flag is masked. */
+const fmtBytes = (n) =>
+  n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`;
+function challengeCard(c, briefHtml) {
+  const info = challenges[c.slug] || {};
+  const desc = info.description
+    ? renderBody(redactFlag(String(info.description).replace(/<[^>]*>/g, ''), c.flag), { frontMatter: false }).html
+    : briefHtml;
+  const files = Array.isArray(info.files) ? info.files.filter((f) => f && f.name) : [];
+  const facts = [
+    Number.isInteger(info.points) ? `<div><dt>Points</dt><dd>${info.points}</dd></div>` : '',
+    info.author ? `<div><dt>Author</dt><dd>${esc(info.author)}</dd></div>` : '',
+    files.length
+      ? `<div class="chall-files"><dt>${files.length === 1 ? 'File' : 'Files'}</dt><dd><ul>${files
+          .map((f) => `<li><code>${esc(f.name)}</code>${Number.isInteger(f.size) ? `<span class="meta">${fmtBytes(f.size)}</span>` : ''}</li>`)
+          .join('')}</ul></dd></div>`
+      : '',
+    info.instance ? `<div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div>` : '',
+  ].filter(Boolean);
+  if (!desc && !facts.length) return '';
+  return `<section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          ${desc ? `<div class="chall-desc">${desc}</div>` : ''}
+          ${facts.length ? `<dl class="chall-facts">${facts.join('')}</dl>` : ''}
+        </section>`;
+}
+
 function buildDetail(ev, c, i) {
   const md = readFileSync(join(root, 'writeups/src', `${c.slug}.md`), 'utf8');
   const { brief, rest } = splitBrief(redactFlag(splitFrontMatter(md), c.flag));
@@ -520,7 +558,7 @@ function buildDetail(ev, c, i) {
     ? `<section class="related" aria-labelledby="rel-h">
           <h2 class="sech" id="rel-h">Related writeups</h2>
           <div class="frame"><ul class="wlist">
-            ${c.related.map((r) => row(`${esc(r.slug)}.html`, r.name, r.subtitle, `${esc(catLabel(r.category))}, ${esc(r.event)}`)).join('\n            ')}
+            ${c.related.map((r) => row(`${esc(r.slug)}.html`, r.name, r.subtitle, `${esc(catLabel(r.category))}, ${esc(r.event)}`, blurbOf(r.slug))).join('\n            ')}
           </ul></div>
         </section>`
     : '';
@@ -539,7 +577,7 @@ function buildDetail(ev, c, i) {
           ${diff}
           ${solver}
         </dl>
-        ${briefHtml ? `<div class="brief">${briefHtml}</div>` : ''}
+        ${challengeCard(c, briefHtml)}
       </header>
 
       ${blurb ? `<section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
