@@ -250,7 +250,7 @@ const homeDesc = `${SITE} is a CTF team. We write up every challenge we solve, s
 const bySlug = new Map(cfg.events.flatMap((ev) => ev.challenges.map((c) => [c.slug, c])));
 const blurbOf = (slug) => {
   const c = bySlug.get(slug);
-  return c && c.blurb ? redactFlag(c.blurb, c.flag) : '';
+  return c && c.blurb ? redactFlags(c.blurb, c) : '';
 };
 const row = (href, name, sub, meta, blurb = '') =>
   `<li><a href="${href}"><span class="wt">${esc(name)}</span><span class="ws">${esc(sub)}</span>${blurb ? `<span class="wb">${esc(blurb)}</span>` : ''}<span class="wm">${meta}</span></a></li>`;
@@ -453,6 +453,12 @@ function redactFlag(md, flag) {
   return out.join('\n').split(flag).join(maskFlag(flag));
 }
 
+/* A challenge may carry a second flag (e.g. user + root). Both are shown in the
+ * flag box and masked everywhere in the body. */
+const flagsOf = (c) => [c.flag, c.flag2].filter(Boolean);
+const redactFlags = (md, c) => flagsOf(c).reduce((acc, f) => redactFlag(acc, f), md);
+const flagDisplay = (c) => flagsOf(c).join('   \u00b7   ');
+
 /* A leading blockquote is the challenge brief. */
 function splitBrief(md) {
   const lines = md.replace(/^\s+/, '').split('\n');
@@ -504,7 +510,7 @@ const fmtBytes = (n) =>
 function challengeCard(c, briefHtml) {
   const info = challenges[c.slug] || {};
   const desc = info.description
-    ? renderBody(redactFlag(String(info.description).replace(/<[^>]*>/g, ''), c.flag), { frontMatter: false }).html
+    ? renderBody(redactFlags(String(info.description).replace(/<[^>]*>/g, ''), c), { frontMatter: false }).html
     : briefHtml;
   const files = Array.isArray(info.files) ? info.files.filter((f) => f && f.name) : [];
   const facts = [
@@ -526,7 +532,7 @@ function challengeCard(c, briefHtml) {
 
 function buildDetail(ev, c, i) {
   const md = readFileSync(join(root, 'writeups/src', `${c.slug}.md`), 'utf8');
-  const { brief, rest } = splitBrief(redactFlag(splitFrontMatter(md), c.flag));
+  const { brief, rest } = splitBrief(redactFlags(splitFrontMatter(md), c));
   /* A "brief" that is only the masked flag is not a brief. */
   const briefText = brief.split(maskFlag(c.flag)).join('').replace(/[\s`>*_]/g, '');
   const briefHtml = briefText.length > 20 ? renderBody(brief, { frontMatter: false }).html : '';
@@ -535,7 +541,7 @@ function buildDetail(ev, c, i) {
   const prev = ev.challenges[i - 1];
   const next = ev.challenges[i + 1];
   const evHref = `../events/${ev.id}.html`;
-  const blurb = redactFlag(c.blurb, c.flag);
+  const blurb = redactFlags(c.blurb, c);
 
   const pn = (it, dir, fallbackLabel) =>
     it
@@ -593,14 +599,14 @@ ${html}
       </div>
 
       <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
-        <h2 class="sech" id="flag-h">Flag</h2>
+        <h2 class="sech" id="flag-h">${c.flag2 ? 'Flags' : 'Flag'}</h2>
         <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
         <div class="flagrow">
-          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
-          <code class="flagval" id="flagval" hidden>${esc(c.flag)}</code>
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag${c.flag2 ? 's' : ''}</button>
+          <code class="flagval" id="flagval" hidden>${esc(flagDisplay(c))}</code>
           <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
         </div>
-        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">${esc(c.flag)}</code></details>
+        <details class="flag-fallback"><summary>Show the flag${c.flag2 ? 's' : ''}</summary><code class="flagval">${esc(flagDisplay(c))}</code></details>
       </section>
 
       ${related}
