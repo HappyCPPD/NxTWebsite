@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Blinds · bi0sCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Both verification layers lie. JNI_OnLoad PLT-hooks srand/rand/memcmp so they only misbehave on a magic seed, and a Frida gadget swaps the Java shuffle for the real one. The flag is split across the Java and native layers and only appears when you take the hooked path in both." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/blinds.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Blinds · bi0sCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Both verification layers lie. JNI_OnLoad PLT-hooks srand/rand/memcmp so they only misbehave on a magic seed, and a Frida gadget swaps the Java shuffle for the real one. The flag is split across the Java and native layers and only appears when you take the hooked path in both.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/blinds.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Blinds</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Blinds</h1>
+        <p class="wu-deck">Two lying layers: a Java decoy and a PLT-hooked native check</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Android</dd></div>
+          <div><dt>Difficulty</dt><dd>Medium for us<span class="meta" title="Both the Java and native layers are deliberate decoys; the real check lives in bytehook PLT hooks installed at load time, which is easy to miss without noticing JNI_OnLoad.">Rated by team</span></dd></div>
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>Clown blinds, jokers lie, fools follow.</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>b3ytii</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>blinds.apk</code></li></ul></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Both verification layers lie. JNI_OnLoad PLT-hooks srand/rand/memcmp so they only misbehave on a magic seed, and a Frida gadget swaps the Java shuffle for the real one. The flag is split across the Java and native layers and only appears when you take the hooked path in both.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route" style="--n:7">
+          <li><a class="stop" href="#recon" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Recon</span></a></li>
+          <li><a class="stop" href="#the-decoy-in-the-java-layer" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The decoy in the Java layer</span></a></li>
+          <li><a class="stop" href="#the-native-layer-and-its-decoy" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The native layer and its decoy</span></a></li>
+          <li><a class="stop" href="#inverting-it" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Inverting it</span></a></li>
+          <li><a class="stop" href="#proving-it-instead-of-trusting-my-own-transcription" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Proving it instead of trusting my own transcription</span></a></li>
+          <li><a class="stop" href="#joining-the-halves" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Joining the halves</span></a></li>
+          <li><a class="stop" href="#captured-artifacts" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">7</text></svg><span class="lbl">Captured artifacts</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p><code>Blinds</code> is a joke at the analyst&#39;s expense. The APK has two verification layers, and both
+of them lie. The Java layer looks like a clean <code>java.util.Random</code>-based shuffle-and-mask, and
+inverting it gives a perfectly plausible string, <code>bios{th1s_w4s_diff1cult}</code>, which is not
+even in the right flag format (lowercase <code>bios</code>). The native layer ships a <code>run()</code> function
+whose visible transform compares against a hardcoded 50-byte table, and inverting <em>that</em> gives
+binary garbage. Both of those are the fool&#39;s path. The real behaviour is installed at load
+time by the bytehook PLT-hook library: <code>JNI_OnLoad</code> swaps out <code>srand</code>, <code>rand</code>, <code>srandom</code>,
+<code>random</code> and <code>memcmp</code> for replacements that only misbehave when the seed matches a magic value,
+and a Frida gadget hooks the Java layer to swap the decoy shuffle/mask for the real ones. The
+flag is split across the two layers and only appears when you take the hooked path in both.</p>
+<p>The flag body is the author&#39;s own description of the challenge: &quot;ly1ng ey3s, ly1ng n4t1v3 plt
+1n 4ndr01d&quot;: lying eyes, lying native PLT in Android. The description (&quot;Clown blinds, jokers
+lie, fools follow&quot;) is not flavour text; it is the hint.</p>
+<h2 id="recon"><a class="wu-anchor" href="#recon" aria-hidden="true">#</a>Recon</h2>
+<p>Unzipping the APK gives the usual <code>classes*.dex</code> plus the interesting part:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">lib/arm64-v8a/libblinds.so            380 KB   &lt;- the challenge
+lib/arm64-v8a/libfridagadget.so       25 MB    &lt;- Frida gadget, embedded
+lib/arm64-v8a/libfridagadget.script.so         &lt;- compiled QJS hook script
+lib/arm64-v8a/libfridagadget.config.so         &lt;- points at the script, runtime &quot;qjs&quot;</code></pre>
+      
+    </figure><p>So the app deliberately loads a Frida gadget on startup, and the gadget loads a script. That
+is unusual for a shipping app and it is the first sign that the Java layer is not what it looks
+like.</p>
+<p>jadx gives six small classes in <code>com.example.blinds</code>: <code>MainActivity</code>, <code>VaultEngine</code>,
+<code>CardLayout</code>, <code>KeySchedule</code>, <code>ShuffleCore</code>, <code>Sealer</code>. The click handler is trivial:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">java</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-java">String input = inputEditText.getText().toString();
+int token = VaultEngine.validateBuffer(input);
+int param = VaultEngine.computeChecksum();
+run(input, param, token);              // native, registered via RegisterNatives
+resultTextView.setText(R.string.msg_blind);</code></pre>
+      
+    </figure><p>Note that the return value of the native <code>run()</code> is discarded and the UI always prints the same
+&quot;blind&quot; message. There is no <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> in the UI at all: you are meant to recover the input by
+reading the code, not by feeding the app strings.</p>
+<h2 id="the-decoy-in-the-java-layer"><a class="wu-anchor" href="#the-decoy-in-the-java-layer" aria-hidden="true">#</a>The decoy in the Java layer</h2>
+<p><code>VaultEngine.validateBuffer</code> is the first check:</p>
+<figure class="wu-code wu-code-output" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">java</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-java">public static int validateBuffer(String input) {
+    stateValid = false;
+    byte[] buf = KeySchedule.prepare_input(input);   // UTF-8 -&gt; zero-padded 50-byte buffer
+    ShuffleCore.mix_bytes(buf, 1592590353L);
+    Sealer.apply_mask(buf, 2971467810L);
+    stateValid = Arrays.equals(buf, RAW_KEY_SEED);
+    return stateValid ? 322420736 : -558907904;      // -&gt; token argument for run()
+}</code></pre>
+      
+    </figure><p><code>RAW_KEY_SEED</code> is a 50-byte signed-byte array, and <code>mix_bytes</code>/<code>apply_mask</code> are textbook:</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">java</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-java">// ShuffleCore
+Random rng = new Random(seed);
+for (int i = data.length - 1; i &gt;= 1; i--) { int j = rng.nextInt(i + 1); swap(data[i], data[j]); }
+// Sealer
+Random rng = new Random(seed);
+for (int i = 0; i &lt; data.length; i++) data[i] ^= (byte) rng.nextInt(256);</code></pre>
+      
+    </figure><p>Two seeds, both constants: <code>1592590353</code> for the shuffle and <code>2971467810</code> for the mask. Writing
+the Java <code>java.util.Random</code> LCG out by hand (<code>s = s*0x5DEECE66D + 0xB mod 2^48</code>) and inverting
+the shuffle then the XOR mask is a ten-line job, and it produces:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">expanded: b'bios{th1s_w4s_diff1cult}\x00\x00...'</code></pre>
+      
+    </figure><p>This is the trap. It is a well-formed string, it is 25 characters, it has a <code>{...}</code> shape, and
+it is wrong. The tell is <code>bios</code> with a lowercase <code>b</code>: the flag format is <code>bi0s{...}</code>, and no
+amount of squinting makes <code>bios</code> the right prefix. If you stop here you submit a decoy.</p>
+<p>The reason it is wrong is the Frida gadget. Its embedded script (the strings survive in
+<code>libfridagadget.script.so</code>: <code>CardLayout</code>, <code>KeySchedule</code>, <code>ShuffleCore</code>, <code>Sealer</code>, <code>mix_bytes</code>,
+<code>apply_mask</code>, <code>get_row_order</code>, <code>get_column_order</code>, <code>get_mask_table</code>) hooks the Java classes and
+replaces <code>mix_bytes</code> and <code>apply_mask</code> with different implementations that use <code>CardLayout</code>&#39;s
+row/column permutation and <code>KeySchedule</code>&#39;s mask table instead of <code>java.util.Random</code>. Under the
+hooked implementation the same 50-byte <code>RAW_KEY_SEED</code> inverts to:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">b'bi0s{ly1ng_ey3s_\x00\x00...'</code></pre>
+      
+    </figure><p>That is the real first half of the flag, including the literal <code>bi0s{</code> prefix and the trailing
+<code>_</code>. The <code>CardLayout</code> permutation is <code>ROW = {2,4,1,3,0}</code> / <code>COLUMN = {7,2,9,0,5,1,8,4,6,3}</code>
+and the mask is a running sum over a 50-entry table:</p>
+<figure class="wu-code" data-lines="11">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">mix</span>(<span class="hljs-params">d</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    o = <span class="hljs-built_in">list</span>(d)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    <span class="hljs-keyword">return</span> [o[ROW[i % <span class="hljs-number">5</span>] * <span class="hljs-number">10</span> + COL[i // <span class="hljs-number">5</span>]] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">50</span>)]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">mask</span>(<span class="hljs-params">d</span>):</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    prev = <span class="hljs-number">0x39</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    out = []</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">50</span>):</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        ob = ((d[i] ^ MASK[(<span class="hljs-number">17</span> * i + <span class="hljs-number">9</span>) % <span class="hljs-number">50</span>]) + prev) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">        out.append(ob); prev = ob</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    <span class="hljs-keyword">return</span> out</span></span></code></pre>
+      
+    </figure><p>Inverting <code>mask</code> then <code>mix</code> on <code>RAW_KEY_SEED</code> gives <code>bi0s{ly1ng_ey3s_</code> (the remaining bytes are
+zero padding). The decoy&#39;s lowercase <code>bios</code> was the whole giveaway.</p>
+<h2 id="the-native-layer-and-its-decoy"><a class="wu-anchor" href="#the-native-layer-and-its-decoy" aria-hidden="true">#</a>The native layer and its decoy</h2>
+<p><code>run(String, int, int)</code> is registered by <code>JNI_OnLoad</code> and lands at <code>0x1ce84</code> in
+<code>libblinds.so</code>. <code>JNI_OnLoad</code> also does two other things: it XOR-0x5A-decodes a small string
+table, and it pulls in bytehook 1.1.2 (<code>bytehook-plt-trampolines</code>, <code>libshadowhook.so</code> in the
+string table) to install PLT replacements for <code>srand</code>, <code>rand</code>, <code>srandom</code>, <code>random</code> and
+<code>memcmp</code>. The &quot;blind&quot; in the challenge name is this hooking.</p>
+<p>Disassembling <code>0x1ce84</code> shows the visible transform on the 50-byte stack buffer:</p>
+<figure class="wu-code wu-code-output" data-lines="16">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">0x1ce84  sub sp, sp, #0x80
+...      memset(buf, 0, 0x32)              ; bl 0x57e40  (PLT memset)
+...      memcpy(buf, input, min(len, 0x32)) ; bl 0x57e50 (PLT memcpy)
+0x1cef0  and  w9, w20, #0xff               ; token &amp; 0xff
+0x1cefc  lsr  w10, w9, w10                 ; &gt;&gt; (i &amp; 3)
+0x1cf00  eor  w10, w11, w10                ; buf[i] ^= ...
+0x1cf14  mov  w8, #0x1234 ; movk w8, #0x5eed, lsl #16   ; 0x5EED1234
+0x1cf1c  eor  w0, w19, w8                  ; seed = param ^ 0x5EED1234
+0x1cf20  bl   #0x57e60                     ; PLT srand
+0x1cf2c  bl   #0x57e70                     ; PLT rand   -&gt; Fisher-Yates j = rand()%(i+1)
+0x1cf54  mov  w0, #0x5678 ; movk w0, #0xb11d, lsl #16   ; 0xB11D5678
+0x1cf5c  bl   #0x57e80                     ; PLT srandom
+0x1cf68  bl   #0x57e90                     ; PLT random -&gt; buf[i] ^= random() &amp; 0xff
+...      buf[i] = buf[i]*(-105) + (i ^ 0xa5)  (mod 256)
+...      forward running sum, then backward running sum
+...      memcmp(buf, tbl@0x643f4, 50)        ; bl 0x57ea0</code></pre>
+      
+    </figure><p>The two arguments are fixed by the Java side: <code>param = computeChecksum() = 322420958 ^ 750637595 = 0x3F8A12C5</code>, and <code>token = validateBuffer(...)</code> is <code>0x13370000</code> (322420736) when the Java check
+passes. So <code>srand</code> is called with <code>0x3F8A12C5 ^ 0x5EED1234 = 0x616700F1</code>.</p>
+<p>The fool&#39;s path is to read this literally: <code>rand</code>/<code>random</code> are libc, the target table is the one
+at <code>0x643f4</code>, invert the six invertible steps and read off the preimage. That preimage is binary
+garbage (<code>n\x98\xa1\xb38\x82N\xc2\xdb...</code>), which is itself the hint that the table at <code>0x643f4</code>
+is not what <code>memcmp</code> actually compares against.</p>
+<p>The hooked replacements are what matter, and they are conditional, which is exactly why they
+are hard to spot:</p>
+<ul>
+<li><code>srand</code> replacement (<code>0x1d0ac</code>) compares the seed against the literal <code>0x616700F1</code>
+(<code>mov w9, #0xf1 ; movk w9, #0x6167, lsl #16</code>). Only if it matches does it write <code>1</code> into a
+global struct <code>{flag, rand_counter, random_counter}</code> at <code>0x64300</code>. Any other seed leaves the
+struct zeroed and the fake generators return <code>0</code>.</li>
+<li><code>rand</code> (<code>0x1d2cc</code>) and <code>random</code> (<code>0x1d514</code>) check that <code>flag != 0</code>; if so they return entries
+from their own 32-bit tables (<code>0x1d43c</code> for <code>rand</code>, <code>0x1d688</code> for <code>random</code>) at a monotonically
+advancing index, and return <code>0</code> past the end of the table. The <code>random</code> table function builds
+each 32-bit word out of four bytes of a shared 16-byte constant at <code>0xdfda</code>, indexed at
+<code>(4*idx) % 16</code>.</li>
+<li><code>memcmp</code> (<code>0x1d760</code>) compares against a table it decrypts on the fly at <code>0x1d91c</code>:
+<code>tbl[i] = rodata[0xe178 + i] ^ p[i % 16]</code>, with the same 16-byte <code>p</code> from <code>0xdfda</code>. This is the
+real 50-byte target. It also zeroes the <code>flag</code> word after the comparison, so the replacements
+are armed exactly once.</li>
+</ul>
+<p>Because the replacements only lie when seeded with the magic value the challenge itself uses,
+a static read of the code &quot;mostly works&quot; and gives you the wrong answer. That is the joke.</p>
+<h2 id="inverting-it"><a class="wu-anchor" href="#inverting-it" aria-hidden="true">#</a>Inverting it</h2>
+<p>Every step of the real transform is a bijection, so the whole thing inverts cleanly. Using the
+hooked tables (<code>q</code> = 49 words at <code>0xdfec</code>, <code>rt</code> = 50 words at <code>0xe0b0</code>, <code>p</code> = 16 bytes at
+<code>0xdfda</code>) and the real target <code>T[i] = rodata[0xe178+i] ^ p[i%16]</code>:</p>
+<figure class="wu-code" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">recover</span>(<span class="hljs-params">T</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    E = inv_backward(<span class="hljs-built_in">list</span>(T))   <span class="hljs-comment"># undo buf[i] += buf[i+1], descending</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    D = inv_forward(E)          <span class="hljs-comment"># undo buf[i] += buf[i-1], ascending</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    C = inv_affine(D)           <span class="hljs-comment"># (D[i] - (i ^ 0xa5)) * inverse(-105 mod 256)</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    B = inv_xor(C)              <span class="hljs-comment"># ^= random() &amp; 0xff</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    A = inv_shuffle(B)          <span class="hljs-comment"># undo Fisher-Yates in reverse order</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(x &amp; <span class="hljs-number">0xFF</span> <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> A)</span></span></code></pre>
+      
+    </figure><p><code>recover(T)</code> on the real target yields exactly 28 bytes:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-text">ly1ng_n4t1v3_plt_1n_4ndr01d}</code></pre>
+      
+    </figure><p><code>forward()</code> of that preimage reproduces the target byte-for-byte, and the round trip
+<code>recover(forward(x)) == x</code> holds for arbitrary inputs, so the preimage is unique.</p>
+<h2 id="proving-it-instead-of-trusting-my-own-transcription"><a class="wu-anchor" href="#proving-it-instead-of-trusting-my-own-transcription" aria-hidden="true">#</a>Proving it instead of trusting my own transcription</h2>
+<p>Hand-transcribing six transform steps and two keystream tables is exactly where a mistake hides,
+so the transcription is not the evidence. The evidence is the real machine code, run under
+Unicorn. The emulator maps the <code>.so</code> segments, starts at the genuine <code>0x1ce84</code>, and dispatches
+the bytehook replacements at their PLT stubs (<code>0x57e40</code> memset / <code>0x57e50</code> memcpy / <code>0x57e60</code>
+srand / <code>0x57e70</code> rand / <code>0x57e80</code> srandom / <code>0x57e90</code> random / <code>0x57ea0</code> memcmp), running the
+real table functions <code>0x1d43c</code> / <code>0x1d688</code> as code to produce the keystreams. No faults, and:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-11" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-11"><code class="language-text">[recovered 28B] len=28 memcmp_ret=0 buf==TARGET=True
+    emulated buf: 10ae3da47f80e3353370341c4742e163fc97c2f118876f78edade833a30c8eb1be80da83d53e64bfe914fe15814582a2fc98
+[full flag 33B] len=33 memcmp_ret=1 buf==TARGET=False
+[decoy-preimage] len=50 memcmp_ret=1 buf==TARGET=False
+    emulated buf: 96431712a1fdee97fbd450b160821ae6c30f498c9623207be9ea93f96af936e902a9970f7f4624c3bdcf127251e9b2713421</code></pre>
+      
+    </figure><p>Three things fall out of that at once. The 28-byte body passes (<code>memcmp</code> returns 0) and its final
+buffer equals the real target. The <code>bi0s{</code>-prefixed 33-byte variant is <em>rejected</em> (returns 1).
+So the native layer genuinely wants only the second half, with the closing brace and without the
+prefix. And the decoy preimage lands exactly on the decoy table, which confirms the model of the
+two tables rather than accidentally matching one. The emulated buffer is also byte-identical to
+the hand-written <code>forward()</code> for random, 28-byte and all-zero inputs, so the transcription and
+the machine code agree.</p>
+<h2 id="joining-the-halves"><a class="wu-anchor" href="#joining-the-halves" aria-hidden="true">#</a>Joining the halves</h2>
+<p>The two layers each accept one half of the flag:</p>
+<ul>
+<li>Java layer (hooked <code>mix_bytes</code>/<code>apply_mask</code>): <code>bi0s{ly1ng_ey3s_</code></li>
+<li>Native layer (<code>run</code>): <code>ly1ng_n4t1v3_plt_1n_4ndr01d}</code></li>
+</ul>
+<p>Concatenated, they are the flag. The Java half carries the <code>bi0s{</code> prefix, the native half
+carries the closing <code>}</code>.</p>
+<h2 id="flags"><a class="wu-anchor" href="#flags" aria-hidden="true">#</a>Flag(s)</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-12" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-12"><code class="language-text">bi0s{…}</code></pre>
+      
+    </figure><p>The body decodes as &quot;lying eyes, lying native plt in android&quot; (leet), the author describing the
+challenge you just reversed.</p>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li>The first dead end is the shipped Java implementation. It inverts cleanly to
+<code>bios{th1s_w4s_diff1cult}</code>, which is a real-looking string with a lowercase <code>bios</code>. The Frida
+gadget in the APK is the hint that the shipped Java is not authoritative; the hooked
+<code>mix_bytes</code>/<code>apply_mask</code> (row/col permutation plus a running-sum mask over <code>MASK_TABLE</code>) give
+the correct <code>bi0s{ly1ng_ey3s_</code>.</li>
+<li>The second dead end is the native <code>memcmp</code> target at <code>0x643f4</code>. Inverting against it produces
+non-printable bytes, which is the signal that <code>memcmp</code> is not libc&#39;s. The real table is
+decrypted at <code>0x1d91c</code> from <code>0xe178</code> with the same 16-byte constant the fake PRNGs use.</li>
+<li>The hooked PRNGs only lie when seeded with <code>0x616700F1</code>. Any other seed makes them return <code>0</code>
+and the transform degenerates, so a quick &quot;just run it with a different seed&quot; sanity check
+tells you nothing unless you use the challenge&#39;s own seed.</li>
+<li><code>token &amp; 0xff</code> is zero (<code>0x13370000</code>), so the first XOR step in <code>run</code> is a genuine no-op. It
+looks like an important step and costs time if you model it as one.</li>
+<li>The app gives no oracle: the click handler discards <code>run()</code>&#39;s result and always prints the same
+message. There is nothing to brute force against; the input has to be derived.</li>
+<li>The platform&#39;s own difficulty field for this challenge is &quot;Unrated&quot; and it scored 100 points
+with 104 solves. The writeup&#39;s <code>difficulty: 1</code> is just the points-derived house convention,
+not a claim that it was easy.</li>
+</ul>
+<h2 id="artifacts-in-this-folder"><a class="wu-anchor" href="#artifacts-in-this-folder" aria-hidden="true">#</a>Artifacts in this folder</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>work/solve.py</code></td>
+<td>Model of the six-step transform plus its inversion (<code>recover</code> / <code>forward</code>)</td>
+</tr>
+<tr>
+<td><code>work/oracle.py</code></td>
+<td>Unicorn ARM64 run of the real <code>0x1ce84</code> with the bytehook replacements dispatched at their PLT stubs</td>
+</tr>
+<tr>
+<td><code>work/jav.py</code></td>
+<td>Inverts the shipped Java layer (the <code>bios{th1s_w4s_diff1cult}</code> decoy)</td>
+</tr>
+<tr>
+<td><code>work/java_frida_hook_solve.py</code></td>
+<td>Inverts the hooked Java layer (<code>bi0s{ly1ng_ey3s_</code>)</td>
+</tr>
+<tr>
+<td><code>work/d.py</code></td>
+<td>capstone disassembler helper</td>
+</tr>
+<tr>
+<td><code>work/accepted_input.txt</code></td>
+<td>The native layer&#39;s accepted bytes, exactly as recovered</td>
+</tr>
+<tr>
+<td><code>work/flag.txt</code></td>
+<td>The joined flag</td>
+</tr>
+<tr>
+<td><code>work/ex/</code></td>
+<td>Unpacked APK (dex, resources, native libs)</td>
+</tr>
+<tr>
+<td><code>work/jadx/</code>, <code>work/apktool_full/</code></td>
+<td>Decompiled Java and smali</td>
+</tr>
+<tr>
+<td><code>chall-info.txt</code>, <code>challenge.json</code></td>
+<td>Platform metadata</td>
+</tr>
+</tbody></table>
+<p><em>Not copied here: <code>blinds.apk</code> (50 MB) and the full decompiler output trees live in place under
+the challenge directory.</em></p>
+<h2 id="captured-artifacts"><a class="wu-anchor" href="#captured-artifacts" aria-hidden="true">#</a>Captured artifacts</h2>
+<p><img src="../images/writeups/bi0s-blinds-joker.jpg" alt="The app icon: a joker. The flavour text (&amp;quot;clown blinds, jokers lie, fools follow&amp;quot;) is the hint, not decoration." width="579" height="900" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>bi0s{ly1ng_ey3s_ly1ng_n4t1v3_plt_1n_4ndr01d}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">bi0s{ly1ng_ey3s_ly1ng_n4t1v3_plt_1n_4ndr01d}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="chronos.html"><span class="wt">Chronos</span><span class="ws">A five-stage Chaquopy grimoire: runes, native KDF, SQLCipher and a VM</span><span class="wb">A Chaquopy app that ships its logic as Python. Five chained stages: brute a six-rune state machine to a unique 12-hex input, a native KDF in libchronos.so, a Java HMAC+HKDF schedule that unwraps an AES-GCM blob, an SQLCipher database the blob unlocks, and a small bytecode VM back in the .so that prints the flag.</span><span class="wm">Android, bi0sCTF 2026</span></a></li>
+            <li><a href="read-the-rules.html"><span class="wt">Read the Rules</span><span class="ws">the flag is the format</span><span class="wb">The answer to 'what's the flag format?' is the format regex itself, given on the rules page.</span><span class="wm">Misc, h4ckc0n 2026</span></a></li>
+            <li><a href="gadgets-crackme.html"><span class="wt">Gadget's Crackme</span><span class="ws">XOR-obscured comparison array in .data</span><span class="wb">A stripped binary's password check compares input against a constant array XORed with a single byte, recovered directly from a disassembly listing and the .data section.</span><span class="wm">Rev, L3m0n CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from bi0sCTF 2026">
+          <a href="gasfault.html"><span>Previous</span><b>gasfault</b></a>
+          <a href="chronos.html"><span>Next</span><b>Chronos</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#recon">Recon</a></li>
+            <li><a href="#the-decoy-in-the-java-layer">The decoy in the Java layer</a></li>
+            <li><a href="#the-native-layer-and-its-decoy">The native layer and its decoy</a></li>
+            <li><a href="#inverting-it">Inverting it</a></li>
+            <li><a href="#proving-it-instead-of-trusting-my-own-transcription">Proving it instead of trusting my own transcription</a></li>
+            <li><a href="#joining-the-halves">Joining the halves</a></li>
+            <li><a href="#flags">Flag(s)</a></li>
+            <li><a href="#notes-pitfalls">Notes / Pitfalls</a></li>
+            <li><a href="#artifacts-in-this-folder">Artifacts in this folder</a></li>
+            <li><a href="#captured-artifacts">Captured artifacts</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

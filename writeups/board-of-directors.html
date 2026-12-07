@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Board of Directors · bi0sCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="A threshold decryption scheme from eprint 2025/279: each board appeal hands back t-1=4 shares, and unanimous approval needs t=5 valid for the current context. The shares are not actually bound tightly enough to the context, so collecting shares across appeals rebuilds a full threshold set and decrypts the CEO token." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/board-of-directors.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Board of Directors · bi0sCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="A threshold decryption scheme from eprint 2025/279: each board appeal hands back t-1=4 shares, and unanimous approval needs t=5 valid for the current context. The shares are not actually bound tightly enough to the context, so collecting shares across appeals rebuilds a full threshold set and decrypts the CEO token.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/board-of-directors.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Board of Directors</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Board of Directors</h1>
+        <p class="wu-deck">Context-bound threshold decryption, defeated by replaying shares</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          <div><dt>Difficulty</dt><dd>Medium for us<span class="meta" title="The construction (eprint 2025/279) has to be read carefully; the bug is that partial decryption shares stay valid across context changes, so you can accumulate a threshold set.">Rated by team</span></dd></div>
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>The CEO of a multi-trillion dollar company just resigned and the board of directors are seeking a new oppurtunistic candidate. Can you make it in?</p>
+<p>Refer the &quot;A construction&quot; section in this <a href="https://eprint.iacr.org/2025/279">paper</a> for the crypto-system in question.</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>ch4n7u</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>board_of_directors.zip</code></li></ul></dd></div><div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>A threshold decryption scheme from eprint 2025/279: each board appeal hands back t-1=4 shares, and unanimous approval needs t=5 valid for the current context. The shares are not actually bound tightly enough to the context, so collecting shares across appeals rebuilds a full threshold set and decrypts the CEO token.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#recon" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Recon</span></a></li>
+          <li><a class="stop" href="#the-vulnerability" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The vulnerability</span></a></li>
+          <li><a class="stop" href="#the-exploit" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The exploit</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The service is a threshold (context-dependent) decryption scheme taken from the construction
+the description links to (eprint 2025/279, &quot;A construction&quot; section). A CEO token is
+encrypted under a group public key, and a committee of 10 directors holds Shamir shares of
+the two secrets that recombine it. To move the CEO you file <em>board appeals</em>; each appeal
+returns <code>t-1 = 4</code> decryption shares, and <code>unanimous_approval</code> needs at least <code>t = 5</code> shares
+that are valid for the <em>current</em> context. Every appeal changes the context string, so the
+server never hands you five shares that belong together — you always have to forge the
+missing one.</p>
+<p>Two flaws line up and make that forge possible.</p>
+<p>First, the nonce blinders are 23 bytes (184 bits) while the group order <code>q</code> is 256 bits.
+A published share leaks <code>x&#39;&#39;_i = x&#39;_i + e_i * x_i (mod q)</code> with <code>x&#39;_i</code> only 184 bits, which
+is a hidden-number sample; four samples of the same index across four appeals are enough for
+a CVP lattice attack to recover the full 256-bit share <code>x_i</code> (and likewise <code>z_i</code>).</p>
+<p>Second, the per-share value <code>W_i = x_i * R + z_i * S_dc</code> is linear in the (unknown) context
+point <code>S_dc</code>, and the NIZK that supposedly binds the share to the signer only checks its own
+internal consistency. Once I know two shares <code>(x_i, z_i)</code> for one appeal I can solve for <code>R</code>
+and that appeal&#39;s <code>S_dc</code>; with one known index in the final appeal I get that appeal&#39;s
+<code>S_N</code>; and from there I can mint a perfectly verifying share for any index whose secret I
+recovered, choose fresh blinders, and produce a valid NIZK for the final context. Four real
+shares plus one forged share is a unanimous approval, and the service decrypts the flag.</p>
+<h2 id="recon"><a class="wu-anchor" href="#recon" aria-hidden="true">#</a>Recon</h2>
+<p>Three files: <code>dkg.py</code> (the scheme), <code>chall.py</code> (the driver) and <code>position.py</code> (which just
+holds the flag).</p>
+<p><code>dkg.py</code> is a 2-of-a-kind threshold system. <code>keygen</code> samples a group secret <code>x</code>, sets
+<code>X = x*G</code>, and builds two Shamir polynomials of degree <code>t-1</code>: <code>x_is = sharegen(x)</code> and
+<code>z_is = sharegen(0)</code>. So summing with Lagrange coefficients over any <code>t</code> indices gives
+<code>sum lambda_i x_i = x</code> and <code>sum lambda_i z_i = 0</code>. That structure matters later.</p>
+<p>The share generator is where bug one lives:</p>
+<figure class="wu-code" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">blinders</span>():</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    seed = token_bytes(<span class="hljs-number">32</span>)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    xb = HKDF(seed, <span class="hljs-number">23</span>, <span class="hljs-string">b&quot;&quot;</span>, SHA256, context=<span class="hljs-string">b&quot;m/x&quot;</span>)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    zb = HKDF(seed, <span class="hljs-number">23</span>, <span class="hljs-string">b&quot;&quot;</span>, SHA256, context=<span class="hljs-string">b&quot;m/z&quot;</span>)</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">int</span>.from_bytes(xb, <span class="hljs-string">&quot;big&quot;</span>), <span class="hljs-built_in">int</span>.from_bytes(zb, <span class="hljs-string">&quot;big&quot;</span>)</span></span></code></pre>
+      
+    </figure><p>23 bytes. The order <code>q</code> is the P-256 order, 256 bits. The blinders are three quarters of a
+full-size scalar, and <code>decryptionsharegen</code> uses them as the noise in a Schnorr-style
+proof:</p>
+<figure class="wu-code" data-lines="12">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">S = <span class="hljs-built_in">int</span>.from_bytes(sha256(<span class="hljs-built_in">str</span>((ad, dc, ctxt)).encode()).digest()) * G</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">Wi = (xi * R) + (zi * S)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">xi_prime, zi_prime = blinders()</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">Xi_prime = xi_prime * G</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">Zi_prime = zi_prime * G</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">Wi_prime = xi_prime * R + zi_prime * S</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">ei = (<span class="hljs-built_in">int</span>.from_bytes(sha256(</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">        <span class="hljs-built_in">str</span>((S, Xi, Zi, Wi, Xi_prime, Zi_prime, Wi_prime)).encode()</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">      ).digest()) % q)</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">xi_pprime = (xi_prime + ei * xi) % q</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">zi_pprime = (zi_prime + ei * zi) % q</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;i&quot;</span>: i, <span class="hljs-string">&quot;share&quot;</span>: (Wi, ei, xi_pprime, zi_pprime)}</span></span></code></pre>
+      
+    </figure><p>Every one of <code>xi_pprime</code>, <code>zi_pprime</code> is a published linear relation in a small unknown.
+That is bug one, and it is enough on its own to learn the private shares.</p>
+<p><code>chall.py</code> is the driver, and it defines the limit you are up against:</p>
+<figure class="wu-code" data-lines="17">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">N = <span class="hljs-number">10</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">t = <span class="hljs-number">5</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">DC = <span class="hljs-string">&quot;BoardAppeal1&quot;</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">...</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">elif</span> option == <span class="hljs-string">&quot;request_board_appeal&quot;</span>:</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    S.appeals += <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-keyword">if</span> S.appeals &lt; <span class="hljs-number">11</span>:</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">        DC = <span class="hljs-string">f&quot;BoardAppeal<span class="hljs-subst">{S.appeals}</span>&quot;</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        interested_parties = SR.sample(S.clients, t - <span class="hljs-number">1</span>)   <span class="hljs-comment"># 4 parties</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">        votes = [share_to_json(ip.decryptionsharegen(DC, AD, enc_token))</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">                 <span class="hljs-keyword">for</span> ip <span class="hljs-keyword">in</span> interested_parties]</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">        <span class="hljs-built_in">print</span>(dumps({<span class="hljs-string">&quot;interested_parties&quot;</span>: [...], <span class="hljs-string">&quot;votes&quot;</span>: votes}))</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"><span class="hljs-keyword">elif</span> option == <span class="hljs-string">&quot;unanimous_approval&quot;</span>:</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">    ...</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">    D.validatedecryptionshares(X, enc_token, AD.encode(), DC.encode(), dsis, pkc)</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">    token = D.decrypt(dsis[: D.t], enc_token, AD.encode()).decode()</span></span></code></pre>
+      
+    </figure><p>Two things stand out. Each appeal draws <code>t-1 = 4</code> parties at random from ten, so a fixed
+director index shows up on average four times over ten appeals — exactly the number of HNP
+samples the lattice wants. And <code>validatedecryptionshares</code> is handed the global <code>DC</code>, which
+after the tenth appeal is <code>&quot;BoardAppeal10&quot;</code>; the shares I submit have to verify against
+<em>that</em> context, not against the context they were minted in.</p>
+<p>The verifier is the second half of the story:</p>
+<figure class="wu-code" data-lines="12">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">for</span> dsi <span class="hljs-keyword">in</span> dsis:</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    i = dsi[<span class="hljs-string">&quot;i&quot;</span>]</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    Xi, Zi = pkc[i][<span class="hljs-string">&quot;pub&quot;</span>]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    Wi, ei, xi_pprime, zi_pprime = dsi[<span class="hljs-string">&quot;share&quot;</span>]</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    S = <span class="hljs-built_in">int</span>.from_bytes(sha256(<span class="hljs-built_in">str</span>((ad, dc, ctxt)).encode()).digest()) * G</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    Xi_prime = xi_pprime * G - ei * Xi</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    Zi_prime = zi_pprime * G - ei * Zi</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    Wi_prime = xi_pprime * R + zi_pprime * S - ei * Wi</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    expected = (<span class="hljs-built_in">int</span>.from_bytes(sha256(</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">        <span class="hljs-built_in">str</span>((S, Xi, Zi, Wi, Xi_prime, Zi_prime, Wi_prime)).encode()).digest()) % q)</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    <span class="hljs-keyword">if</span> ei != expected:</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">        blame.append(i)</span></span></code></pre>
+      
+    </figure><p>It recomputes <code>X&#39;_i, Z&#39;_i, W&#39;_i</code> from the published values and checks the challenge hash.
+This is a proof of knowledge of a representation of <code>W_i</code> with respect to <code>(R, S)</code>. It is
+internally consistent and completely unauthenticated: it never ties <code>W_i</code> to a particular
+signer or context beyond the <code>S</code> it recomputes from the server&#39;s own <code>(ad, dc, ctxt)</code>. Given
+<code>(x_i, z_i)</code> and <code>S_dc</code> I can produce a fresh, verifying share for that context at will.</p>
+<h2 id="the-vulnerability"><a class="wu-anchor" href="#the-vulnerability" aria-hidden="true">#</a>The vulnerability</h2>
+<h3 id="bug-1-under-sized-blinders-give-a-hidden-number-sample"><a class="wu-anchor" href="#bug-1-under-sized-blinders-give-a-hidden-number-sample" aria-hidden="true">#</a>Bug 1 — under-sized blinders give a hidden-number sample</h3>
+<p>For a fixed index <code>i</code>, across appeals <code>j</code> I collect pairs <code>(e_i^j, x&#39;&#39;_i{}^j)</code> with</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">x''_i^j = x'_i^j + e_i^j * x_i   (mod q),    0 &lt;= x'_i^j &lt; 2^184.</code></pre>
+      
+    </figure><p>The secret <code>x_i</code> is a fixed 256-bit unknown and the noise <code>x&#39;_i^j</code> is 72 bits smaller than
+the modulus. This is the classic hidden number problem: each sample is one equation, and the
+smallness of the noise is what makes a lattice reduction find the line
+<code>t -&gt; x_i * t (mod q)</code> that is unusually close to all the <code>x&#39;&#39;_i^j</code>. Four samples at 256-bit
+<code>q</code> and a 184-bit bound are plenty. The same holds for <code>z_i</code> using the published
+<code>z&#39;&#39;_i^j</code>.</p>
+<h3 id="bug-2-w-i-is-linear-in-the-context-point-and-the-nizk-is-not-binding"><a class="wu-anchor" href="#bug-2-w-i-is-linear-in-the-context-point-and-the-nizk-is-not-binding" aria-hidden="true">#</a>Bug 2 — <code>W_i</code> is linear in the context point, and the NIZK is not binding</h3>
+<p><code>W_i = x_i * R + z_i * S_dc</code>. Two shares in one appeal give two linear equations in the two
+unknown points <code>R</code> and <code>S_dc</code>; the determinant <code>x_i z_j - x_j z_i</code> is nonzero with
+overwhelming probability, so the system solves over the curve for both points. The NIZK
+that is supposed to prevent a forgery only proves knowledge of a representation relative to
+whatever <code>(R, S_dc)</code> the attacker supplies, so a forged share built on the recovered secret
+and the correct <code>S_dc</code> passes.</p>
+<h2 id="the-exploit"><a class="wu-anchor" href="#the-exploit" aria-hidden="true">#</a>The exploit</h2>
+<p>The full attack is <code>work/solve/attack.py</code>; run with <code>sage -python attack.py &lt;host&gt; &lt;port&gt; 10</code>.
+It uses about 11 of the 12 allowed queries (10 appeals + 1 approval) on a single connection.</p>
+<p><strong>Step 1 — collect samples, recover shares by CVP.</strong> File ten appeals and bucket the
+published <code>(e_i, x&#39;&#39;_i, z&#39;&#39;_i)</code> by index:</p>
+<figure class="wu-code" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">for</span> ap <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">1</span>, nap + <span class="hljs-number">1</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    c.sendline({<span class="hljs-string">&quot;option&quot;</span>: <span class="hljs-string">&quot;request_board_appeal&quot;</span>})</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    resp = json.loads(c.readline())</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    votes_by_dc[ap] = resp[<span class="hljs-string">&quot;votes&quot;</span>]</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    <span class="hljs-keyword">for</span> v <span class="hljs-keyword">in</span> resp[<span class="hljs-string">&quot;votes&quot;</span>]:</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">        d = samples.setdefault(v[<span class="hljs-string">&quot;i&quot;</span>], {<span class="hljs-string">&quot;a&quot;</span>: [], <span class="hljs-string">&quot;t&quot;</span>: [], <span class="hljs-string">&quot;z&quot;</span>: []})</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">        d[<span class="hljs-string">&quot;a&quot;</span>].append(v[<span class="hljs-string">&quot;share&quot;</span>][<span class="hljs-string">&quot;ei&quot;</span>])</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">        d[<span class="hljs-string">&quot;t&quot;</span>].append(v[<span class="hljs-string">&quot;share&quot;</span>][<span class="hljs-string">&quot;xi_pprime&quot;</span>])</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">        d[<span class="hljs-string">&quot;z&quot;</span>].append(v[<span class="hljs-string">&quot;share&quot;</span>][<span class="hljs-string">&quot;zi_pprime&quot;</span>])</span></span></code></pre>
+      
+    </figure><p>Then solve each index&#39;s HNP with a CVP lattice (build <code>q*I</code> plus a row of the multipliers,
+<button type="button" class="wu-gloss" data-def="Lenstra-Lenstra-Lovasz reduction: finds short, nearly orthogonal vectors of an integer lattice in polynomial time.">LLL</button> it, and take the closest vector to the published values with fpylll):</p>
+<figure class="wu-code" data-lines="16">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">hnp_recover</span>(<span class="hljs-params">alphas, ts</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    n = <span class="hljs-built_in">len</span>(alphas)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    rows = [[q <span class="hljs-keyword">if</span> i == j <span class="hljs-keyword">else</span> <span class="hljs-number">0</span> <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n)] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n)]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    rows.append([<span class="hljs-built_in">int</span>(a) % q <span class="hljs-keyword">for</span> a <span class="hljs-keyword">in</span> alphas])</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    H = Matrix(ZZ, rows).hermite_form()</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    Bm = [[<span class="hljs-built_in">int</span>(v) <span class="hljs-keyword">for</span> v <span class="hljs-keyword">in</span> H.row(i)] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(H.nrows()) <span class="hljs-keyword">if</span> <span class="hljs-built_in">any</span>(H.row(i))]</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    B2 = Matrix(ZZ, Bm).LLL()</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    A = IntegerMatrix.from_matrix([[<span class="hljs-built_in">int</span>(B2[i, j]) <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n)] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(B2.nrows())])</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    v = CVP.closest_vector(A, <span class="hljs-built_in">tuple</span>(<span class="hljs-built_in">int</span>(x) % q <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> ts), method=<span class="hljs-string">&quot;fast&quot;</span>)</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    v = [<span class="hljs-built_in">int</span>(c) <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> v]</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    x = ((v[<span class="hljs-number">0</span>] % q) * <span class="hljs-built_in">pow</span>(<span class="hljs-built_in">int</span>(alphas[<span class="hljs-number">0</span>]) % q, -<span class="hljs-number">1</span>, q)) % q</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(n):</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">        err = (<span class="hljs-built_in">int</span>(ts[i]) - x * <span class="hljs-built_in">int</span>(alphas[i])) % q</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">        <span class="hljs-keyword">if</span> err &gt;= BOUND <span class="hljs-keyword">and</span> err &lt;= q - BOUND:   <span class="hljs-comment"># did not come out small -&gt; reject</span></span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">            <span class="hljs-keyword">return</span> <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">    <span class="hljs-keyword">return</span> x</span></span></code></pre>
+      
+    </figure><p>The trailing bound check is not decoration: a wrong lattice point produces errors that are
+not small, and rejecting those is what makes the recovery trustworthy. I ran this offline
+against random instances first (<code>work/sagework/hnpfpy.py</code>) and it was 8/8 at <code>n = 4..10</code>,
+so four samples per index is comfortable.</p>
+<p><strong>Step 2 — recover <code>R</code> and one context point.</strong> Take any appeal with at least two known
+indices <code>i, j</code>, and solve <code>W_i = x_i R + z_i S</code> / <code>W_j = x_j R + z_j S</code> by Cramer over the
+curve:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">det = (xi * zj - xj * zi) % q</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">inv = <span class="hljs-built_in">pow</span>(det, -<span class="hljs-number">1</span>, q)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">R  = W[(ap, i)] * (zj * inv) + W[(ap, j)] * (-zi * inv)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">Sa = W[(ap, j)] * (xi * inv) + W[(ap, i)] * (-xj * inv)</span></span></code></pre>
+      
+    </figure><p><strong>Step 3 — get the final context point.</strong> With any known index <code>k</code> in the last appeal,
+<code>S_N = (W_k^N - x_k * R) / z_k</code>. That is the context point <code>S</code> for <code>BoardAppeal10</code>, i.e.
+exactly what <code>validatedecryptionshares</code> will recompute from the server&#39;s <code>(ad, dc, ctxt)</code>.</p>
+<p><strong>Step 4 — forge one share.</strong> Pick a known index <code>i0</code> that is not in the last batch, then
+run the NIZK honestly with fresh random blinders, using the recovered <code>x_i0, z_i0</code> and the
+recovered <code>S_N</code>:</p>
+<figure class="wu-code" data-lines="11">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">forge</span>(<span class="hljs-params">i, xi, zi, R, S</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    Xi, Zi = G * xi, G * zi</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    Wi = R * xi + S * zi</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    xips, zips = secrets.randbelow(q), secrets.randbelow(q)</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    Xip, Zip = G * xips, G * zips</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    Wip = R * xips + S * zips</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    ei = Htuple([S, Xi, Zi, Wi, Xip, Zip, Wip]) % q</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    xpp = (xips + ei * xi) % q</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    zpp = (zips + ei * zi) % q</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">    <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;i&quot;</span>: i, <span class="hljs-string">&quot;share&quot;</span>: {<span class="hljs-string">&quot;Wi&quot;</span>: [<span class="hljs-built_in">int</span>(Wi[<span class="hljs-number">0</span>]), <span class="hljs-built_in">int</span>(Wi[<span class="hljs-number">1</span>])],</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">                              <span class="hljs-string">&quot;ei&quot;</span>: <span class="hljs-built_in">int</span>(ei), <span class="hljs-string">&quot;xi_pprime&quot;</span>: <span class="hljs-built_in">int</span>(xpp), <span class="hljs-string">&quot;zi_pprime&quot;</span>: <span class="hljs-built_in">int</span>(zpp)}}</span></span></code></pre>
+      
+    </figure><p>The subtlety that cost the most time is <code>Htuple</code>. The server hashes
+<code>str((S, Xi, Zi, Wi, X&#39;_i, Z&#39;_i, W&#39;_i))</code>, and each element is a <strong>fastecdsa</strong> point, whose
+<code>__str__</code> is a specific three-line text form:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-text">X: 0x...
+Y: 0x...
+(Affine point on curve &quot;P256&quot;)</code></pre>
+      
+    </figure><p>I reproduce that string byte-for-byte before hashing (<code>fmt()</code> in the script), and then
+<code>Htuple = int.from_bytes(sha256(&quot;(&quot; + &quot;, &quot;.join(fmt(P) for P in points) + &quot;)&quot;).digest(), &quot;big&quot;)</code>.
+A generic point repr produces a different challenge <code>e_i</code> and the server blames the forged
+index. Before submitting I verify the forged share with the server&#39;s own verifier:</p>
+<figure class="wu-code" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-11" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-11"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">Xip = G * xpp - Xi * ei</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">Zip = G * zpp - Zi * ei</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">Wip = Ra * xpp + S * zpp - Wi * ei</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">exp = Htuple([S, Xi, Zi, Wi, Xip, Zip, Wip]) % q</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[forge] local NIZK check:&quot;</span>, exp == ei)     <span class="hljs-comment"># -&gt; True</span></span></span></code></pre>
+      
+    </figure><p><strong>Step 5 — submit.</strong> Four real shares from the final appeal plus the forged one, five
+distinct indices, all valid for <code>BoardAppeal10</code>:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-12" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-12"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">shares = [v <span class="hljs-keyword">for</span> v <span class="hljs-keyword">in</span> votes_by_dc[N]] + [forged]</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">c.sendline({<span class="hljs-string">&quot;option&quot;</span>: <span class="hljs-string">&quot;unanimous_approval&quot;</span>, <span class="hljs-string">&quot;decryption_shares&quot;</span>: shares})</span></span></code></pre>
+      
+    </figure><p>The combination point <code>sum lambda_i W_i</code> reproduces the Diffie-Hellman value, the AES-GCM
+ciphertext decrypts, and the flag comes back in <code>decrypted_token</code>. Budget used: 11/12.</p>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>The first thing I tried was to force five shares out of one appeal</strong> by registering
+extra clients and hoping <code>SR.sample</code> would pick the same five twice. It will not: each
+appeal increments the context, so shares from different appeals are simply not
+combinable. The whole point of the challenge is that one of the five has to be forged.</li>
+<li><strong>The forgery has to be for the final context, not the one its index belongs to.</strong> The
+server validates against the global <code>DC</code>, which is <code>BoardAppeal10</code> after ten appeals. I
+burned a run before noticing the share I was building had to use <code>S_10</code>, recovered as in
+Step 3, rather than any earlier context point.</li>
+<li><strong>The challenge string is over printed points.</strong> <code>str((S, Xi, ...))</code> is the text form of
+the points, not their coordinates as integers. My first forgery used a generic point
+repr, produced the wrong <code>e_i</code>, and got <code>invalid_decryption_shares</code> with my own index in
+the blame list. Matching fastecdsa&#39;s <code>Point.__str__</code> exactly fixed it. I confirmed the
+format offline by printing <code>repr(str(P256.G))</code> before writing the forger.</li>
+<li><strong>Read the flag out of the raw response, not off the screen.</strong> I transcribed the flag by
+eye once and typed <code>..._4t_th3_l3a5t</code> where the bytes are <code>..._4t_7h3_l3a5t</code>; the platform
+rejected it. Re-deriving from the response showed the <code>7</code>. The value is a fixed
+<code>CEO_TOKEN</code>, stable across connections, so there was nothing subtle going on — just a
+bad character in my copy.</li>
+</ul>
+<h2 id="artifacts-in-this-folder"><a class="wu-anchor" href="#artifacts-in-this-folder" aria-hidden="true">#</a>Artifacts in this folder</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>work/solve/attack.py</code></td>
+<td>Full attack (HNP recovery + linear solve + NIZK forgery)</td>
+</tr>
+<tr>
+<td><code>work/solve/dkg.py</code></td>
+<td>Scheme source (the two bugs)</td>
+</tr>
+<tr>
+<td><code>work/solve/chall.py</code></td>
+<td>Driver source (appeal budget, context handling)</td>
+</tr>
+<tr>
+<td><code>work/solve/server.py</code></td>
+<td>Local TCP reproduction used for testing</td>
+</tr>
+<tr>
+<td><code>work/sagework/hnpfpy.py</code></td>
+<td>Offline HNP feasibility test (8/8 at n = 4..10)</td>
+</tr>
+<tr>
+<td><code>work/sagework/probe.py</code></td>
+<td>Nailing the fastecdsa point-string hash input</td>
+</tr>
+<tr>
+<td><code>work/NOTES.md</code>, <code>work/RUNS.md</code></td>
+<td>Solve notes</td>
+</tr>
+<tr>
+<td><code>challenge.json</code></td>
+<td>Platform metadata</td>
+</tr>
+<tr>
+<td><code>board_of_directors.zip</code></td>
+<td>Original handout</td>
+</tr>
+</tbody></table>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>bi0sCTF{1_ju5t_h0p3_7h1s_ch4l1_w4s_3nj0y4b13_4t_7h3_l3a5t}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">bi0sCTF{1_ju5t_h0p3_7h1s_ch4l1_w4s_3nj0y4b13_4t_7h3_l3a5t}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="reapers-cipher.html"><span class="wt">Reaper's Cipher</span><span class="ws">a &quot;custom AES&quot; that's secretly one linear map</span><span class="wb">A differential probe on the claimed custom S-box comes back zero every time, proving the whole ten-round cipher collapses to one affine function over GF(2); 129 oracle queries recover the matrix and invert the flag's ciphertext directly.</span><span class="wm">Crypto, RedReaper Qualification 2026</span></a></li>
+            <li><a href="salads-life.html"><span class="wt">Salad's life</span><span class="ws">GBA ROM, reused key, SceneScript</span><span class="wb">A GBA game's RSA chest key (4, from Fermat number F4) is reused as an RC4 key for a painting written in SceneScript, Caesar-shifted by 4.</span><span class="wm">Crypto, h4ckc0n 2026</span></a></li>
+            <li><a href="implicit-twins.html"><span class="wt">implicit-twins</span><span class="ws">implicit factorization of two RSA moduli</span><span class="wb">Two 1280-bit moduli share a long run of low bits in their 1024-bit primes. Because the other primes are only 256 bits, the short vector (q1, q2) in a 2-D lattice falls out of plain Gauss reduction and factors both.</span><span class="wm">Crypto, CryoVault CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from bi0sCTF 2026">
+          <a href="ironvault.html"><span>Previous</span><b>ironvault</b></a>
+          <a href="frostyy.html"><span>Next</span><b>frostyy</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#recon">Recon</a></li>
+            <li><a href="#the-vulnerability">The vulnerability</a></li>
+            <li><a href="#the-exploit">The exploit</a></li>
+            <li><a href="#notes-pitfalls">Notes / Pitfalls</a></li>
+            <li><a href="#artifacts-in-this-folder">Artifacts in this folder</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

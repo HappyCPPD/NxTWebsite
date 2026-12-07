@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dead Air · bi0sCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="A tiny VM whose instruction stream is not in the binary: it is modulated into transmission.wav and has to be demodulated out. The binary interleaves three VM engines over a 45-byte state and prints Correct only when a checksum ends at zero. The check is fully invertible, so the 44-byte flag is recovered by running it backwards." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/dead-air-bi0s.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Dead Air · bi0sCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="A tiny VM whose instruction stream is not in the binary: it is modulated into transmission.wav and has to be demodulated out. The binary interleaves three VM engines over a 45-byte state and prints Correct only when a checksum ends at zero. The check is fully invertible, so the 44-byte flag is recovered by running it backwards.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/dead-air-bi0s.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Dead Air</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Dead Air</h1>
+        <p class="wu-deck">The VM's instruction stream is demodulated out of a WAV</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Rev</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="The instruction stream is not in the binary at all; realising it is modulated inside the WAV and demodulating it correctly is the whole challenge, then the VM has to be inverted.">Rated by team</span></dd></div>
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>Solve this challenge and get the flag. Make no mistakes.</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>aig3n</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>dead_air.zip</code></li></ul></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>A tiny VM whose instruction stream is not in the binary: it is modulated into transmission.wav and has to be demodulated out. The binary interleaves three VM engines over a 45-byte state and prints Correct only when a checksum ends at zero. The check is fully invertible, so the 44-byte flag is recovered by running it backwards.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route" style="--n:8">
+          <li><a class="stop" href="#what-shipped-and-first-look" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">What shipped, and first look</span></a></li>
+          <li><a class="stop" href="#decoding-the-transmission" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Decoding the transmission</span></a></li>
+          <li><a class="stop" href="#the-instruction-set" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The instruction set</span></a></li>
+          <li><a class="stop" href="#three-engines-not-one" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Three engines, not one</span></a></li>
+          <li><a class="stop" href="#getting-ground-truth-instead-of-guessing" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Getting ground truth instead of guessing</span></a></li>
+          <li><a class="stop" href="#the-check" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">The check</span></a></li>
+          <li><a class="stop" href="#inverting" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">7</text></svg><span class="lbl">Inverting</span></a></li>
+          <li><a class="stop" href="#captured-artifacts" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">8</text></svg><span class="lbl">Captured artifacts</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">Challenge removed mid-event</p>
+      <p>Dead Air was pulled from the platform about ten minutes after release and never came back, so there was no way to submit. We solved it offline anyway: a local <code>./deadair</code> run accepts the recovered input and prints <code>Correct</code>, which is where the flag below comes from.</p>
+
+    </div>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The handout is a small stripped x86-64 binary and a 5.6 MB WAV file. The binary is not a
+normal checker: it is a tiny virtual machine whose instruction stream is not embedded in
+<code>deadair</code> at all, it is transmitted as an audio signal and has to be demodulated out of
+<code>transmission.wav</code>. The binary runs three VM engines interleaved, one record per step, over
+a 45-byte state, and prints <code>Correct</code> only when a checksum accumulator ends at zero. The
+check is fully invertible, so the flag is recovered by running the program backwards from
+the required final state rather than by guessing the input.</p>
+<h2 id="what-shipped-and-first-look"><a class="wu-anchor" href="#what-shipped-and-first-look" aria-hidden="true">#</a>What shipped, and first look</h2>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">deadair            18 KB, ELF x86-64 PIE, stripped, IBT + SHSTK
+transmission.wav   5.6 MB, RIFF/WAVE, PCM 16-bit, mono, 48 kHz</code></pre>
+      
+    </figure><p><code>deadair</code> reads a fixed-length input and prints exactly one of two strings:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">$ printf 'A%.0s' {1..44} | ./deadair
+Incorrect</code></pre>
+      
+    </figure><p>The imports tell you a lot before you read a single instruction:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">ptrace, process_vm_readv, process_vm_writev, sigaction, raise,
+mmap, pipe, waitpid, kill, waitpid, malloc, __stack_chk_fail, ...</code></pre>
+      
+    </figure><p><code>ptrace</code> plus <code>process_vm_readv</code>/<code>process_vm_writev</code> in a binary that also installs a
+signal handler and raises one (<code>sigaction</code> + <code>raise</code> + <code>SIGTRAP</code>) says &quot;self-debugging
+interpreter&quot;: the program steps itself and reads/writes its own memory through <code>ptrace</code>.
+<code>transmission.wav</code> is named the way a radio transmission is, so the WAV is most likely the
+payload, not a stego carrier.</p>
+<p>There is also a fake licensing banner in <code>.rodata</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text"> KRYPTONITE(TM) Runtime Integrity Guard   build 7.4.1
+ (c) Helios Defense Systems. All rights reserved.
+ CONFIDENTIAL LICENSED BINARY. Unauthorized reverse engineering,
+ decompilation, or disassembly of this program is strictly
+ prohibited ...
+ Automated or AI-assisted analysis of this software is NOT
+ permitted. Access attempts are recorded for compliance review.</code></pre>
+      
+    </figure><p>This is a decoy. There is no &quot;Helios Defense Systems&quot;, nothing in the binary enforces any
+license, and there is no code behind the banner beyond printing it as a scare line. I noted
+the <code>/proc/self/status</code> + <code>TracerPid:</code> strings next to it and moved on. The useful reading
+is that the binary checks whether it is being traced (anti-debug) while the VM itself is
+driven by internal <code>ptrace</code> calls, which is a contradiction you can exploit later.</p>
+<h2 id="decoding-the-transmission"><a class="wu-anchor" href="#decoding-the-transmission" aria-hidden="true">#</a>Decoding the transmission</h2>
+<p><code>transmission.wav</code> is 48 kHz mono 16-bit PCM. Laying out the header, the <code>data</code> chunk starts
+at a fixed offset and the real payload begins a little way in:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">filesize 5599724  data_off 36  nsamp 2799840  nblocks 23292</code></pre>
+      
+    </figure><p>Splitting the payload into blocks of 120 samples (2.5 ms) and, for each block, measuring the
+energy at four candidate frequencies -- 3, 5, 7 and 9 cycles per block -- gives a clean
+4-FSK scheme: each block resolves to one symbol in <code>{0,1,2,3}</code>, i.e. two bits.</p>
+<figure class="wu-code" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">freqs = [<span class="hljs-number">3</span>, <span class="hljs-number">5</span>, <span class="hljs-number">7</span>, <span class="hljs-number">9</span>]</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">mags = np.zeros((<span class="hljs-number">4</span>, NB))</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">for</span> k, f <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(freqs):</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    w = <span class="hljs-number">2</span>*np.pi*f/<span class="hljs-number">120.0</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    re = samples.dot(np.cos(w*n_idx))</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    im = samples.dot(np.sin(w*n_idx))</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    mags[k] = re*re + im*im       <span class="hljs-comment"># per-block energy at frequency f</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">sym = np.argmax(mags, axis=<span class="hljs-number">0</span>)     <span class="hljs-comment"># 4-FSK symbol per block</span></span></span></code></pre>
+      
+    </figure><p>The first sixteen symbols are the header:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">[0, 3, 0, 3, 0, 3, 1, 2, 2, 3, 2, 1, 0, 1, 1, 2]</code></pre>
+      
+    </figure><p>Packing two bits per symbol, the length field is <code>(pack(sym[12:16]) &lt;&lt; 8) | pack(sym[8:12])</code>
+= <code>0x16b9</code> = 5817. From symbol 16 onward each group of four symbols packs into one byte:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">length field: 0x16b9     (5817)
+prog len:     5819
+prog[:64]:    1df54d3f3eecad8697fb9fe80a544690aa3435ba24658d88ff23c606b18ce9bf...</code></pre>
+      
+    </figure><p>So the WAV is the VM bytecode, and 5817 bytes is 831 records of 7 bytes. The transmission
+is the program. (The name fits: the &quot;dead air&quot; between audio is carrying data.)</p>
+<p>I wrote this out once, to <code>/tmp/prog.bin</code>, and treated the 831-record buffer as the
+instruction stream from here on.</p>
+<h2 id="the-instruction-set"><a class="wu-anchor" href="#the-instruction-set" aria-hidden="true">#</a>The instruction set</h2>
+<p>The dispatcher is at <code>0x2180</code>, with a jump table at <code>0x3020</code>. Each record is seven bytes and
+decodes as:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">byte 0     op        (0..7)
+byte 1     stride    (the state offset the op acts on)
+byte 2     key
+bytes 3-4  ret       u16 LE   (branch target for op4)
+bytes 5-6  self      u16 LE   (== the record's own index, an integrity guard)</code></pre>
+      
+    </figure><p>The last field is the annoying part. For record <code>i</code>, the u16 at offset 5 equals <code>i</code>, and the
+dispatcher refuses any record whose <code>self</code> field does not match its own position. A naive
+linear walker that treats those two bytes as a branch target derails immediately, because
+they look like the most natural jump destination in the record but are in fact a
+self-consistency check. Only <code>op4</code> actually branches, and it uses <code>ret</code>.</p>
+<p>The handlers are:</p>
+<figure class="wu-code wu-code-output" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-text">op1  st[s] = SBOX[st[s]]                    GF(2^8) inverse-affine sbox
+op2  st[s] ^= rol8(st[s-1], 3) + key
+op3  st[s] ^= rol8(st[s+1], 5) + key
+op4  st[s] &amp; 1 ? next = ret : next = self    picks op5 vs op6 at the same stride
+op5  st[(s+1) % 44] ^= rol8(st[s], 3)
+op6  st[(s+1) % 44] += st[s]
+op7  st[44] |= (key ^ st[s])                 the check accumulator</code></pre>
+      
+    </figure><p>The S-box at <code>0x5080</code> is a standard GF(2^8) multiplicative inverse followed by an affine
+map; I confirmed a handful of entries byte-for-byte (<code>SBOX[0x41]=0x1c</code>, <code>[0x42]=0x2d</code>,
+<code>[0x43]=0x55</code>, <code>[0x44]=0xcf</code>) before trusting the reconstruction. The state buffer is 45
+bytes: 44 working bytes plus the accumulator at index 44. Every op touches either a single
+byte (<code>op1</code>, <code>op7</code>) or a neighbouring pair <code>(s, s+1)</code> (<code>op2</code>, <code>op3</code>, <code>op5</code>, <code>op6</code>).</p>
+<h2 id="three-engines-not-one"><a class="wu-anchor" href="#three-engines-not-one" aria-hidden="true">#</a>Three engines, not one</h2>
+<p>Here is where I lost time. The program is not executed by a single VM. The harness cycles
+through three engines, one record per step, and each engine is seeded differently:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-11" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-11"><code class="language-text">PARENT   0x97288c9a8dd9012e
+CHILD1   0x94d97728e57f8fad
+HANDLER  0xf7c7e8386cc9950d</code></pre>
+      
+    </figure><p>I had dumped a partial execution trace (233 instructions) that &quot;matched&quot; in some places and
+disagreed in others, and I kept trying to reconcile it against the bytecode. It never lined
+up cleanly, and I was chasing the wrong inconsistency: that trace captured only the
+PARENT-engine subset, roughly one third of the real run. Because the engines alternate, the
+partial trace was mixing steps from different seeds and no single VM interpretation could
+reproduce it. The full run is <code>3 x 233 = 699</code> steps, not 233.</p>
+<p>The program layout that finally made sense of the bytecode is three identical rounds of:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-12" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-12"><code class="language-text">[ sbox over all bytes ; op2 sweep s=1..43 ; op3 sweep s=42..0 ; op5/op6 mix sweep s=0..43 ]
+with K2 = [59, 145, 87] and K3 = [29, 166, 196]</code></pre>
+      
+    </figure><p>followed by the <code>op7</code> comparison.</p>
+<h2 id="getting-ground-truth-instead-of-guessing"><a class="wu-anchor" href="#getting-ground-truth-instead-of-guessing" aria-hidden="true">#</a>Getting ground truth instead of guessing</h2>
+<p>Rather than keep fitting formulas against a trace I did not trust, I made the binary tell me
+the truth. It drives itself through <code>ptrace</code>, so I interposed on that channel: an
+<code>LD_PRELOAD</code> shim wrapping <code>ptrace</code> logged <code>PTRACE_GETREGS</code>/<code>PTRACE_SETREGS</code> and, from the
+register block, <code>rip-1</code> as the incoming PC and the <code>SETREGS.rip</code> as the outgoing PC. That
+gives the real control-flow chain. Wrapping <code>process_vm_readv</code>/<code>process_vm_writev</code> at the
+same time dumped the memory the VM reads and writes at every step -- 466 dumps covering 233
+unique states for a 44-byte input, one full round of per-step ground truth.</p>
+<figure class="wu-code" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">c</span>
+        <button type="button" class="wu-copy" data-copy="#code-13" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-13"><code class="language-c"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-type">long</span> <span class="hljs-title function_">ptrace</span><span class="hljs-params">(<span class="hljs-type">int</span> request, <span class="hljs-type">pid_t</span> pid, <span class="hljs-type">void</span> *addr, <span class="hljs-type">void</span> *data)</span> {</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    <span class="hljs-keyword">if</span> (!real_ptrace) real_ptrace = dlsym(RTLD_NEXT, <span class="hljs-string">&quot;ptrace&quot;</span>);</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    <span class="hljs-type">long</span> r = real_ptrace(request, pid, addr, data);</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-keyword">if</span> (request == <span class="hljs-number">12</span> || request == <span class="hljs-number">13</span>) {          <span class="hljs-comment">/* GETREGS / SETREGS */</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">        <span class="hljs-type">unsigned</span> <span class="hljs-type">long</span> <span class="hljs-type">long</span> *regs = data;</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">        <span class="hljs-built_in">fprintf</span>(f, <span class="hljs-string">&quot;PTRACE %s rip=%#llx\n&quot;</span>, request==<span class="hljs-number">12</span>?<span class="hljs-string">&quot;GETREGS&quot;</span>:<span class="hljs-string">&quot;SETREGS&quot;</span>, regs[<span class="hljs-number">16</span>]);</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    }</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    <span class="hljs-keyword">return</span> r;</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">}</span></span></code></pre>
+      
+    </figure><p>With exact before/after states per step, the op semantics were mechanical to lock down: I
+matched each observed two-byte delta against the candidate formula and the reconstructions
+clicked immediately. A faithful simulator then reproduced all 699 steps of the PC chain
+exactly for the PARENT-seeded run, which is the check that the model was right. If your
+simulator reproduces the register chain step for step, the semantics are correct; there is
+no ambiguity left to argue about.</p>
+<h2 id="the-check"><a class="wu-anchor" href="#the-check" aria-hidden="true">#</a>The check</h2>
+<p>The pass/fail decision is at <code>0x1f4c</code>:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">asm</span>
+        <button type="button" class="wu-copy" data-copy="#code-14" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-14"><code class="language-asm"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">movzx</span> <span class="hljs-built_in">ebp</span>, <span class="hljs-built_in">byte</span> [<span class="hljs-built_in">rsp</span>+<span class="hljs-number">0x2ac</span>]    <span class="hljs-comment">; state[44]</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">test</span>  <span class="hljs-built_in">ebp</span>, <span class="hljs-built_in">ebp</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">je</span>    Correct                  <span class="hljs-comment">; state[44] == 0 -&gt; Correct</span></span></span></code></pre>
+      
+    </figure><p>Only <code>op7</code> writes byte 44, and it ORs in <code>key ^ st[stride]</code>. So passing means that for every
+<code>op7</code>, <code>st[stride] == key</code>, and byte 44 stays zero. There are 44 <code>op7</code> ops with strides
+0 through 43, so they define a full 44-byte TARGET state: the state the VM must hold at the
+comparison.</p>
+<h2 id="inverting"><a class="wu-anchor" href="#inverting" aria-hidden="true">#</a>Inverting</h2>
+<p>Every operation in the set is invertible: the S-box is a bijection, add/ror/xor are
+invertible, and the branch (<code>op4</code>) depends on a byte the earlier ops set deterministically.
+The three rounds and the key schedule (<code>K2</code>, <code>K3</code>) are known. So instead of searching for
+the input, I ran the program backwards from the TARGET state through the three rounds to
+recover the pre-image, then checked it forward:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-15" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-15"><code class="language-text">fwd(recovered) == TARGET         (round-trip holds)
+state[44]      == 0              (check passes)
+./deadair &lt; recovered            prints &quot;Correct&quot;</code></pre>
+      
+    </figure><p>The recovered input is exactly 44 bytes, which matches the VM&#39;s working-state length.</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-16" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-16"><code class="language-text">$ printf '%s' 'bi0sCTF{…}' | ./deadair
+Correct</code></pre>
+      
+    </figure><h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-17" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-17"><code class="language-text">bi0sCTF{…}</code></pre>
+      
+    </figure><p>The flag is literally the 44-byte input the VM accepts; the description&#39;s &quot;make no mistakes&quot;
+is a hint about the check, where any single wrong byte in the inverted walk leaves the
+accumulator non-zero.</p>
+<h2 id="notes"><a class="wu-anchor" href="#notes" aria-hidden="true">#</a>Notes</h2>
+<ul>
+<li>The KRYPTONITE banner is a decoy, but the binary really does have an anti-debug check
+(<code>/proc/self/status</code>, <code>TracerPid:</code>) alongside its internal <code>ptrace</code> self-stepping. The two
+coexist; the internal stepping is exactly what made the interposition trick work, because
+the binary hands you its own register traffic.</li>
+<li><code>self == i</code> in every record is an integrity guard disguised as a branch-like field. Six of
+the seven opcodes do not branch at all, so treating byte 5/6 as a control-flow target is the
+natural mistake and produces a hopelessly tangled disassembly.</li>
+<li>The partial 233-step trace I started with was a red herring because it was one engine out
+of three, not a full round. The 699-step chain is the ground truth.</li>
+<li><code>transmission.wav</code> carries only the program. It is not needed as a second stego layer; the
+VM check alone determines the input. The sub-2.5 ms symbol grid does leave room for a
+length/flag layer, but nothing in the solve depended on one.</li>
+</ul>
+<h2 id="captured-artifacts"><a class="wu-anchor" href="#captured-artifacts" aria-hidden="true">#</a>Captured artifacts</h2>
+<p>The VM instruction stream is not in the binary; it is modulated into this WAV and has to be demodulated out.</p>
+<p><a href="../images/writeups/bi0s-dead-air-transmission.wav">Download the recording (<code>bi0s-dead-air-transmission.wav</code>)</a></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>bi0sCTF{Y0u_hav3_re4ch3d_y0ur_s3ss1on_l1m1t}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">bi0sCTF{Y0u_hav3_re4ch3d_y0ur_s3ss1on_l1m1t}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="brainfork.html"><span class="wt">Brainfork</span><span class="ws">custom Brainfuck-style VM</span><span class="wb">output.txt is a program for a custom token VM; reconstructing the interpreter shows the flag is baked into the tape and emitted by set-then-emit pairs.</span><span class="wm">Rev, h4ckc0n 2026</span></a></li>
+            <li><a href="strings-attached.html"><span class="wt">Strings Attached</span><span class="ws">hardcoded password, found by strings</span><span class="wb">A ticket-booth binary's password is a literal string compiled straight into .rodata.</span><span class="wm">Rev, L3m0n CTF 2026</span></a></li>
+            <li><a href="treat-dispenser.html"><span class="wt">Treat Dispenser</span><span class="ws">Unlock key in an embedded service log</span><span class="wb">strings leaks a maintenance log that names the keypad key, KEY=6767. The menu accepts any number as a keypad entry, so typing 6767 drops the full-size bar with the flag.</span><span class="wm">Rev, October 2026 SkillBit Flash CTF</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from bi0sCTF 2026">
+          <a href="chronos.html"><span>Previous</span><b>Chronos</b></a>
+          <a href="dream-away.html"><span>Next</span><b>dream away</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#what-shipped-and-first-look">What shipped, and first look</a></li>
+            <li><a href="#decoding-the-transmission">Decoding the transmission</a></li>
+            <li><a href="#the-instruction-set">The instruction set</a></li>
+            <li><a href="#three-engines-not-one">Three engines, not one</a></li>
+            <li><a href="#getting-ground-truth-instead-of-guessing">Getting ground truth instead of guessing</a></li>
+            <li><a href="#the-check">The check</a></li>
+            <li><a href="#inverting">Inverting</a></li>
+            <li><a href="#notes">Notes</a></li>
+            <li><a href="#captured-artifacts">Captured artifacts</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

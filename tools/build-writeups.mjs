@@ -54,7 +54,7 @@ const jsTags = (prefix, extra = []) =>
 
 const catName = {
   ai: 'AI', pwn: 'Pwn', rev: 'Rev', crypto: 'Crypto', misc: 'Misc', web: 'Web', forensics: 'Forensics', osint: 'OSINT',
-  blockchain: 'Blockchain', ad: 'AD',
+  blockchain: 'Blockchain', ad: 'AD', android: 'Android', hardware: 'Hardware', dfir: 'DFIR',
 };
 const catLabel = (k) => catName[k] || k;
 const plural = (n, word) => `${n} ${n === 1 ? word : `${word}s`}`;

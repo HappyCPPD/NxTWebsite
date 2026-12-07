@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chronos · bi0sCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="A Chaquopy app that ships its logic as Python. Five chained stages: brute a six-rune state machine to a unique 12-hex input, a native KDF in libchronos.so, a Java HMAC+HKDF schedule that unwraps an AES-GCM blob, an SQLCipher database the blob unlocks, and a small bytecode VM back in the .so that prints the flag." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/chronos.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Chronos · bi0sCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="A Chaquopy app that ships its logic as Python. Five chained stages: brute a six-rune state machine to a unique 12-hex input, a native KDF in libchronos.so, a Java HMAC+HKDF schedule that unwraps an AES-GCM blob, an SQLCipher database the blob unlocks, and a small bytecode VM back in the .so that prints the flag.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/chronos.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Chronos</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Chronos</h1>
+        <p class="wu-deck">A five-stage Chaquopy grimoire: runes, native KDF, SQLCipher and a VM</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Android</dd></div>
+          <div><dt>Difficulty</dt><dd>Easy for us<span class="meta" title="Long but linear chain; each stage (rune brute-force, native KDF, Java HKDF, SQLCipher, bytecode VM) is standard once identified, and Chaquopy ships the Python in the clear.">Rated by team</span></dd></div>
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>A forbidden grimoire hides inside this app, and time has sealed it. Six runes wake what is sleeping. Find them, and read what the grimoire holds.</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>Abhijith P</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>chronos.apk</code></li></ul></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>A Chaquopy app that ships its logic as Python. Five chained stages: brute a six-rune state machine to a unique 12-hex input, a native KDF in libchronos.so, a Java HMAC+HKDF schedule that unwraps an AES-GCM blob, an SQLCipher database the blob unlocks, and a small bytecode VM back in the .so that prints the flag.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route" style="--n:7">
+          <li><a class="stop" href="#recon" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Recon</span></a></li>
+          <li><a class="stop" href="#step-1-the-six-rune-state-machine" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Step 1 — the six-rune state machine</span></a></li>
+          <li><a class="stop" href="#step-2-the-native-material" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Step 2 — the native material</span></a></li>
+          <li><a class="stop" href="#step-3-the-java-key-schedule" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Step 3 — the Java key schedule</span></a></li>
+          <li><a class="stop" href="#step-4-the-sqlcipher-database" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Step 4 — the SQLCipher database</span></a></li>
+          <li><a class="stop" href="#step-5-the-bytecode-vm" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Step 5 — the bytecode VM</span></a></li>
+          <li><a class="stop" href="#negative-controls" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">7</text></svg><span class="lbl">Negative controls</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p><code>Chronos</code> is an Android app built with Chaquopy, so most of the logic is Python shipped inside
+the APK rather than Java. The chain has five stages, and each one is a different flavour of
+puzzle: a six-rune state machine written in Python that has to be brute-forced to a unique
+12-hex-character input, a native key-derivation routine in <code>libchronos.so</code>, a Java key schedule
+(HMAC plus a hand-rolled HKDF stretch) that unwraps an AES-GCM blob, an SQLCipher database that
+the plaintext of that blob unlocks, and finally a small bytecode VM back in <code>libchronos.so</code> that
+turns the database contents into the flag. Nothing requires a device or an emulator; the whole
+thing can be run on the host once the native library&#39;s bionic-only linkage is worked around.</p>
+<p>The decoys are the point of the database stage: the SQLCipher file contains <code>runes</code>, <code>spells</code> and
+<code>time_records</code> tables, and a second <code>mirror</code> ward next to the real <code>arcane</code> one, none of which
+the app ever reads. The app reads exactly two things out of that database: <code>scrolls.glyphs</code>
+where <code>ward=&#39;arcane&#39;</code>, and <code>relics.essence</code> where <code>id=1</code>.</p>
+<h2 id="recon"><a class="wu-anchor" href="#recon" aria-hidden="true">#</a>Recon</h2>
+<p>The APK is ~47 MB and its interesting content is not in the dex:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">assets/chaquopy/app.imy       &lt;- zipped Python: chronos_engine.py (the rune state machine)
+assets/grimoire.enc           &lt;- 60-byte AES-GCM blob
+assets/grimoire.db            &lt;- SQLCipher database (24 KiB)
+lib/arm64-v8a/libchronos.so   &lt;- native: deriveMaterial + runVm
+lib/arm64-v8a/libsqlcipher.so</code></pre>
+      
+    </figure><p>jadx (with <code>--no-res</code>) gives five app classes: <code>MainActivity</code>, <code>ChronosActivity</code>, <code>NativeBridge</code>,
+<code>Assets</code>, <code>Sigil</code>. <code>ChronosActivity.work()</code> is the whole challenge written out as a recipe:</p>
+<figure class="wu-code wu-code-output" data-lines="14">
+      <figcaption>
+        
+        <span class="wu-code-lang">java</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-java">PyObject r = Python.getInstance().getModule(&quot;chronos_engine&quot;).callAttr(&quot;recover&quot;, input);
+String[] p = r.toString().split(&quot;:&quot;);          // &quot;state:chronicle:seed&quot;, all hex
+byte[] st = Sigil.decode(p[0]);
+byte[] ch = Sigil.decode(p[1]);
+byte[] sd = Sigil.decode(p[2]);
+byte[] m   = NativeBridge.deriveMaterial(st);
+byte[] tag = Sigil.bind(Sigil.INK, m);
+byte[] k   = Sigil.stretch(concat(m, tag), ch, Sigil.MARK, 32);
+byte[] pw  = Sigil.open(k, Assets.read(this, &quot;grimoire.enc&quot;), Sigil.SEAL);
+// SQLCipher(grimoire.db, pw):
+//   prog = SELECT glyphs  FROM scrolls WHERE ward='arcane' ORDER BY page
+//   blob = SELECT essence FROM relics  WHERE id=1
+byte[] out = NativeBridge.runVm(sd, m, prog, blob);
+return new String(out, StandardCharsets.UTF_8);</code></pre>
+      
+    </figure><p><code>MainActivity</code> is a red herring: it counts taps on an &quot;archive&quot; button and swaps between two
+strings. Nothing there matters.</p>
+<h2 id="step-1-the-six-rune-state-machine"><a class="wu-anchor" href="#step-1-the-six-rune-state-machine" aria-hidden="true">#</a>Step 1 — the six-rune state machine</h2>
+<p><code>assets/chaquopy/app.imy</code> is a zip containing a single module, <code>chronos_engine.py</code>. The
+<code>recover()</code> entry point feeds the input (hex, so twelve characters = &quot;six runes&quot;) through a
+six-stage 32-bit state machine. Each stage mixes in one rune byte and then checks 16 bits of the
+resulting state against a target:</p>
+<figure class="wu-code" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">_M, _INIT = <span class="hljs-number">0xFFFFFFFF</span>, <span class="hljs-number">0x43524E53</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">_ST = [(<span class="hljs-number">3096507783</span>, <span class="hljs-number">24</span>, <span class="hljs-number">14</span>, <span class="hljs-number">55630</span>), (<span class="hljs-number">4209941527</span>, <span class="hljs-number">25</span>, <span class="hljs-number">13</span>, <span class="hljs-number">61631</span>), (<span class="hljs-number">3799989677</span>, <span class="hljs-number">5</span>, <span class="hljs-number">8</span>, <span class="hljs-number">11345</span>),</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">       (<span class="hljs-number">2990314313</span>, <span class="hljs-number">11</span>, <span class="hljs-number">4</span>, <span class="hljs-number">57299</span>), (<span class="hljs-number">1819402633</span>, <span class="hljs-number">24</span>, <span class="hljs-number">7</span>, <span class="hljs-number">7844</span>), (<span class="hljs-number">3768532149</span>, <span class="hljs-number">19</span>, <span class="hljs-number">4</span>, <span class="hljs-number">38116</span>)]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">_step</span>(<span class="hljs-params">s, rune, i, k, r</span>):</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    x = (s ^ (((rune + <span class="hljs-number">1</span>) * k) &amp; _M)) &amp; _M</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    x = _rotl(x, r)</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    x = (x * <span class="hljs-number">0x9E3779B1</span> + i + <span class="hljs-number">1</span>) &amp; _M</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    <span class="hljs-keyword">return</span> x ^ (x &gt;&gt; <span class="hljs-number">15</span>)</span></span></code></pre>
+      
+    </figure><p>The check is <code>((s &gt;&gt; sh) &amp; 0xFFFF) == t</code>, so each stage filters 256 candidates down to roughly
+one. That makes the naive 256^6 search unnecessary: a depth-first walk that only descends on
+candidates that satisfy the current stage&#39;s 16-bit check prunes almost everything immediately.
+Running it gives a single solution:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">solutions: 1
+runes: e273b2eb915c state: 6ea94e4b chronicle: 125ff02c36735109d5d1bf46735e78b1 seed: e2d864e7</code></pre>
+      
+    </figure><p>The three outputs are the state after the sixth rune, a &quot;chronicle&quot; digest
+<code>SHA256(b&quot;CHRONOS|&quot; + runes + state)[:16]</code>, and a 4-byte seed
+<code>SHA256(chronicle + b&quot;opmap&quot;)[:4]</code>. The uniqueness matters: if the search had produced several
+solutions, the rest of the chain would have to be tried against each.</p>
+<h2 id="step-2-the-native-material"><a class="wu-anchor" href="#step-2-the-native-material" aria-hidden="true">#</a>Step 2 — the native material</h2>
+<p><code>libchronos.so</code> exports two plain-C entry points next to the JNI wrappers:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">0000000000000e80 T chronos_derive_material
+0000000000001338 T chronos_run_vm
+000000000000178c T Java_com_example_chronos_NativeBridge_deriveMaterial
+0000000000001868 T Java_com_example_chronos_NativeBridge_runVm</code></pre>
+      
+    </figure><p><code>chronos_derive_material(state[4], out[16])</code> turns the 4-byte state into 16 bytes of material
+<code>m</code>. For state <code>6ea94e4b</code> that is <code>89015210f016b8c97067def18d89af3c</code>.</p>
+<p>Getting to call it is the fiddly part. The library is built for Android (bionic), so on a glibc
+host <code>dlopen</code> fails on the versioned symbol <code>LIBC</code>. The dynamic section&#39;s
+<code>DT_VERSYM</code> / <code>DT_VERNEED</code> / <code>DT_VERNEEDNUM</code> tags are the last entries in the file, so they can be
+zeroed without disturbing anything before them, and a small directory of <code>libc.so -&gt; libc.so.6</code>
+style symlinks satisfies the sonames. After that the exported functions are directly callable
+through <code>ctypes</code>.</p>
+<h2 id="step-3-the-java-key-schedule"><a class="wu-anchor" href="#step-3-the-java-key-schedule" aria-hidden="true">#</a>Step 3 — the Java key schedule</h2>
+<p><code>Sigil</code> is a compact hand-rolled construction. Two HMAC-SHA256 primitives, a single-block
+HKDF-Expand, and AES-256-GCM:</p>
+<figure class="wu-code wu-code-output" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">java</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-java">static byte[] bind(byte[] k, byte[] m) {          // HMAC(key=k, msg=m)
+    Mac mac = Mac.getInstance(&quot;HmacSHA256&quot;);
+    mac.init(new SecretKeySpec(k, &quot;HmacSHA256&quot;));
+    return mac.doFinal(m);
+}
+static byte[] stretch(byte[] ikm, byte[] salt, byte[] label, int n) {
+    byte[] prk = bind(salt, ikm);                 // extract
+    // then expand: block = HMAC(prk, prev || label || counter)
+}</code></pre>
+      
+    </figure><p>with the constants <code>INK = &quot;julius-novachrono-grimoire-seal&quot;</code>, <code>MARK = &quot;chronos/grimoire/v1&quot;</code>,
+<code>SEAL = &quot;CHRONOS1&quot;</code>. The chain in <code>work()</code> is:</p>
+<ol>
+<li><code>tag = bind(INK, m)</code>: HMAC with <code>INK</code> as the <em>key</em> and the material as the message.</li>
+<li><code>k = stretch(m || tag, chronicle, MARK, 32)</code>.</li>
+<li><code>pw = open(k, grimoire.enc, aad=SEAL)</code>: AES-GCM, 12-byte nonce prefix, <code>SEAL</code> as AAD.</li>
+</ol>
+<p>This is where the first real dead end lives. I initially wrote <code>tag</code> as <code>HMAC(key = k, msg = m)</code>
+instead of <code>HMAC(key = INK, msg = m)</code>. The arguments of <code>bind</code> are <code>(k, m)</code>, and it is easy to
+read the first parameter as &quot;the key we are deriving&quot; rather than &quot;the fixed ink&quot;. With the
+arguments swapped the AES-GCM tag fails to verify and nothing downstream opens. The correct run
+gives:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">material m   : 89015210f016b8c97067def18d89af3c
+AES-GCM key k: 4f6cc9c1cc98904ef68209f494a39132cbbcce793f9e249ad8474603a31e905b
+SQLCipher pw : 8d4e985d0f97664c44cb9fd7ae2aaeaf</code></pre>
+      
+    </figure><p>The GCM tag verifying is itself the proof that the whole key schedule is right: there is no
+partial credit on an AEAD, and a single wrong byte anywhere in <code>m</code>, <code>chronicle</code> or the label
+makes <code>open</code> throw.</p>
+<h2 id="step-4-the-sqlcipher-database"><a class="wu-anchor" href="#step-4-the-sqlcipher-database" aria-hidden="true">#</a>Step 4 — the SQLCipher database</h2>
+<p><code>grimoire.db</code> is SQLCipher 4 with its defaults (PBKDF2-HMAC-SHA512, 256000 iterations, 4096-byte
+pages, HMAC-SHA512). <code>PRAGMA key = &#39;&lt;passphrase&gt;&#39;</code> where the passphrase is the ASCII hex string
+<code>8d4e985d0f97664c44cb9fd7ae2aaeaf</code>; note it is the <em>hex text</em>, not the raw 16 bytes, because
+<code>work()</code> does <code>new String(pw, UTF_8)</code>.</p>
+<p>The database is mostly decoy:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-text">runes        : 8 rows  (Chronos, Aeon, Kairos, Epoch, Sigil, Nyx, Hora, Tempus)
+spells       : 4 rows  (Time Stop, Rewind, Fast Forward, Echo Past)
+time_records : 3 rows  (Clover Kingdom, Elf Tragedy, Spade Raid)
+scrolls      : 46 rows: 23 pages x ward in {'arcane','mirror'}, 16 bytes each (last page 8)
+relics       : 1 row   ('seal', 32 bytes)</code></pre>
+      
+    </figure><p>The app never touches <code>runes</code>, <code>spells</code> or <code>time_records</code>, and it reads only <code>ward=&#39;arcane&#39;</code>,
+not the parallel <code>mirror</code> rows that sit at the same page numbers. <code>PRAGMA cipher_integrity_check</code>
+returns clean, which confirms the key. Reading the two real blobs:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">prog = 360 bytes  (23 arcane pages: 22 x 16 + 8)
+blob = 32 bytes   46f89121b55395bea9a0d168152f638ed94a624504c54be2fd446362ef4acf50</code></pre>
+      
+    </figure><h2 id="step-5-the-bytecode-vm"><a class="wu-anchor" href="#step-5-the-bytecode-vm" aria-hidden="true">#</a>Step 5 — the bytecode VM</h2>
+<p><code>chronos_run_vm(sd, m, prog, prog_len, blob, blob_len)</code> runs <code>prog</code> as a small bytecode program
+with <code>blob</code> as an in-place working buffer, using the 4-byte <code>sd</code> seed and the 16-byte <code>m</code>. The
+flag appears in the buffer when it is called with the right seed and material:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-text">[*] vm ret       : 1436
+[+] FLAG         : bi0s{…}</code></pre>
+      
+    </figure><p>The whole chain runs offline in about a second; there is no server and no per-instance state.</p>
+<h2 id="negative-controls"><a class="wu-anchor" href="#negative-controls" aria-hidden="true">#</a>Negative controls</h2>
+<p>An AEAD that opens is strong evidence, but the VM result needs its own control, because a VM that
+writes &quot;something&quot; is not the same as a VM that writes the flag. Two variants both fail:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-11" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-11"><code class="language-text">[-] ctrl(wrong sd): b'F\xf8\x91!\xb5S\x95\xbe\xa9\xa0\xd1h\x15/c\x8e\xd9JbE\x04\xc5K\xe2\xfdDcb\xefJ\xcfP...'
+[-] ctrl(wrong m) : b'\xbc\x8e\x0c\x94\t\x1a\x81\x0e];}\x1c#\ryvq\xf6KP~;J\x9e\x8f\xd1~...'</code></pre>
+      
+    </figure><p>With the seed XORed with <code>0xff</code>, the VM writes nothing at all and the buffer is left as the
+untouched <code>relics.essence</code> blob, which is why the first control still starts with <code>46f89121</code>.
+With the material XORed, it writes deterministic garbage. Neither is the flag, and corrupting the
+program&#39;s first byte also stops it. A wrong SQLCipher passphrase is rejected by the HMAC check,
+as expected.</p>
+<p>One observation, not a defect: the VM does not read the final byte of <code>prog</code>. Truncating 360
+bytes to 359 still yields the flag, so the last byte of the last arcane page is padding.</p>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li>The <code>bind(k, m)</code> argument order in <code>Sigil</code> cost the most time. <code>bind</code> is
+<code>HMAC(key = first_arg, msg = second_arg)</code>, and <code>tag = bind(INK, m)</code> means the <em>ink</em> is the key.
+Getting this backwards does not fail loudly; it just makes the GCM open throw with no hint
+about which of the three inputs to <code>stretch</code> is wrong.</li>
+<li>The bionic/glibc mismatch is a real blocker, not a nuisance: without zeroing the version-need
+dynamic tags the library will not <code>dlopen</code> at all. Since those tags are the last entries in the
+dynamic section, the patch is safe.</li>
+<li>The database is loaded with decoys by design. If you enumerate tables you will find three
+plausible-looking ones (<code>runes</code>, <code>spells</code>, <code>time_records</code>) that the app never queries, plus a
+<code>mirror</code> ward parallel to every <code>arcane</code> page. Only <code>scrolls.arcane</code> and <code>relics.id=1</code> are read.</li>
+<li>The passphrase is used as its hex text, not as raw bytes. Decoding it first gives a key that
+SQLCipher rejects.</li>
+<li><code>MainActivity</code>&#39;s tap counter is a decoy; <code>ChronosActivity</code> is the real entry point.</li>
+<li>The rune sequence has exactly one solution, so there is no ambiguity to resolve downstream,
+but that is worth checking rather than assuming, since a second solution would mean trying the
+rest of the chain against each.</li>
+<li>The platform&#39;s own difficulty field for this challenge is &quot;Unrated&quot;; <code>difficulty: 1</code> is the
+points-derived house convention.</li>
+</ul>
+<h2 id="artifacts-in-this-folder"><a class="wu-anchor" href="#artifacts-in-this-folder" aria-hidden="true">#</a>Artifacts in this folder</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>work/solve_all.py</code></td>
+<td>One-shot end-to-end solve: brute force, native calls, key schedule, SQLCipher, VM</td>
+</tr>
+<tr>
+<td><code>work/chronos_engine.py</code></td>
+<td>The shipped Python rune state machine (extracted from <code>app.imy</code>)</td>
+</tr>
+<tr>
+<td><code>work/solve_engine.py</code></td>
+<td>Standalone brute force of the six runes</td>
+</tr>
+<tr>
+<td><code>work/stage1.py</code></td>
+<td>Standalone key-schedule step: <code>derive_material</code> then HMAC/HKDF then GCM</td>
+</tr>
+<tr>
+<td><code>work/dbread.py</code>, <code>work/dbdump.py</code></td>
+<td>SQLCipher reads (schema, decoy tables, blob extraction)</td>
+</tr>
+<tr>
+<td><code>work/runvm.py</code></td>
+<td>Minimal direct call of <code>chronos_run_vm</code></td>
+</tr>
+<tr>
+<td><code>work/verify_chronos.py</code></td>
+<td>Independent re-derivation of every intermediate value and the controls</td>
+</tr>
+<tr>
+<td><code>work/flag.SOLVED.txt</code></td>
+<td>The flag, exact bytes</td>
+</tr>
+<tr>
+<td><code>work/prog.bin</code>, <code>work/blob.bin</code></td>
+<td>The 360-byte program and 32-byte blob read from the database</td>
+</tr>
+<tr>
+<td><code>work/ex/</code></td>
+<td>Unpacked APK (dex, assets, native libs)</td>
+</tr>
+<tr>
+<td><code>work/jadx/</code></td>
+<td>Decompiled Java</td>
+</tr>
+<tr>
+<td><code>chall-info.txt</code>, <code>challenge.json</code></td>
+<td>Platform metadata</td>
+</tr>
+</tbody></table>
+<p><em>Not copied here: <code>chronos.apk</code> (47 MB) and the full jadx output tree live in place under the
+challenge directory.</em></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>bi0s{CL0V3R_t1m3_st0ps_4_n0_0n3}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">bi0s{CL0V3R_t1m3_st0ps_4_n0_0n3}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="blinds.html"><span class="wt">Blinds</span><span class="ws">Two lying layers: a Java decoy and a PLT-hooked native check</span><span class="wb">Both verification layers lie. JNI_OnLoad PLT-hooks srand/rand/memcmp so they only misbehave on a magic seed, and a Frida gadget swaps the Java shuffle for the real one. The flag is split across the Java and native layers and only appears when you take the hooked path in both.</span><span class="wm">Android, bi0sCTF 2026</span></a></li>
+            <li><a href="hidden-in-plain-sight.html"><span class="wt">Hidden In Plain Sight</span><span class="ws">connect-the-dots letters</span><span class="wb">A pseudo-Sudoku grid is really nine connect-the-dots capitals whose diagonal strokes are gated by three red dots, spelling 'fediverse'.</span><span class="wm">Misc, h4ckc0n 2026</span></a></li>
+            <li><a href="roof-of-africa.html"><span class="wt">Roof of Africa</span><span class="ws">steghide keyed by Kilimanjaro</span><span class="wb">The hint points to the mountain's most famous number. Kilimanjaro's height, 5895, is the steghide passphrase.</span><span class="wm">Forensics, HICyberCon CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from bi0sCTF 2026">
+          <a href="blinds.html"><span>Previous</span><b>Blinds</b></a>
+          <a href="dead-air-bi0s.html"><span>Next</span><b>Dead Air</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#recon">Recon</a></li>
+            <li><a href="#step-1-the-six-rune-state-machine">Step 1 — the six-rune state machine</a></li>
+            <li><a href="#step-2-the-native-material">Step 2 — the native material</a></li>
+            <li><a href="#step-3-the-java-key-schedule">Step 3 — the Java key schedule</a></li>
+            <li><a href="#step-4-the-sqlcipher-database">Step 4 — the SQLCipher database</a></li>
+            <li><a href="#step-5-the-bytecode-vm">Step 5 — the bytecode VM</a></li>
+            <li><a href="#negative-controls">Negative controls</a></li>
+            <li><a href="#notes-pitfalls">Notes / Pitfalls</a></li>
+            <li><a href="#artifacts-in-this-folder">Artifacts in this folder</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>frostyy · bi0sCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="As the FROST2 signing leader with fewer than a threshold of compromised shares, you still control the challenge and binding values. Combining one honest partial signature with the compromised shares lets the malicious leader assemble a full, valid FROST2 signature, verified by g^z == R * pk^c." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/frostyy.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="frostyy · bi0sCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="As the FROST2 signing leader with fewer than a threshold of compromised shares, you still control the challenge and binding values. Combining one honest partial signature with the compromised shares lets the malicious leader assemble a full, valid FROST2 signature, verified by g^z == R * pk^c.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/frostyy.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>frostyy</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>frostyy</h1>
+        <p class="wu-deck">A malicious FROST2 leader forges a full signature below threshold</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          <div><dt>Difficulty</dt><dd>Medium for us<span class="meta" title="Needs understanding where FROST2's security assumes an honest leader; given fewer than threshold compromised shares plus one honest partial, the leader can still assemble a valid signature.">Rated by team</span></dd></div>
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>Can you forge a FROST2 signature as a malicious leader with a few (&lt; threshold) compromised parties?</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>4nk1th</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>chall.zip</code></li></ul></dd></div><div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>As the FROST2 signing leader with fewer than a threshold of compromised shares, you still control the challenge and binding values. Combining one honest partial signature with the compromised shares lets the malicious leader assemble a full, valid FROST2 signature, verified by g^z == R * pk^c.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#recon" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Recon</span></a></li>
+          <li><a class="stop" href="#the-vulnerability" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The vulnerability</span></a></li>
+          <li><a class="stop" href="#the-exploit" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The exploit</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The service is FROST2 threshold Schnorr over a 2048-bit safe-prime group (n = 4,
+threshold = 3, trusted-dealer keys). You play the malicious leader: two of the four parties
+are compromised and you know their shares, and you get to talk to one honest signer. The
+service fixes the signing set to two honest parties plus one corrupt party, hands you two
+nonce-commitment tokens at most, allows exactly one partial-signature request (always on the
+first honest party) and then takes a free-form <code>(R, z)</code> signature to verify.</p>
+<p>The bug is that FROST2 uses a <strong>single</strong> binding factor <code>d = H1(vk, request_bytes)</code> shared
+by every signer in the request, and the pre-processing tokens are not authenticated — you
+get to choose the corrupt party&#39;s <code>(R_c, S_c)</code> freely. With a shared exponent, one party&#39;s
+nonce contribution can be made to cancel another&#39;s exactly. That alone is not a forgery: it
+collapses the group commitment to a single honest nonce and leaves you needing the honest
+party&#39;s secret. The step that finishes it is to stop trying to recover that secret. Choose
+the <em>final</em> signer set to be the honest signer plus <strong>both</strong> compromised parties, so the
+unknown honest share appears only once, in the honest partial you are handed, scaled by a
+ratio <code>rho</code> you pick. Multiply the partial by <code>rho</code>, add the two known corrupt shares with
+their Lagrange coefficients, and you land on <code>z* = dlog(R) + c*sk</code>. This is the TS-UF-3
+forgery of Bellare et al. against FROST-without-token-authentication; no discrete log, no
+lattice, a handful of modular multiplications.</p>
+<h2 id="recon"><a class="wu-anchor" href="#recon" aria-hidden="true">#</a>Recon</h2>
+<p><code>src/frost2.py</code> is the scheme and <code>src/challenge.py</code> is the service loop. It prints the
+group public key, a fixed 20-byte message, which two parties are honest, which two are
+compromised, the two compromised shares <code>x_c</code> in hex, and the fixed signing set:</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">frost = FROST2(n=<span class="hljs-number">4</span>, threshold=<span class="hljs-number">3</span>)</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">honest  = secrets.SystemRandom().sample(<span class="hljs-built_in">range</span>(<span class="hljs-number">1</span>, <span class="hljs-number">5</span>), <span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">corrupt = [i <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">1</span>, <span class="hljs-number">5</span>) <span class="hljs-keyword">if</span> i <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> honest]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">h0, h1 = honest</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">c0, c1 = corrupt</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">signers = <span class="hljs-built_in">tuple</span>(<span class="hljs-built_in">sorted</span>((h0, h1, c0)))     <span class="hljs-comment"># two honest + one corrupt, fixed</span></span></span></code></pre>
+      
+    </figure><p>So the signing set has exactly one compromised member, and the other compromised share is
+outside it. Both are handed to you.</p>
+<p>The interaction limits are what make it a puzzle. From the menu loop:</p>
+<ul>
+<li><strong>PPO</strong> (<code>1</code>) issues a nonce token for an honest party, but <code>ppo_used</code> means each honest
+party can be asked exactly once, so you can hold at most two tokens — necessarily <code>T_h0</code>
+and <code>T_h1</code>, the two honest parties&#39; tokens.</li>
+<li><strong>PSignO</strong> (<code>2</code>) is gated by <code>signing_used</code>, so it runs <strong>once</strong> in total, and it always
+signs <code>h0</code>: <code>partial = frost.PSignO(h0, request)</code>.</li>
+<li><strong>Submit</strong> (<code>3</code>) is free-form: you supply <code>(R, z)</code> and it is accepted if <code>verify</code> passes
+<strong>and</strong> the attempt is not &quot;trivial&quot;.</li>
+</ul>
+<p>The trivial check decides whether a failed attempt is even worth anything:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">S2 = {h0}</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">S3 = {i <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> honest <span class="hljs-keyword">if</span> i <span class="hljs-keyword">in</span> signers <span class="hljs-keyword">and</span> request[<span class="hljs-string">&quot;tokens&quot;</span>][i] <span class="hljs-keyword">in</span> issued[i]}</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">...</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">trivial = old_message == message <span class="hljs-keyword">and</span> <span class="hljs-built_in">len</span>(S2) &gt;= h <span class="hljs-keyword">and</span> S2 == S3</span></span></code></pre>
+      
+    </figure><p><code>S3</code> is the set of honest parties whose <em>real</em> token you actually used. So to be
+non-trivial you need both real honest tokens in the request — i.e. <code>S3 = {h0, h1}</code> while
+<code>S2 = {h0}</code>. That rules out any &quot;just ask for one token and forge around it&quot; shortcut and
+tells you the intended path uses both honest tokens.</p>
+<p>The signing core:</p>
+<figure class="wu-code" data-lines="17">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">_signing_parameters</span>(<span class="hljs-params">self, request</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    vk = <span class="hljs-variable language_">self</span>.public_key.to_bytes(<span class="hljs-variable language_">self</span>.ELEMENT_BYTES, <span class="hljs-string">&quot;big&quot;</span>)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    d = <span class="hljs-variable language_">self</span>._hash_to_scalar(<span class="hljs-string">b&quot;FROST2-H1-v1&quot;</span>, vk, <span class="hljs-variable language_">self</span>._request_bytes(request))</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    R = <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> request[<span class="hljs-string">&quot;signers&quot;</span>]:</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">        R_i, S_i = request[<span class="hljs-string">&quot;tokens&quot;</span>][i]</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">        R = R * R_i * <span class="hljs-built_in">pow</span>(S_i, d, <span class="hljs-variable language_">self</span>.MODULUS) % <span class="hljs-variable language_">self</span>.MODULUS</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    c = <span class="hljs-variable language_">self</span>._hash_to_scalar(<span class="hljs-string">b&quot;FROST2-H2-v1&quot;</span>, vk, request[<span class="hljs-string">&quot;message&quot;</span>], R.to_bytes(<span class="hljs-variable language_">self</span>.ELEMENT_BYTES, <span class="hljs-string">&quot;big&quot;</span>))</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    <span class="hljs-keyword">return</span> d, R, c</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">PSignO</span>(<span class="hljs-params">self, party, request</span>):</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    ...</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    d, R, c = <span class="hljs-variable language_">self</span>._signing_parameters(request)</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">    r, s = nonce</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">    lam = <span class="hljs-variable language_">self</span>._lagrange(party, request[<span class="hljs-string">&quot;signers&quot;</span>])</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">    z_i = (r + d*s + c*lam*<span class="hljs-variable language_">self</span>._shares[party]) % <span class="hljs-variable language_">self</span>.ORDER</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">    <span class="hljs-keyword">return</span> R, z_i</span></span></code></pre>
+      
+    </figure><p>and verification is the plain Schnorr check <code>g^z == R * pk^c</code>. The single <code>d</code>, applied to
+every signer&#39;s <code>S_i</code>, is the weak spot. Real FROST (RFC 9591) binds each signer with its own
+<code>rho_i = H(i, ...)</code>, precisely so that no signer&#39;s contribution can be manipulated by any
+other. FROST2 here uses one shared <code>d</code>, and the challenge never proves knowledge of the
+nonces behind the tokens.</p>
+<h2 id="the-vulnerability"><a class="wu-anchor" href="#the-vulnerability" aria-hidden="true">#</a>The vulnerability</h2>
+<p>Signers are <code>S = {h0, h1, c0}</code>, threshold 3. Write <code>R_i = g^{r_i}</code>, <code>S_i = g^{s_i}</code> for a
+token, <code>Delta_{i,S}</code> for the Lagrange coefficient of <code>i</code> over the set <code>S</code>, and <code>x_i</code> for the
+share. Then</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">R = prod_{i in S} R_i * S_i^d        c = H2(vk, msg, R)
+z_i = (r_i + d*s_i) + c * Delta_{i,S} * x_i
+z   = sum_i z_i        and        g^z = R * pk^c   with   pk = g^sk.</code></pre>
+      
+    </figure><p>Two things go wrong.</p>
+<p><strong>Not authenticated.</strong> <code>make_request</code> only checks that each token is a pair of nonzero
+subgroup elements (<code>_is_element</code>). It never asks the caller to prove it knows <code>(r_i, s_i)</code>
+behind <code>(R_i, S_i)</code>. The leader controls the corrupt party&#39;s token completely.</p>
+<p><strong>One shared <code>d</code>.</strong> Because the same <code>d</code> multiplies every <code>S_i</code>, powers of one party&#39;s token
+can be inverted by another&#39;s:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">R_a * S_a^d  =  (R_b * S_b^d)^{-1}     is exactly solvable for (R_a, S_a) given (R_b, S_b),</code></pre>
+      
+    </figure><p>which is what lets the leader erase a chosen signer&#39;s contribution to the group commitment.</p>
+<p>The naive version of this — set <code>c0</code>&#39;s token to the exact inverse of <code>h1</code>&#39;s, so that <code>R</code>
+equals <code>R_h0 * S_h0^d</code> (only <code>h0</code>&#39;s nonce) — is the first thing to try and it dead-ends.
+It forces</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">z* = dlog(R) + c*sk = z_h0 + c * (Delta_{h1,S} * x_h1 + Delta_{c0,S} * x_c0).</code></pre>
+      
+    </figure><p>You know <code>z_h0</code> (you are handed it), <code>x_c0</code> (given), the <code>Delta</code>s and <code>c</code>, but <code>x_h1</code> is a
+Shamir share you never learn: the leader holds only two of the degree-2 polynomial&#39;s values
+(<code>x_c0, x_c1</code>), so <code>x_h1</code> is one free parameter short of determined. That is a genuine wall.</p>
+<h2 id="the-exploit"><a class="wu-anchor" href="#the-exploit" aria-hidden="true">#</a>The exploit</h2>
+<p>The way through is to change which signer set the <em>final</em> signature uses. Instead of combining
+<code>h1</code>&#39;s share, use <code>h1</code> only as a cancellation partner and take the final Lagrange set to be</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">S' = {h0, c0, c1}          # the honest signer you get a partial from + BOTH compromised parties</code></pre>
+      
+    </figure><p>Now the honest share appears exactly once, in the partial you are given, and the two unknown-
+free corrupt shares supply the rest of <code>sk = Delta_{h0,S&#39;} x_h0 + Delta_{c0,S&#39;} x_c0 + Delta_{c1,S&#39;} x_c1</code>. The full attack is <code>work/solve_frostyy.py</code>.</p>
+<p><strong>Step 1 — take both honest tokens.</strong> Ask PPO for <code>h0</code> and for <code>h1</code>. Both calls consume the
+one-per-party budget and both tokens are real, which is what makes the final attempt
+non-trivial (<code>S3 = {h0, h1} != S2 = {h0}</code>).</p>
+<p><strong>Step 2 — craft the corrupt token to fold <code>h1</code> away and rescale <code>h0</code>.</strong> With
+<code>rho = Delta_{h0,S&#39;} / Delta_{h0,S}</code>:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">rho = lag(h0, Sp) * inv(lag(h0, S)) % q      <span class="hljs-comment"># Sp = (h0, c_in, c_out), S = signers</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">e   = (rho - <span class="hljs-number">1</span>) % q</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">Rc  = <span class="hljs-built_in">pow</span>(Rh0, e, P) * <span class="hljs-built_in">pow</span>(Rh1, -<span class="hljs-number">1</span>, P) % P   <span class="hljs-comment"># R_c0 = R_h0^{rho-1} * R_h1^{-1}</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">Sc  = <span class="hljs-built_in">pow</span>(Sh0, e, P) * <span class="hljs-built_in">pow</span>(Sh1, -<span class="hljs-number">1</span>, P) % P   <span class="hljs-comment"># S_c0 = S_h0^{rho-1} * S_h1^{-1}</span></span></span></code></pre>
+      
+    </figure><p>Substituting, <code>h1</code>&#39;s contribution cancels and <code>h0</code>&#39;s is scaled:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">R_h0 * R_h1 * Rc = R_h0^rho
+R = R_h0^rho * (S_h0^rho)^d = (R_h0 * S_h0^d)^rho = R~.</code></pre>
+      
+    </figure><p>The forced commitment <code>R~</code> is a single honest nonce raised to <code>rho</code> — a value the server will
+happily commit to, because it only sees group elements.</p>
+<p><strong>Step 3 — one PSignO, then algebra.</strong> Submit the request with the real <code>T_h0</code>, the real
+<code>T_h1</code> and the crafted corrupt token; the server returns the honest partial <code>z_h0</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-10" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-10"><code class="language-text">z_h0 = (r_h0 + d*s_h0) + c * Delta_{h0,S} * x_h0</code></pre>
+      
+    </figure><p>Multiply by <code>rho</code> and add the corrupt shares:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-11" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-11"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">c  = h2x(<span class="hljs-string">b&quot;FROST2-H2-v1&quot;</span>, pk.to_bytes(EB, <span class="hljs-string">&quot;big&quot;</span>), message, Rtil.to_bytes(EB, <span class="hljs-string">&quot;big&quot;</span>))</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">zprime = (rho * z_h0</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">          + c * lag(c_in,  Sp) * shares[c_in]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">          + c * lag(c_out, Sp) * shares[c_out]) % q</span></span></code></pre>
+      
+    </figure><p>The arithmetic lands exactly on the honest signer&#39;s leakage plus the two known shares:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-12" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-12"><code class="language-text">rho * z_h0 = rho*(r_h0 + d*s_h0) + c * Delta_{h0,S'} * x_h0
+           = dlog(R~)            + c * Delta_{h0,S'} * x_h0</code></pre>
+      
+    </figure><p>so</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-13" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-13"><code class="language-text">z* = dlog(R~) + c * ( Delta_{h0,S'} x_h0 + Delta_{c0,S'} x_c0 + Delta_{c1,S'} x_c1 )
+   = dlog(R~) + c * sk
+=&gt;  g^{z*} = R~ * pk^c.</code></pre>
+      
+    </figure><p>The check runs locally before anything is submitted:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-14" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-14"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">ok = <span class="hljs-built_in">pow</span>(G, zprime, P) == Rtil * <span class="hljs-built_in">pow</span>(pk, c, P) % P      <span class="hljs-comment"># -&gt; True</span></span></span></code></pre>
+      
+    </figure><p><strong>Step 4 — submit.</strong> <code>(R~, z*)</code> verifies, and the request used both real honest tokens, so
+<code>S3 = {h0, h1} != S2 = {h0}</code> and the attempt is non-trivial. The service prints the flag.</p>
+<h2 id="notes-pitfalls"><a class="wu-anchor" href="#notes-pitfalls" aria-hidden="true">#</a>Notes / Pitfalls</h2>
+<ul>
+<li><strong>The cancellation is real but not sufficient — this is the trap.</strong> Setting the corrupt
+token to the inverse of <code>h1</code>&#39;s token exactly zeroes <code>h1</code>&#39;s contribution to <code>R</code>, and it is
+satisfying to watch <code>R == R_h0 * S_h0^d</code> come out true. But it lands you at
+<code>z* = z_h0 + c*(Delta_{h1} x_h1 + Delta_{c0} x_c0)</code> with <code>x_h1</code> unknown, and <code>x_h1</code> is not
+recoverable: two points of a degree-2 polynomial do not determine the third. I spent a
+while here, including a numerical check that the cancellation holds for arbitrary <code>d</code>,
+before realising the fix is not to recover <code>x_h1</code> at all but to <em>not need it</em> — pick the
+final signer set <code>S&#39; = {h0, c0, c1}</code> so <code>h1</code>&#39;s share never enters the sum.</li>
+<li><strong><code>rho</code> is the whole trick, and it is what distinguishes this from the naive inverse.</strong>
+The naive <code>c0 = h1^{-1}</code> is the special case <code>rho = 1</code> restricted to <code>h0</code>; choosing
+<code>rho = Delta_{h0,S&#39;}/Delta_{h0,S}</code> is what folds <code>h0</code>&#39;s unknown share into the partial you
+already hold.</li>
+<li><strong>Reusing a presignature is not needed, and not available.</strong> Related FROST attacks (the
+extended ROS work) need one presignature across two or more messages; here PSignO is
+one-shot, so there is only ever one partial to work with. The attack has to work from a
+single honest partial, and it does.</li>
+<li><strong>The real blocker on the live service was reading the socket, not the crypto.</strong> My first
+script used a fixed one-second idle timeout between reads. The deployed service pauses
+several seconds between printing the <code>JSON:</code> prompt and emitting the partial (measured
+~3.4 s), so the timeout fired first, the script saw only the prompt, and it concluded the
+request had been rejected. Switching to a marker-aware reader — read until the menu prompt
+<code>&quot;&gt; &quot;</code> or the flag appears, with a generous ceiling — fixed it. The partial was there all
+along; the client had simply stopped listening too early.</li>
+</ul>
+<h2 id="artifacts-in-this-folder"><a class="wu-anchor" href="#artifacts-in-this-folder" aria-hidden="true">#</a>Artifacts in this folder</h2>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>work/solve_frostyy.py</code></td>
+<td>Full attack (PPO, malicious token, single PSignO, forge, submit)</td>
+</tr>
+<tr>
+<td><code>work/src/frost2.py</code></td>
+<td>FROST2 scheme (single shared <code>d</code>; unauthenticated tokens)</td>
+</tr>
+<tr>
+<td><code>work/src/challenge.py</code></td>
+<td>Service loop (token budget, one PSignO, non-trivial gate)</td>
+</tr>
+<tr>
+<td><code>work/check_cancel.py</code></td>
+<td>Numerical proof of the single-<code>d</code> cancellation</td>
+</tr>
+<tr>
+<td><code>work/check_span.py</code></td>
+<td>Rules out the public-key-share span attack</td>
+</tr>
+<tr>
+<td><code>work/probe_oracles.py</code></td>
+<td>Confirms the &lt;=2 PPO / single PSignO / free-form limits</td>
+</tr>
+<tr>
+<td><code>work/flag.live.txt</code></td>
+<td>Flag bytes exactly as received from the live service</td>
+</tr>
+<tr>
+<td><code>work/frostyy_live.log</code></td>
+<td>Live run (g^z == R~*pk^c verified, flag printed)</td>
+</tr>
+<tr>
+<td><code>challenge.json</code></td>
+<td>Platform metadata</td>
+</tr>
+<tr>
+<td><code>chall.zip</code></td>
+<td>Original handout</td>
+</tr>
+</tbody></table>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>bi0sCTF{frost2_ts_uf_3_a_malicious_leader_can_turn_one_honest_partial_sign_and_compromised_shares_into_a_full_forgery}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">bi0sCTF{frost2_ts_uf_3_a_malicious_leader_can_turn_one_honest_partial_sign_and_compromised_shares_into_a_full_forgery}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="quantum-echo.html"><span class="wt">Quantum Echo</span><span class="ws">recover a register model, SHA keystream</span><span class="wb">A BB84 transcript is misdirection; a GF(2) solve recovers the register controller model whose parameters are the material for a reused SHA-256 keystream seal.</span><span class="wm">Crypto, h4ckc0n 2026</span></a></li>
+            <li><a href="more-exp.html"><span class="wt">More EXP</span><span class="ws">Recover N with gcds, then common-modulus RSA</span><span class="wb">The service encrypts the flag under any e ≥ 65537; gcds of m^e - c over chosen messages recover N, and two coprime exponents on the flag combine by Bézout into the plaintext.</span><span class="wm">Crypto, GlacierCTF 2026</span></a></li>
+            <li><a href="diceware.html"><span class="wt">Diceware</span><span class="ws">PIR integration bugs, three flags</span><span class="wb">A password manager fetches diceware words from a PIR service. An attacker-controlled wordlist URL, a world-readable tmp directory and a discarded-key decode oracle give three flags.</span><span class="wm">Crypto, platypwnies 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from bi0sCTF 2026">
+          <a href="board-of-directors.html"><span>Previous</span><b>Board of Directors</b></a>
+          <a href="through-the-gates.html"><span>Next</span><b>Through The Gates</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#recon">Recon</a></li>
+            <li><a href="#the-vulnerability">The vulnerability</a></li>
+            <li><a href="#the-exploit">The exploit</a></li>
+            <li><a href="#notes-pitfalls">Notes / Pitfalls</a></li>
+            <li><a href="#artifacts-in-this-folder">Artifacts in this folder</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

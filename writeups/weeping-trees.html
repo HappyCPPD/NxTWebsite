@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Weeping Trees · bi0sCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Everything derives from one 64-bit seed. Approximate-GCD tokens give an orthogonal lattice recovering q, whose bits leak 768 keystream bits of an LFSR filter generator; CryptoMiniSat recovers the LFSR state, the replayed PRNG yields both DPF roots, the trees reveal the hidden messages, and seal = sha256(msgs[24:72]) keys the flag." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/weeping-trees.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Weeping Trees · bi0sCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Everything derives from one 64-bit seed. Approximate-GCD tokens give an orthogonal lattice recovering q, whose bits leak 768 keystream bits of an LFSR filter generator; CryptoMiniSat recovers the LFSR state, the replayed PRNG yields both DPF roots, the trees reveal the hidden messages, and seal = sha256(msgs[24:72]) keys the flag.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/weeping-trees.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Weeping Trees</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Weeping Trees</h1>
+        <p class="wu-deck">AGCD -&gt; LFSR state via SAT -&gt; DPF roots -&gt; flag</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="A four-link chain where each stage unlocks the next: approximate-GCD lattice, recovering an LFSR filter-generator state with a SAT solver, then walking DPF trees from both roots.">Rated by team</span></dd></div>
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>No sound No memory...</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>AeroSol</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>weeping_trees.zip</code></li></ul></dd></div><div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Everything derives from one 64-bit seed. Approximate-GCD tokens give an orthogonal lattice recovering q, whose bits leak 768 keystream bits of an LFSR filter generator; CryptoMiniSat recovers the LFSR state, the replayed PRNG yields both DPF roots, the trees reveal the hidden messages, and seal = sha256(msgs[24:72]) keys the flag.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route" style="--n:7">
+          <li><a class="stop" href="#the-challenge" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The challenge</span></a></li>
+          <li><a class="stop" href="#step-1-approximate-gcd-on-the-tokens" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Step 1: Approximate GCD on the tokens</span></a></li>
+          <li><a class="stop" href="#step-2-turn-q-into-prng-output" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Step 2: Turn q into PRNG output</span></a></li>
+          <li><a class="stop" href="#step-3-recover-the-prng-state" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Step 3: Recover the PRNG state</span></a></li>
+          <li><a class="stop" href="#step-4-break-the-dpf-keys" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Step 4: Break the DPF keys</span></a></li>
+          <li><a class="stop" href="#step-5-decrypt" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Step 5: Decrypt</span></a></li>
+          <li><a class="stop" href="#running-it" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">7</text></svg><span class="lbl">Running it</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>The attack takes four steps, and each one unlocks the next:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">approximate-GCD tokens ──► leaked PRNG bits ──► LFSR state (SAT) ──► DPF roots ──► hidden messages ──► flag key</code></pre>
+      
+    </figure><h2 id="the-challenge"><a class="wu-anchor" href="#the-challenge" aria-hidden="true">#</a>The challenge</h2>
+<p>The server (<code>chall.py</code>) builds everything from one secret 64-bit seed:</p>
+<figure class="wu-code" data-lines="15">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">rng = PRNG(seed bits)</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">echoes = [rng.getint(<span class="hljs-number">40</span>) <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">24</span>)]          <span class="hljs-comment"># 960 PRNG bits</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">slots  = [randbits(<span class="hljs-number">32</span>) <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">72</span>)]             <span class="hljs-comment"># from `secrets`</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">msgs   = [token_bytes(<span class="hljs-number">16</span>) <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">72</span>)]          <span class="hljs-comment"># from `secrets`</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">for</span> a, m <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(slots, msgs):</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    root0 = shake_256(rng.getbytes(<span class="hljs-number">16</span>)).digest(<span class="hljs-number">16</span>)    <span class="hljs-comment"># from the PRNG!</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    root1 = shake_256(rng.getbytes(<span class="hljs-number">16</span>)).digest(<span class="hljs-number">16</span>)</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    keys.append(dpf.gen(a, m, root0, root1)[<span class="hljs-number">0</span>])        <span class="hljs-comment"># we only see party 0&#x27;s key</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">MOD = randbits(<span class="hljs-number">1024</span>) | top | <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">q   = <span class="hljs-number">1</span>&lt;&lt;<span class="hljs-number">127</span> | (echo &gt;&gt; <span class="hljs-number">8</span>) &lt;&lt; <span class="hljs-number">95</span> | randbits(<span class="hljs-number">95</span>)        <span class="hljs-comment"># 128-bit</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">tok = MOD*q + randbits(<span class="hljs-number">1016</span>)</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">seal = sha256(<span class="hljs-string">b&quot;&quot;</span>.join(msgs[<span class="hljs-number">24</span>:])).digest()</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">enc  = FLAG ^ shake_256(seal)</span></span></code></pre>
+      
+    </figure><p>Over the menu we can fetch:</p>
+<ul>
+<li><code>2 i</code>: party 0&#39;s DPF key for each of the 72 voices. This is the correction words and <code>cw_final</code>, but <strong>not</strong> the root seed.</li>
+<li><code>3 i</code>: the 24 tokens <code>MOD*q_i + r_i</code>.</li>
+<li><code>4</code>: <code>enc</code>.</li>
+</ul>
+<p>To get the flag we need <code>msgs[24:72]</code>. Each message is the <code>beta</code> (the hidden value) of a DPF key. Reading <code>beta</code> out of one party&#39;s key needs <strong>both</strong> roots. The roots come from the weak PRNG, and the same PRNG also produced the echoes hidden inside the tokens.</p>
+<h2 id="step-1-approximate-gcd-on-the-tokens"><a class="wu-anchor" href="#step-1-approximate-gcd-on-the-tokens" aria-hidden="true">#</a>Step 1: Approximate GCD on the tokens</h2>
+<p>Every token is <code>x_i = MOD·q_i + r_i</code>. Here <code>MOD</code> is 1024 bits, <code>q_i</code> is 128 bits, and <code>r_i &lt; 2^1016</code>. That makes this a textbook approximate-common-divisor (AGCD) instance: 24 samples, 128-bit multipliers, and noise 8 bits below the modulus.</p>
+<p>I used the orthogonal-lattice attack. Drop the low <code>s = 1008</code> bits, so <code>y_i = x_i &gt;&gt; 1008 ≈ MOD&#39;·q_i + ε_i</code>, where <code>MOD&#39;</code> is about 16 bits and <code>ε_i</code> is tiny. Then build the lattice</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">[ e_i | y_i ]      (24 × 25)</code></pre>
+      
+    </figure><p>and run <button type="button" class="wu-gloss" data-def="Lenstra-Lenstra-Lovasz reduction: finds short, nearly orthogonal vectors of an integer lattice in polynomial time.">LLL</button>. A short vector <code>u</code> makes <code>Σ u_i·y_i</code> small, which forces <code>Σ u_i·q_i = 0</code>. Each sample gives about 8 bits of slack, and <code>24·8 = 192 &gt; 128</code>. So the first 23 reduced rows span exactly the orthogonal complement of <code>q</code>, and <code>q</code> is the one-dimensional integer kernel of those rows (<code>agcd.py</code>). LLL finishes in about 0.2 s. As a check, <code>MOD = x_0 // q_0</code> reproduces every <code>q_i</code>.</p>
+<h2 id="step-2-turn-q-into-prng-output"><a class="wu-anchor" href="#step-2-turn-q-into-prng-output" aria-hidden="true">#</a>Step 2: Turn <code>q</code> into PRNG output</h2>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">q = <span class="hljs-number">1</span>&lt;&lt;<span class="hljs-number">127</span> | (echo &gt;&gt; <span class="hljs-number">8</span>) &lt;&lt; <span class="hljs-number">95</span> | nonce95</span></span></code></pre>
+      
+    </figure><p>Bits 95–126 of each <code>q_i</code> are the top 32 bits of <code>echo_i</code>. Echo <code>k</code> uses PRNG clocks <code>40k … 40k+39</code>, so we learn the keystream bits at clocks <code>40k … 40k+31</code> for <code>k = 0..23</code>. That&#39;s <strong>768 known output bits</strong> spread over 960 clocks.</p>
+<h2 id="step-3-recover-the-prng-state"><a class="wu-anchor" href="#step-3-recover-the-prng-state" aria-hidden="true">#</a>Step 3: Recover the PRNG state</h2>
+<p><code>prng.py</code> is a textbook <strong>filter generator</strong>:</p>
+<ul>
+<li>It has a 64-bit LFSR with taps <code>(0,1,3,4)</code>. The feedback polynomial <code>x^64+x^4+x^3+x+1</code> is irreducible.</li>
+<li>The output is <code>f(s0, s13, s27, s42, s58)</code>, a 5-input Boolean function with truth table <code>0xF8898537</code>.</li>
+</ul>
+<p>Here&#39;s why the usual attacks are awkward:</p>
+<ul>
+<li><strong>Correlation attack:</strong> the best linear approximation of <code>f</code> only agrees 5/8 of the time. That works with lots of data, but our 768 bits are in gaps.</li>
+<li><strong>Algebraic attack:</strong> <code>f</code> has algebraic immunity 2, so linearising at degree 2 needs about <code>C(64,2)+64 ≈ 2081</code> equations. We only have 768.</li>
+</ul>
+<p>A SAT solver handles this easily (<code>lfsr_sat.py</code>):</p>
+<ul>
+<li>Make one variable per LFSR bit across all 1024 positions.</li>
+<li>Add a CryptoMiniSat <strong>XOR clause</strong> for each step of the recurrence <code>s[n+64] = s[n] ⊕ s[n+1] ⊕ s[n+3] ⊕ s[n+4]</code>.</li>
+<li>For each known output bit <code>z_n</code>, add a CNF clause that forbids every 5-bit tap assignment <code>x</code> with <code>f(x) ≠ z_n</code>.</li>
+</ul>
+<p>CryptoMiniSat finds the 64-bit initial state in about 2 s. Then I add a clause blocking that state and solve again. That comes back UNSAT, so <strong>the state is unique</strong>. Re-running the PRNG reproduces all 24 echoes exactly.</p>
+<h2 id="step-4-break-the-dpf-keys"><a class="wu-anchor" href="#step-4-break-the-dpf-keys" aria-hidden="true">#</a>Step 4: Break the DPF keys</h2>
+<p>Clock the recovered PRNG past the 960 echo bits. After that, every key consumes 32 bytes:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">root0 = shake_256(rng.getbytes(<span class="hljs-number">16</span>)).digest(<span class="hljs-number">16</span>)</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">root1 = shake_256(rng.getbytes(<span class="hljs-number">16</span>)).digest(<span class="hljs-number">16</span>)</span></span></code></pre>
+      
+    </figure><p>So now we hold <strong>both</strong> roots of every key, as if we were both servers. <code>dpf.gen</code> is deterministic given the roots and <code>alpha</code>, so we can replay it one level at a time (<code>recover_alpha</code> in <code>solve.py</code>):</p>
+<ul>
+<li>Expand both seeds with <code>G</code> to get <code>(sL, tL, sR, tR)</code> for each party.</li>
+<li>The published correction word <code>s_cw</code> equals either <code>sL0⊕sL1</code> or <code>sR0⊕sR1</code>. Whichever one matches gives that level&#39;s bit of <code>alpha</code>. As a sanity check, the <code>t_cw</code> bits must match too.</li>
+<li>Step both parties&#39; seeds and control bits the same way <code>gen</code> does.</li>
+</ul>
+<p>After 32 levels we have the final seeds <code>s0, s1</code>, and</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">beta = cw_final ⊕ s0 ⊕ s1</code></pre>
+      
+    </figure><p><code>beta</code> is the hidden 16-byte message. We do this for all 72 keys. Keys 0–23 have to be walked anyway to keep the PRNG aligned, but only 24–71 feed the seal.</p>
+<h2 id="step-5-decrypt"><a class="wu-anchor" href="#step-5-decrypt" aria-hidden="true">#</a>Step 5: Decrypt</h2>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">seal = sha256(<span class="hljs-string">b&quot;&quot;</span>.join(msgs[<span class="hljs-number">24</span>:<span class="hljs-number">72</span>])).digest()</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">flag = enc ⊕ shake_256(seal).digest(<span class="hljs-built_in">len</span>(enc))</span></span></code></pre>
+      
+    </figure><h2 id="running-it"><a class="wu-anchor" href="#running-it" aria-hidden="true">#</a>Running it</h2>
+<p><code>sol/remote.py</code> sends all 99 requests in one go (72 keys, 24 tokens, the vault) and saves the dump. Then it runs <code>solve.py</code>. The whole thing takes about 3 s, well inside the 300 s session.</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-built_in">cd</span> sol &amp;&amp; python3 remote.py 3.111.13.29 40017</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-comment"># state recovered, unique: True</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-comment"># b&#x27;bi0sCTF{…}&#x27;</span></span></span></code></pre>
+      
+    </figure><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>sol/agcd.py</code></td>
+<td>Orthogonal-lattice AGCD (fpylll + sympy kernel)</td>
+</tr>
+<tr>
+<td><code>sol/lfsr_sat.py</code></td>
+<td>CryptoMiniSat model of the filter generator</td>
+</tr>
+<tr>
+<td><code>sol/solve.py</code></td>
+<td>Glue: q → keystream → state → DPF roots → messages → flag</td>
+</tr>
+<tr>
+<td><code>sol/remote.py</code></td>
+<td>Collects from the socket and solves; <code>--local</code> uses <code>chall_local.py</code></td>
+</tr>
+</tbody></table>
+<h2 id="takeaways"><a class="wu-anchor" href="#takeaways" aria-hidden="true">#</a>Takeaways</h2>
+<ul>
+<li>A DPF is only as private as its root seeds. Deriving both parties&#39; roots from one shared, recoverable PRNG turns one party&#39;s key into a full disclosure of <code>(alpha, beta)</code>.</li>
+<li>The &quot;128-bit multiplier&quot; in the AGCD tokens wasn&#39;t random. Packing PRNG output into <code>q</code> leaked 32 bits per token once the lattice exposed <code>q</code>.</li>
+<li>A small filter generator with low algebraic immunity falls to SAT in seconds even when the known bits are too sparse for linearisation. CryptoMiniSat&#39;s native XOR clauses fit the LFSR recurrence perfectly.</li>
+</ul>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>bi0sCTF{h4s_i7_b33n_s0_l0ng_ymir}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">bi0sCTF{h4s_i7_b33n_s0_l0ng_ymir}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="destruction.html"><span class="wt">DEStruction</span><span class="ws">2-byte GCM tag brute force</span><span class="wb">A home-made GCM over 3DES truncates its tag to 16 bits; leak the keystream from a zero plaintext, forge the command ciphertext, and brute the tag across connections.</span><span class="wm">Crypto, platypwnies 2026</span></a></li>
+            <li><a href="unholy-trinity.html"><span class="wt">Unholy Trinity</span><span class="ws">RSA-as-hash misuse, two flags</span><span class="wb">A 'hash' that is raw RSA exponentiation collides on x and x+N with no domain separation, and a 19-byte admin secret has no modular wrap so an integer 17th root recovers it.</span><span class="wm">Crypto, platypwnies 2026</span></a></li>
+            <li><a href="el-clasico.html"><span class="wt">El Clásico</span><span class="ws">Groth16 proof for a statement with no witness</span><span class="wb">The pinned gnark version only checks s1 + λ·s2 = s for its GLV sub-scalars, so a dishonest decomposition steers the last doubleAndAdd into an unconstrained slope; solving that slope puts the scalar-mul output on the cubic and the shipped proving key yields an accepted proof.</span><span class="wm">Crypto, GlacierCTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from bi0sCTF 2026">
+          <a href="through-the-gates.html"><span>Previous</span><b>Through The Gates</b></a>
+          <a href="clash-bandit.html"><span>Next</span><b>Clash Bandit</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#the-challenge">The challenge</a></li>
+            <li><a href="#step-1-approximate-gcd-on-the-tokens">Step 1: Approximate GCD on the tokens</a></li>
+            <li><a href="#step-2-turn-q-into-prng-output">Step 2: Turn q into PRNG output</a></li>
+            <li><a href="#step-3-recover-the-prng-state">Step 3: Recover the PRNG state</a></li>
+            <li><a href="#step-4-break-the-dpf-keys">Step 4: Break the DPF keys</a></li>
+            <li><a href="#step-5-decrypt">Step 5: Decrypt</a></li>
+            <li><a href="#running-it">Running it</a></li>
+            <li><a href="#takeaways">Takeaways</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

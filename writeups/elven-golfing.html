@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Elven-Golfing · bi0sCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Send a hex-encoded x86-64 ELF of at most 80 bytes; the server runs it as user ctf. The ELF header doubles as code (EI_CLASS is never checked), rax is kept as the stack pointer across sleds, and a single write(1, envp[0], n) with the count swept high-to-low dumps the environment, FLAG included." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/elven-golfing.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Elven-Golfing · bi0sCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Send a hex-encoded x86-64 ELF of at most 80 bytes; the server runs it as user ctf. The ELF header doubles as code (EI_CLASS is never checked), rax is kept as the stack pointer across sleds, and a single write(1, envp[0], n) with the count swept high-to-low dumps the environment, FLAG included.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/elven-golfing.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Elven-Golfing</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Elven-Golfing</h1>
+        <p class="wu-deck">An 80-byte x86-64 ELF that leaks the flag from its own environment</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Pwn</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="A sub-80-byte ELF that still executes needs tight header-as-code tricks, and the flag is in envp on the stack rather than a readable file, which takes a count-sweeping write to exfiltrate.">Rated by team</span></dd></div>
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>Let&#39;s go golfing!</p>
+</div>
+          <dl class="chall-facts"><div class="chall-files"><dt>File</dt><dd><ul><li><code>elven_golfing.zip</code></li></ul></dd></div><div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Send a hex-encoded x86-64 ELF of at most 80 bytes; the server runs it as user ctf. The ELF header doubles as code (EI_CLASS is never checked), rax is kept as the stack pointer across sleds, and a single write(1, envp[0], n) with the count swept high-to-low dumps the environment, FLAG included.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:5">
+          <li><a class="stop" href="#1-the-service" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The service</span></a></li>
+          <li><a class="stop" href="#2-fitting-an-executable-elf-into-80-bytes-the-overlay-trick" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Fitting an executable ELF into 80 bytes (the overlay trick)</span></a></li>
+          <li><a class="stop" href="#3-why-you-can39t-just-read-a-file" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Why you can&#39;t just read a file</span></a></li>
+          <li><a class="stop" href="#4-the-solve-dump-the-environment" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">The solve: dump the environment</span></a></li>
+          <li><a class="stop" href="#5-firing-it" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Firing it</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>Send a <strong>hex-encoded x86-64 ELF of at most 80 bytes</strong> to the service. The server decodes it,
+checks it looks like an x86-64 ELF, and runs it as user <code>ctf</code>. Make it leak the flag.</p>
+<hr>
+<h2 id="1-the-service"><a class="wu-anchor" href="#1-the-service" aria-hidden="true">#</a>1. The service</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">socat TCP-LISTEN:1337,reuseaddr,fork EXEC:/home/ctf/runner,su=ctf,pipes</code></pre>
+      
+    </figure><p><code>runner</code> (root-owned, runs as <code>ctf</code> via socat&#39;s <code>su=ctf</code>):</p>
+<ol>
+<li><code>read()</code> hex from stdin; <code>hex_decode()</code> into a buffer whose <strong>output is hard-capped at <code>0x50</code> = 80 bytes</strong>.</li>
+<li><code>mkstemp(&quot;/tmp/rs_XXXXXX&quot;)</code>, <code>fchmod(0755)</code>, write the bytes, close.</li>
+<li>Gate: <code>system(&quot;readelf -h &lt;tmp&gt; | grep -q &#39;Advanced Micro Devices X86-64&#39;&quot;)</code>.</li>
+<li><code>socket(AF_UNIX)</code> + <code>connect()</code> to an abstract-named root <code>readfile</code> daemon.</li>
+<li><code>fork()</code>; child sets <code>fd0=/dev/null</code>, <code>fd1/2=</code> the player socket, <code>fd3=</code> the daemon socket,
+then <code>execl(tmpfile, tmpfile, NULL)</code>.</li>
+</ol>
+<p>So our 80-byte ELF runs as <code>ctf</code>, talks to the player on <strong>fd1</strong>, and there is <strong>no seccomp</strong>.</p>
+<p>The shipped <code>/flag</code> is <code>root:root 0400</code> (unreadable by <code>ctf</code>). With 54 solves the deployed flag
+obviously differed — the whole puzzle is <em>how do you read it in 80 bytes?</em></p>
+<hr>
+<h2 id="2-fitting-an-executable-elf-into-80-bytes-the-overlay-trick"><a class="wu-anchor" href="#2-fitting-an-executable-elf-into-80-bytes-the-overlay-trick" aria-hidden="true">#</a>2. Fitting an executable ELF into 80 bytes (the overlay trick)</h2>
+<p>A normal ELF header (64 B) + one program header (56 B) is already 120 B. The classic golf is to
+<strong>overlap the program header onto the ELF header</strong> and let header fields double as code.</p>
+<p>Key facts (all verified):</p>
+<ul>
+<li>The kernel&#39;s <code>binfmt_elf</code> only checks <code>e_ident[0:4]==ELFMAG</code>, <code>e_type</code>, <code>elf_check_arch()</code>
+(<code>e_machine==62</code>) and <code>e_phentsize</code>. It <strong>does not validate <code>EI_CLASS</code>/<code>EI_DATA</code>/<code>EI_VERSION</code></strong>,
+so those bytes are free.</li>
+<li><code>readelf</code> prints <em>&quot;Advanced Micro Devices X86-64&quot;</em> purely from <code>e_machine==62</code>, regardless of the
+ident bytes — the gate passes.</li>
+<li>Set <code>e_phoff = 24</code> so the 56-byte phdr aliases the header from offset 24. Working the arithmetic
+back, <strong>execution begins at file offset 1</strong>: bytes <code>45 4c 46</code> (&quot;ELF&quot;) decode as three harmless
+REX prefixes, and <strong>offset 4 (<code>EI_CLASS</code>) is the first real opcode</strong> — a free branch.<ul>
+<li><code>EI_CLASS = 0xE8</code> → <code>call rel32</code> (&quot;call-trick&quot;): the call <strong>pushes offset 9</strong> as a return
+address, giving us a free pointer to the ident-pad bytes.</li>
+</ul>
+</li>
+<li><code>p_flags = 5</code> (R|X, no W) makes the mapping read-only, which causes the loader&#39;s <code>padzero()</code>
+(BSS-zeroing) to silently fail — so <strong>all 80 file bytes stay intact and executable</strong>. The only
+writable memory is the <strong>stack</strong>.</li>
+</ul>
+<p>Free byte budget after all the forced fields: roughly <code>off20-23</code>, <code>off48-53</code>, <code>off64-67</code>,
+<code>off72-79</code>, bridged by two &quot;clean sled&quot; regions (<code>off54-63</code>, <code>off68-71</code>) that act as free
+pass-throughs <strong>only while <code>rax</code> holds a writable (stack) pointer</strong>.</p>
+<hr>
+<h2 id="3-why-you-can39t-just-read-a-file"><a class="wu-anchor" href="#3-why-you-can39t-just-read-a-file" aria-hidden="true">#</a>3. Why you can&#39;t just read a file</h2>
+<ul>
+<li><p><strong>Direct <code>open()</code>.</strong> Swept every plausible ≤6-char path (<code>/flag</code>, relative <code>flag</code>→<code>/home/ctf/flag</code>,
+<code>/flg</code>, …) with <code>open(path,0)</code> + <code>sendfile(1,fd,NULL,big)</code>. All empty → no ctf-readable flag file.
+Longer paths don&#39;t fit (loading the address needs <code>lea</code> = 7 B, which blows the budget).</p>
+</li>
+<li><p><strong>The root <code>readfile</code> daemon on fd3.</strong> It auto-reads the sender&#39;s credentials (<code>SO_PASSCRED</code>) and
+refuses with <code>error: uid mismatch (you=%d, owner=%d)</code> unless the file&#39;s owner == sender uid. As
+<code>ctf</code> we can never make it serve root&#39;s <code>/flag</code>.</p>
+</li>
+<li><p><strong>A daemon relay</strong> (<code>write(3, path)</code> then <code>sendfile(1, 3, NULL, n)</code>) needs ~22–25 instruction
+bytes. But both sled regions require <code>rax</code> = writable, and <strong>every <code>syscall</code> clobbers <code>rax</code> to the
+return value</strong>, so each sled following a syscall faults — forcing you to <code>jmp</code> over them (2 B
+each). That leaves only ~16 usable bytes. <strong>The relay does not fit 80 bytes.</strong></p>
+</li>
+</ul>
+<p>Dead end on reading a file. So — <em>golfing</em> — the flag must be somewhere a single syscall can reach.</p>
+<hr>
+<h2 id="4-the-solve-dump-the-environment"><a class="wu-anchor" href="#4-the-solve-dump-the-environment" aria-hidden="true">#</a>4. The solve: dump the environment</h2>
+<p>The flag is in the <strong>environment</strong>. <code>runner</code>&#39;s <code>execl()</code> forwards its <code>environ</code>, and socat&#39;s
+<code>su=ctf,pipes</code> passes the env through to the child (the <code>SOCAT_*</code> vars in the dump prove it). A
+golfing-sized leak is just:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">write(1, envp[0], n)</code></pre>
+      
+    </figure><p>At process entry the stack is <code>[argc][argv...][NULL][envp...]</code>. Because the call-trick pushed a
+return address, <code>rsp</code> is <code>original-8</code>, so with <code>argc==1</code> the first env pointer sits at <strong><code>[rsp+0x20]</code></strong>.
+<code>envp[0]</code> points directly at the first env string, and the env strings are contiguous — so one
+<code>write</code> of <code>n</code> bytes from there dumps the whole environment to the player on fd1.</p>
+<h3 id="the-gotcha-count-overshoot-efault"><a class="wu-anchor" href="#the-gotcha-count-overshoot-efault" aria-hidden="true">#</a>The gotcha: count overshoot → <code>EFAULT</code></h3>
+<p><code>write(1, envp[0], 0x1000)</code> returns <strong><code>-1 EFAULT</code> with 0 bytes</strong> — the strings sit just below the
+top of the stack, so a large count runs off the end of the mapping and the write fails <em>wholesale</em>
+(no partial write to a pipe here). Fix: <strong>sweep the count high→low</strong>; the first non-faulting value
+(here <code>n=0x200</code>) captures the full environment.</p>
+<h3 id="instruction-layout-keeping-rax-stack-ptr-across-the-sleds"><a class="wu-anchor" href="#instruction-layout-keeping-rax-stack-ptr-across-the-sleds" aria-hidden="true">#</a>Instruction layout (keeping <code>rax</code> = stack ptr across the sleds)</h3>
+<figure class="wu-code wu-code-output" data-lines="11">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">off4 :  E8 0B 00 00 00         call off20            ; (pushes &amp;off9, ignored)
+off20:  54 58                  push rsp ; pop rax     ; rax = rsp  (sled-safe)
+        EB 18                  jmp off48
+off48:  48 8B 74 24 20         mov rsi, [rsp+0x20]    ; rsi = envp[0]
+        50                     push rax               ; filler (rax untouched)
+  off54-63 sled                                       ; rax valid → glide
+off64:  66 BA 00 02            mov dx, 0x200          ; rdx = count (swept)
+  off68-71 sled                                       ; rax valid → glide
+off72:  6A 01 5F               push 1 ; pop rdi       ; rdi = 1 (player)
+        6A 01 58               push 1 ; pop rax       ; rax = 1 (write)
+        0F 05                  syscall                ; write(1, envp[0], rdx)</code></pre>
+      
+    </figure><p>Everything else (<code>e_type</code>, <code>e_machine</code>, <code>p_vaddr</code>, the sleds, etc.) is forced header/phdr data that
+either decodes to harmless <code>[rax]</code>-ops or is jumped over.</p>
+<hr>
+<h2 id="5-firing-it"><a class="wu-anchor" href="#5-firing-it" aria-hidden="true">#</a>5. Firing it</h2>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">python3 -I solve_env.py 3.111.13.29 &lt;PORT&gt;</span></span></code></pre>
+      
+    </figure><p>Output:</p>
+<figure class="wu-code wu-code-output" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">n=0x200 bodylen=512 &lt;&lt;&lt;&lt; FLAG
+   &gt;&gt;&gt; bi0sctf{…}
+=== env vars captured ===
+   FLAG=bi0sctf{…}
+   HOME=/home/ctf
+   PWD=/home/ctf
+   SOCAT_PEERADDR=...
+   USER=ctf
+   container=podman</code></pre>
+      
+    </figure><hr>
+<h2 id="6-takeaways"><a class="wu-anchor" href="#6-takeaways" aria-hidden="true">#</a>6. Takeaways</h2>
+<ul>
+<li>A &quot;64-bit&quot; ELF whose <code>EI_CLASS</code> byte is arbitrary still executes — the kernel never checks it, and
+that byte becomes your first opcode.</li>
+<li>When reading a file is impossible in the byte budget, remember the process <strong>environment</strong> is
+right there on the stack and reachable in one syscall.</li>
+<li><code>write()</code> with a count running past a mapping boundary can fail <em>entirely</em> (<code>EFAULT</code>, 0 bytes)
+rather than partially — sweep the length.</li>
+</ul>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>bi0sctf{t2E3bNMIXAwaVO5UiR31bQ==}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">bi0sctf{t2E3bNMIXAwaVO5UiR31bQ==}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="compiler-i-barely-know-her-hard.html"><span class="wt">compiler? I barely know her! [Hard Version]</span><span class="ws">runtime overflow to shellcode</span><span class="wb">A runtime alloc overflows nelems*8 to a 1-byte buffer with a huge length, giving OOB writes into an RWX dispatch chunk the exit path jumps into - shellcode reads the flag.</span><span class="wm">Pwn, h4ckc0n 2026</span></a></li>
+            <li><a href="fluxgate-g3.html"><span class="wt">Fluxgate G3</span><span class="ws">composing signed firmware parts</span><span class="wb">Each firmware artifact is verified alone but never as a set. One same-counter sidegrade adds an unlock opcode and a tab upgrade lowers its capability requirement, so a basic token can unlock.</span><span class="wm">Pwn, CryoVault CTF 2026</span></a></li>
+            <li><a href="carbon.html"><span class="wt">Carbon</span><span class="ws">React2Shell to a Redis session replay</span><span class="wb">A Next.js 15.5.6 portal falls to React2Shell RCE; an unauthenticated Redis holds the operator session token, and a leftover passwordless sudo on env gives root.</span><span class="wm">Pwn, platypwnies 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from bi0sCTF 2026">
+          <a href="micro-notes.html"><span>Previous</span><b>Micro Notes</b></a>
+          <a href="gasfault.html"><span>Next</span><b>gasfault</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#1-the-service">1. The service</a></li>
+            <li><a href="#2-fitting-an-executable-elf-into-80-bytes-the-overlay-trick">2. Fitting an executable ELF into 80 bytes (the overlay trick)</a></li>
+            <li><a href="#3-why-you-can39t-just-read-a-file">3. Why you can&#39;t just read a file</a></li>
+            <li><a href="#4-the-solve-dump-the-environment">4. The solve: dump the environment</a></li>
+            <li><a href="#5-firing-it">5. Firing it</a></li>
+            <li><a href="#6-takeaways">6. Takeaways</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

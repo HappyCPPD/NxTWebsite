@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Last_Voyage · bi0sCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="A 180 MB 288 kHz WAV is not audio but satellite baseband. Demodulated and framed it is a CCSDS telemetry stream: three image-scanner channels plus two carrying a PBES2 descriptor and ciphertext. The key is spelled out in the decoded image as three numbered star sequences; mapped to letters and run through PBKDF2 they decrypt the payload." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/last-voyage.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Last_Voyage · bi0sCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="A 180 MB 288 kHz WAV is not audio but satellite baseband. Demodulated and framed it is a CCSDS telemetry stream: three image-scanner channels plus two carrying a PBES2 descriptor and ciphertext. The key is spelled out in the decoded image as three numbered star sequences; mapped to letters and run through PBKDF2 they decrypt the payload.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/last-voyage.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Last_Voyage</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Last_Voyage</h1>
+        <p class="wu-deck">Demodulating a CCSDS downlink and reading the key off a star map</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Hardware</dd></div>
+          <div><dt>Difficulty</dt><dd>Medium for us<span class="meta" title="Full SDR pipeline (baseband to CCSDS frames to an image plus an encrypted payload), and the PBES2 key is hidden as numbered star sequences in the decoded image rather than in the stream.">Rated by team</span></dd></div>
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>The mission succeeded, but the crew exhausted its fuel reserves and became stranded in deep space. Months passed, and hope of rescue began to fade. Suddenly, an unidentified spacecraft appeared nearby. The crew intercepted a transmission from the mysterious vessel, but its contents were fragmented and unreadable. Reconstruct the transmission and uncover the hidden message revealing the spacecraft&#39;s identity and intentions.</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>Spartan</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>last_voyage.wav</code></li></ul></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>A 180 MB 288 kHz WAV is not audio but satellite baseband. Demodulated and framed it is a CCSDS telemetry stream: three image-scanner channels plus two carrying a PBES2 descriptor and ciphertext. The key is spelled out in the decoded image as three numbered star sequences; mapped to letters and run through PBKDF2 they decrypt the payload.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:6">
+          <li><a class="stop" href="#recon" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Recon</span></a></li>
+          <li><a class="stop" href="#getting-to-frames" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Getting to frames</span></a></li>
+          <li><a class="stop" href="#the-image-and-the-key" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The image, and the key</span></a></li>
+          <li><a class="stop" href="#the-encrypted-payload" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">The encrypted payload</span></a></li>
+          <li><a class="stop" href="#the-exploit" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">The exploit</span></a></li>
+          <li><a class="stop" href="#captured-artifacts" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Captured artifacts</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p><code>last_voyage.wav</code> is a 180 MB, 288 kHz stereo recording of a satellite downlink. It is not
+audio; it is baseband waiting to be demodulated. Once framed it turns out to be a CCSDS
+telemetry stream: three channels carrying an image scanner, plus two channels carrying an
+encrypted payload: a PBES2 descriptor and the ciphertext it describes. The key is not in the
+stream. It is spelled out in the image as three numbered star sequences, and a caption tells you
+how to join them. Concatenate the sequences, map the numbers to letters, run that through PBKDF2,
+decrypt the AES-GCM payload, and the flag falls out.</p>
+<h2 id="recon"><a class="wu-anchor" href="#recon" aria-hidden="true">#</a>Recon</h2>
+<p>A header read gives the shape of the file:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">288000 Hz, stereo, ~2:36, 180 MB, one auxi chunk, Nyquist 144 kHz.</code></pre>
+      
+    </figure><p>The first thing I did was the wrong thing. I tried to identify the modulation analytically.
+Sampling every fourth sample (288000 / 4 = 72 kbaud) produced a very clean six-level alphabet,
+and the levels were not uniformly weighted — the magnitudes came out in a 1:2:1 ratio. That is
+exactly what a PAM-3-with-memory / partial-response source emits, so I convinced myself I was
+looking at some bespoke six-level constellation and went off building an equaliser for it. Dead
+end. The spectrum is flat and noise-like out to roughly 52 kHz and then cliffs off, the envelope
+is constant, the file is long and unbroken. Those are the signatures of a wideband digital
+downlink, and 72 kbaud with all of that is a meteorological-satellite link, not a novel
+constellation. The moment I stopped trying to derive the symbol set from first principles and
+asked &quot;what downlink actually looks like this&quot;, the rest went quickly.</p>
+<h2 id="getting-to-frames"><a class="wu-anchor" href="#getting-to-frames" aria-hidden="true">#</a>Getting to frames</h2>
+<p>The baseband demodulates to CCSDS CADU frames: fixed 1024-byte frames, each opening with the
+32-bit sync word <code>1A CF FC 1D</code>. The demodulated frame stream I worked from is
+<code>meteor_m2-x_lrpt.cadu</code>, 1373 frames, 1,405,952 bytes. Provenance note: the demodulator that
+turned the wav into that file is not part of this artifact set, so I can reproduce the framing and
+packet steps below, not the raw demod; the CADU stream is what it emitted, and its naming is
+consistent with a standard MSU-MR / LRPT chain.</p>
+<p>The frame layout is the usual one: a 4-byte sync, a 6-byte space-packet header, then a 2-byte
+frame header whose low 11 bits are a pointer to where a new packet begins inside the data field,
+followed by 882 bytes of data. Reassembling the packet stream is a short script (<code>pk.py</code>): drop the
+sync, walk the frame-header pointer to find the first packet boundary, then cut packets by their
+6-byte header (2 bytes ID/flags, 2 bytes sequence count, 2 bytes length) until one runs past the
+end of the buffer, carrying the remainder into the next frame. At the end it counts APIDs:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">5000 packets
+APID histogram: 64: 1624, 65: 1624, 66: 1624, 70: 116, 71: 12</code></pre>
+      
+    </figure><p>Five streams. The three channels with 1624 packets each (APID 64, 65, 66) are the scanner: each
+carries 261-byte lines, one line per packet. Reassembling those three channel by channel gives the
+1568×912 frame in <code>decoded_MSU-MR-1.png</code>. The other two channels are the interesting ones.</p>
+<h2 id="the-image-and-the-key"><a class="wu-anchor" href="#the-image-and-the-key" aria-hidden="true">#</a>The image, and the key</h2>
+<p>The decoded MSU-MR frame is a starfield. Over it, three polylines of numbered stars have been
+drawn and labelled:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">ORION-7 · IDX SEQ          LAST KNOWN FIX
+SEQ I     : 1  12 24 14 19 20 6 10 1
+SEQ II    : 3  21 24
+SEQ III   : 19 13 10
+ANOMALY: ORION-7           KEY = I+II+III</code></pre>
+      
+    </figure><p>&quot;KEY = I+II+III&quot; is literal. Concatenate the three sequences in order,</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">1 12 24 14 19 20 6 10 1 3 21 24 19 13 10</code></pre>
+      
+    </figure><p>and read them as A=1 … Z=26:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">1=A  12=L  24=X  14=N  19=S  20=T  6=F  10=J  1=A  3=C  21=U  24=X  19=S  13=M  10=J
+-&gt;  ALXNSTFJACUXSMJ</code></pre>
+      
+    </figure><p>It does not spell a word, and it does not need to. The image only ever promises a key, and the
+sequence is the key.</p>
+<h2 id="the-encrypted-payload"><a class="wu-anchor" href="#the-encrypted-payload" aria-hidden="true">#</a>The encrypted payload</h2>
+<p>APID 71 carries a 157-byte DER blob. <code>openssl asn1parse</code> reads it straight off:</p>
+<figure class="wu-code wu-code-output" data-lines="17">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">SEQUENCE
+  INTEGER 03
+  SEQUENCE  PBES2
+    SEQUENCE
+      OBJECT PBKDF2
+      SEQUENCE
+        OCTET STRING  93493CFC0A15EE80B073FBBA232816F4    # salt
+        INTEGER       0927C0 = 600000                    # iterations
+        INTEGER       20 = 32                            # key length
+        SEQUENCE hmacWithSHA256
+    SEQUENCE
+      OBJECT aes-256-gcm
+      SEQUENCE
+        OCTET STRING  031E041CC61EF6D6DB6FC043            # nonce
+        INTEGER       10 = 16                            # tag length
+  [0] OCTET STRING  4F52494F4E2D377C4C4153542D564F594147457C56332E317C415049443D3730
+      = &quot;ORION-7|LAST-VOYAGE|V3.1|APID=70&quot;                 # associated data</code></pre>
+      
+    </figure><p>So the parameters are PBKDF2-HMAC-SHA256 (600000 iterations, 32-byte key) feeding AES-256-GCM
+with a 12-byte nonce. The associated data names the payload it authenticates: literally <code>APID=70</code>.
+And the APID-70 packets carry it:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">APID 70 packet head:
+08 46 c0 2a 00 3d 61 6a 02 93 2e 00 00 00 00 00 00 00 4f 37 56 33 00 00 00 00 40
+7f 8c 83 dd 14 58 3a 38 6b 41 4b 1f cd c5 c7 cf 11 e6 18 62 7e 4c b9 e0 cb 57 b6
+24 84 e3 a5 46 77 71 59 ac c3 af 1c</code></pre>
+      
+    </figure><p>The <code>4f 37 56 33</code> is <code>O7V3</code> — &quot;ORION-7 V3&quot; — and the bytes after the <code>40</code> are the ciphertext:
+39 bytes.</p>
+<h2 id="the-exploit"><a class="wu-anchor" href="#the-exploit" aria-hidden="true">#</a>The exploit</h2>
+<p>The decryption is one call each to <code>hashlib.pbkdf2_hmac</code> and <code>AESGCM</code>, with the password read off
+the image:</p>
+<figure class="wu-code" data-lines="14">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> hashlib</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">from</span> cryptography.hazmat.primitives.ciphers.aead <span class="hljs-keyword">import</span> AESGCM</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">salt  = <span class="hljs-built_in">bytes</span>.fromhex(<span class="hljs-string">&#x27;93493CFC0A15EE80B073FBBA232816F4&#x27;</span>)</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">nonce = <span class="hljs-built_in">bytes</span>.fromhex(<span class="hljs-string">&#x27;031E041CC61EF6D6DB6FC043&#x27;</span>)</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">aad   = <span class="hljs-string">b&#x27;ORION-7|LAST-VOYAGE|V3.1|APID=70&#x27;</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">ct    = <span class="hljs-built_in">bytes</span>.fromhex(<span class="hljs-string">&#x27;7f8c83dd14583a386b414b1fcdc5c7cf11e618627e&#x27;</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">                      <span class="hljs-string">&#x27;4cb9e0cb57b62484e3a546777159acc3af1c&#x27;</span>)</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">K  = [<span class="hljs-number">1</span>,<span class="hljs-number">12</span>,<span class="hljs-number">24</span>,<span class="hljs-number">14</span>,<span class="hljs-number">19</span>,<span class="hljs-number">20</span>,<span class="hljs-number">6</span>,<span class="hljs-number">10</span>,<span class="hljs-number">1</span>,<span class="hljs-number">3</span>,<span class="hljs-number">21</span>,<span class="hljs-number">24</span>,<span class="hljs-number">19</span>,<span class="hljs-number">13</span>,<span class="hljs-number">10</span>]   <span class="hljs-comment"># SEQ I + SEQ II + SEQ III</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">pw = <span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-built_in">chr</span>(<span class="hljs-number">64</span> + k) <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> K).encode()       <span class="hljs-comment"># ALXNSTFJACUXSMJ</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">key = hashlib.pbkdf2_hmac(<span class="hljs-string">&#x27;sha256&#x27;</span>, pw, salt, <span class="hljs-number">600000</span>, <span class="hljs-number">32</span>)</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"><span class="hljs-built_in">print</span>(AESGCM(key).decrypt(nonce, ct, aad))</span></span></code></pre>
+      
+    </figure><p>which prints</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">b'bi0sctf{…}'</code></pre>
+      
+    </figure><p>One check that this is the intended path and not a lucky collision: the ciphertext is 39 bytes,
+AES-GCM appends a 16-byte tag, so the plaintext is exactly 23 bytes, the length of this flag and
+nothing left over.</p>
+<h2 id="notes"><a class="wu-anchor" href="#notes" aria-hidden="true">#</a>Notes</h2>
+<ul>
+<li>The <code>dec.py</code> helper in the work directory brute-forces a small list of candidate encodings of the
+sequence — dash-, comma- and pipe-joined, zero-padded, offset by one, letters-and-digits mixed —
+before it finds the winner. The one that works is the plain A=1…Z=26 concatenation. The rest are
+the detours.</li>
+<li>The two payload channels matter separately: APID 71 carries the algorithm parameters, APID 70
+carries the ciphertext. Neither decodes to anything on its own.</li>
+<li>The AAD string <code>ORION-7|LAST-VOYAGE|V3.1|APID=70</code> and the <code>O7V3</code> marker in the APID-70 header are
+the same message in two forms. Noticing that is what ties the DER blob to the ciphertext stream.</li>
+</ul>
+<h2 id="captured-artifacts"><a class="wu-anchor" href="#captured-artifacts" aria-hidden="true">#</a>Captured artifacts</h2>
+<p><img src="../images/writeups/bi0s-last-voyage-spectrogram.png" alt="Spectrogram of the downlink: this is baseband, not audio." width="1600" height="480" loading="lazy"></p>
+<p><img src="../images/writeups/bi0s-last-voyage-constellation.png" alt="The recovered symbol constellation after demodulation." width="1760" height="400" loading="lazy"></p>
+<p><img src="../images/writeups/bi0s-last-voyage-decoded.png" alt="The decoded scanner image: the PBES2 key is spelled out here as three numbered star sequences." width="1568" height="912" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>bi0sctf{r37urn_t0_er1d}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">bi0sctf{r37urn_t0_er1d}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="tempo.html"><span class="wt">Tempo</span><span class="ws">Driving a Zephyr message-queue conversation over UART</span><span class="wb">A bare-metal Zephyr app for an ARM Cortex-M3 (lm3s6965evb). Five tasks pass fragments through a message queue and a collector stitches them; the printed result is usually a decoy. The board broadcasts a NONCE: each second and listens on the same UART; answering with the three expected acknowledgements makes the collector assemble the real fragment and hand over the flag.</span><span class="wm">Hardware, bi0sCTF 2026</span></a></li>
+            <li><a href="journal-necromancy.html"><span class="wt">Journal Necromancy</span><span class="ws">deleted NTFS data clusters</span><span class="wb">The journal is wiped, but the data clusters of deleted files survive. Three tagged key shares are carved out by magic bytes, and the AES-GCM tag settles which byte layout is correct.</span><span class="wm">Forensics, CryoVault CTF 2026</span></a></li>
+            <li><a href="the-meridian.html"><span class="wt">The Meridian</span><span class="ws">prototype pollution to derived key</span><span class="wb">A static museum app hides a sealed vault behind a polluted shared-view link. Pollution through a unicode-escaped __proto__ key, plus the right pepper and a registrar audit, derives the AEAD key.</span><span class="wm">Web, CryoVault CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from bi0sCTF 2026">
+          <a href="tempo.html"><span>Previous</span><b>Tempo</b></a>
+          <a href="reportforge.html"><span>Next</span><b>ReportForge</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#recon">Recon</a></li>
+            <li><a href="#getting-to-frames">Getting to frames</a></li>
+            <li><a href="#the-image-and-the-key">The image, and the key</a></li>
+            <li><a href="#the-encrypted-payload">The encrypted payload</a></li>
+            <li><a href="#the-exploit">The exploit</a></li>
+            <li><a href="#notes">Notes</a></li>
+            <li><a href="#captured-artifacts">Captured artifacts</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

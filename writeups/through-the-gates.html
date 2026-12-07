@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Through The Gates · bi0sCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The server is a KZG/PLONK batched-opening verifier. Its Fiat-Shamir transcript can be forked so a forged batch opening verifies, and the remaining constraint on the committed values is a hidden subset-sum problem (HSSP). Solving the HSSP and assembling the forged proof slips it past the gatekeeper." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/through-the-gates.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Through The Gates · bi0sCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The server is a KZG/PLONK batched-opening verifier. Its Fiat-Shamir transcript can be forked so a forged batch opening verifies, and the remaining constraint on the committed values is a hidden subset-sum problem (HSSP). Solving the HSSP and assembling the forged proof slips it past the gatekeeper.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/through-the-gates.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Through The Gates</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Through The Gates</h1>
+        <p class="wu-deck">A Fiat-Shamir fork forges a KZG/PLONK batch opening</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="A KZG/PLONK batched-opening verifier with a Fiat-Shamir weakness; forging the proof requires the FS fork trick plus solving a hidden subset-sum (HSSP) for the committed values.">Rated by team</span></dd></div>
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>Perhaps toss a coin towards me and I will let you pass.</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>AeroSol</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>through_the_gates.zip</code></li></ul></dd></div><div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The server is a KZG/PLONK batched-opening verifier. Its Fiat-Shamir transcript can be forked so a forged batch opening verifies, and the remaining constraint on the committed values is a hidden subset-sum problem (HSSP). Solving the HSSP and assembling the forged proof slips it past the gatekeeper.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:4">
+          <li><a class="stop" href="#1-the-setup" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The setup</span></a></li>
+          <li><a class="stop" href="#2-gate-1-the-selector-is-a-hidden-subset-sum-problem" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Gate 1 — the selector is a Hidden Subset-Sum Problem</span></a></li>
+          <li><a class="stop" href="#3-gate-2-the-fiatshamir-transcript-fork-bug" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Gate 2 — the Fiat–Shamir transcript fork bug</span></a></li>
+          <li><a class="stop" href="#4-putting-it-together" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Putting it together</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>The title and flag are <em>The Witcher</em> references — Geralt&#39;s &quot;toss a coin to your Witcher,&quot; and the Deathcatcher that could no longer catch us. Fitting, because the whole challenge is about slipping a forged proof past a gatekeeper.</p>
+<hr>
+<h2 id="1-the-setup"><a class="wu-anchor" href="#1-the-setup" aria-hidden="true">#</a>1. The setup</h2>
+<p>The server (<code>chall.py</code>) is a <strong>KZG / PLONK batched-opening verifier</strong>. On connect it generates a fresh instance and asks you to submit a single JSON object:</p>
+<figure class="wu-code" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">json</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-json"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-punctuation">{</span><span class="hljs-attr">&quot;selector&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;0x..&quot;</span><span class="hljs-punctuation">,</span> ..<span class="hljs-number">.16</span>...<span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"> <span class="hljs-attr">&quot;W_zeta&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;0x..&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-string">&quot;0x..&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;W_zomega&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;0x..&quot;</span><span class="hljs-punctuation">,</span><span class="hljs-string">&quot;0x..&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">}</span></span></span></code></pre>
+      
+    </figure><p><code>verify()</code> runs two independent checks and only prints the flag if <strong>both</strong> pass:</p>
+<ol>
+<li><strong><code>selector_ok</code></strong> — the 16 hex values you send must be exactly the server&#39;s secret <code>sel</code> (it sorts yours and re-commits them, comparing against the public commitment <code>C[&quot;qL&quot;]</code>).</li>
+<li>The <strong>KZG pairing check</strong> on your two opening proofs <code>W_zeta</code>, <code>W_zomega</code>.</li>
+</ol>
+<p>So there are two gates. Each hides a separate, self-contained vulnerability.</p>
+<p>The 63 solves with first bloods ~20 seconds apart were the giveaway: this is two small, <em>known</em> tricks bolted together, not a heavy computation. (Per our triage rules, that signal told us to go find the specialized method, not scale up a solver.)</p>
+<hr>
+<h2 id="2-gate-1-the-selector-is-a-hidden-subset-sum-problem"><a class="wu-anchor" href="#2-gate-1-the-selector-is-a-hidden-subset-sum-problem" aria-hidden="true">#</a>2. Gate 1 — the selector is a Hidden Subset-Sum Problem</h2>
+<p>We never receive <code>sel</code> directly. The only leak is <code>toll(sel)</code>:</p>
+<figure class="wu-code" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">toll</span>(<span class="hljs-params">sel</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    <span class="hljs-keyword">while</span> <span class="hljs-literal">True</span>:</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">        X = [[randbelow(<span class="hljs-number">2</span>) <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(SEL_LEN)] <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(TOLL_LEN)]  <span class="hljs-comment"># 32x16 0/1</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> passable(X):          <span class="hljs-comment"># X must be full column rank over GF(2)</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">            <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">        b = [<span class="hljs-built_in">sum</span>(a * x <span class="hljs-keyword">for</span> a, x <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(sel, row)) % R <span class="hljs-keyword">for</span> row <span class="hljs-keyword">in</span> X]            <span class="hljs-comment"># b = X·sel mod R</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-built_in">all</span>(b):</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">            <span class="hljs-keyword">return</span> b</span></span></code></pre>
+      
+    </figure><p>The instance publishes <code>b</code> (32 values mod the BLS12-381 scalar field <code>R</code>). We get <code>b = X·sel mod R</code> where:</p>
+<ul>
+<li><code>sel</code> is the 16 secret selector values (each a full-size field element),</li>
+<li><code>X</code> is a secret <code>32×16</code> matrix with <strong>0/1 entries</strong>, full-rank, but never revealed.</li>
+</ul>
+<p>This is exactly the <strong>Hidden Subset-Sum Problem (HSSP)</strong>. The classic tool is the <strong>Nguyen–Stern orthogonal-lattice attack</strong>:</p>
+<ol>
+<li><strong>Build the lattice orthogonal to <code>b</code> mod R.</strong> Reduce it with <button type="button" class="wu-gloss" data-def="Lenstra-Lenstra-Lovasz reduction: finds short, nearly orthogonal vectors of an integer lattice in polynomial time.">LLL</button>. Because the real relations <code>X</code>-column ⟂ noise are tiny while everything else is <code>O(R)</code>, the short vectors fall out with a clean norm gap (~17 vs ~10⁹). These short vectors span the lattice orthogonal to the columns of <code>X</code>.</li>
+<li><strong>Build the lattice orthogonal to those short vectors.</strong> BKZ-20 recovers the integer column span of <code>X</code>.</li>
+<li><strong>Enumerate</strong> short 0/1 vectors (squared-norm ≤ 32) in that span — these are exactly the 16 binary columns of <code>X</code>.</li>
+<li>With <code>X</code> known, <code>b = X·sel mod R</code> is a plain linear system → solve for <code>sel</code>.</li>
+</ol>
+<p>Both lattices are tiny — 33-dim and 32-dim — and reduce in well under a second. (Lattice-size sanity gate: comfortably under the ~100-dim bound, so we were in the intended formulation.)</p>
+<figure class="wu-code" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">recover_sel</span>(<span class="hljs-params">b</span>):</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">    <span class="hljs-comment"># 1) orthogonal lattice to b mod R  -&gt;  LLL  -&gt;  short vectors ⟂ cols(X)</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">    <span class="hljs-comment"># 2) orthogonal lattice to those    -&gt;  BKZ-20  -&gt;  integer span of X</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    <span class="hljs-comment"># 3) enumerate 0/1 vectors (||·||² ≤ 32)  -&gt;  the 16 binary columns</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    <span class="hljs-comment"># 4) solve b = X·sel mod R  -&gt;  sel</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    ...</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">sorted</span>(sel_vals)</span></span></code></pre>
+      
+    </figure><p>The server sorts the selectors before comparing, so we only need the <strong>multiset</strong> — no need to recover the original order.</p>
+<hr>
+<h2 id="3-gate-2-the-fiatshamir-transcript-fork-bug"><a class="wu-anchor" href="#3-gate-2-the-fiatshamir-transcript-fork-bug" aria-hidden="true">#</a>3. Gate 2 — the Fiat–Shamir transcript fork bug</h2>
+<p>This is the &quot;coin toss&quot; and the core trick.</p>
+<p>The verifier&#39;s batched KZG check (<code>verify()</code>) reduces, by G2 non-degeneracy with <code>g2_tau = τ·G2</code>, to a single <strong>group identity</strong> in G1:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">lhs = W_zeta + mu·W_zomega
+rhs = F_zeta + zeta·W_zeta + mu·F_zomega + mu·zomega·W_zomega
+pairing holds  ⇔  (τ - zeta)·W_zeta + mu·(τ - zomega)·W_zomega  ==  F_zeta + mu·F_zomega</code></pre>
+      
+    </figure><p>In an honest KZG opening you can only satisfy this if you actually know the committed polynomials (and <code>τ</code>). The security rests entirely on <code>W_zeta</code>/<code>W_zomega</code> being <strong>bound into the transcript before</strong> the batching challenge <code>mu</code> is drawn. Fiat–Shamir 101.</p>
+<p>Now look at how the challenges are derived (<code>kzg.py::challenges</code>):</p>
+<figure class="wu-code" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">tr.absorb(nu)</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">opening = tr.fork()                       <span class="hljs-comment"># &lt;-- a COPY of the transcript</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">opening.absorb(_g(W_zeta), _g(W_zomega))  <span class="hljs-comment"># W points absorbed into the FORK only</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">mu = tr.challenge(<span class="hljs-string">b&quot;mu&quot;</span>)                   <span class="hljs-comment"># mu drawn from the ORIGINAL tr</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">...</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-keyword">return</span> {..., <span class="hljs-string">&quot;mu&quot;</span>: mu, <span class="hljs-string">&quot;mirror_id&quot;</span>: opening.tag()}</span></span></code></pre>
+      
+    </figure><p><strong>The W points are absorbed only into <code>opening</code>, a fork of the transcript</strong> — and <code>opening</code> is used for nothing but the cosmetic <code>mirror_id</code> string. The real batching challenge <code>mu</code> is drawn from the <strong>un-forked</strong> <code>tr</code>, which never saw <code>W_zeta</code> or <code>W_zomega</code>.</p>
+<p>Consequence: <strong>every</strong> challenge the verifier uses — <code>mu</code>, <code>zeta</code>, <code>zomega</code>, <code>nu</code>, <code>alpha</code>, <code>beta</code>, <code>gamma</code>, and therefore the target points <code>F_zeta</code> and <code>F_zomega</code> — is <strong>completely independent of the W points</strong>. We can compute all of them <em>before</em> choosing <code>W_zeta</code>/<code>W_zomega</code>.</p>
+<h3 id="the-forgery"><a class="wu-anchor" href="#the-forgery" aria-hidden="true">#</a>The forgery</h3>
+<p>Since <code>mu</code>, <code>zeta</code>, <code>zomega</code>, <code>F_zeta</code>, <code>F_zomega</code> are all knowable up front, pick the W points to make <strong>both sides identically the point at infinity</strong>:</p>
+<p>$$W_{\zeta} = (zomega - zeta)^{-1},(F_{\zeta} + \mu,F_{zomega}), \qquad W_{zomega} = -\mu^{-1},W_{\zeta}$$</p>
+<p>Then:</p>
+<ul>
+<li><code>lhs = W_zeta + mu·W_zomega = W_zeta - W_zeta = 𝒪</code></li>
+<li><code>rhs = F_zeta + mu·F_zomega + zeta·W_zeta + mu·zomega·W_zomega</code>
+<code>    = (F_zeta + mu·F_zomega) + (zeta - zomega)·W_zeta</code>   <em>(the mu·zomega·W_zomega term = -zomega·W_zeta)</em>
+<code>    = (F_zeta + mu·F_zomega) - (F_zeta + mu·F_zomega) = 𝒪</code></li>
+</ul>
+<p>Both sides are the identity, so the pairing check becomes <code>e(g2_tau, 𝒪) == e(g2_one, 𝒪)</code> — trivially true. <strong>A universal forgery with zero knowledge of <code>τ</code> or any committed polynomial.</strong></p>
+<p>The identity point passes <code>dec_g1_strict</code> (it special-cases <code>x == 0 and y == 0 → Z1</code>), so we encode both W points&#39; infinity case as <code>[&quot;0x0&quot;, &quot;0x0&quot;]</code>.</p>
+<figure class="wu-code" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">ch = challenges(C, evals, sel, Z1, Z1)        <span class="hljs-comment"># W-independent: dummy Z1 is fine</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">mu = ch[<span class="hljs-string">&quot;mu&quot;</span>]</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">F_zeta, F_zomega, zeta, zomega, _ = targets(C, evals, ch)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">d = <span class="hljs-built_in">pow</span>((zomega - zeta) % R, -<span class="hljs-number">1</span>, R)</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">P = pt_add(F_zeta, pt_smul(F_zomega, mu))     <span class="hljs-comment"># F_zeta + mu·F_zomega</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">W_zeta   = pt_smul(P, d)</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">W_zomega = pt_smul(W_zeta, (-<span class="hljs-built_in">pow</span>(mu, -<span class="hljs-number">1</span>, R)) % R)</span></span></code></pre>
+      
+    </figure><hr>
+<h2 id="4-putting-it-together"><a class="wu-anchor" href="#4-putting-it-together" aria-hidden="true">#</a>4. Putting it together</h2>
+<p>Full exploit: <a href="solve/solve.py"><code>solve/solve.py</code></a>.</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">read instance
+ ├─ recover sel  (HSSP / Nguyen–Stern)                → passes Gate 1
+ └─ compute mu, zeta, zomega, F_zeta, F_zomega
+    with dummy W points (legal: challenges are W-independent)
+    → build W_zeta, W_zomega by the formula above       → passes Gate 2
+submit {selector, W_zeta=[&quot;0x0&quot;,&quot;0x0&quot;], W_zomega=[&quot;0x0&quot;,&quot;0x0&quot;]}</code></pre>
+      
+    </figure><p>Run:</p>
+<figure class="wu-code" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">bash</span>
+        <button type="button" class="wu-copy" data-copy="#code-8" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-8"><code class="language-bash"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">python3 -I <span class="hljs-string">&quot;solve/solve.py&quot;</span> 3.111.13.29 43329</span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-9" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-9"><code class="language-text">&gt;&gt; opening de1c27dc4e2f81ff verified. bi0sCTF{…}</code></pre>
+      
+    </figure><p><em>(Local verification against a copy of <code>chall.py</code>: <code>python3 -I solve/solve.py --local &quot;$(pwd)/work/through_the_gates/src/chall.py&quot;</code> — note the path must be absolute.)</em></p>
+<hr>
+<h2 id="5-lessons"><a class="wu-anchor" href="#5-lessons" aria-hidden="true">#</a>5. Lessons</h2>
+<ul>
+<li><strong>Fiat–Shamir binding is not optional.</strong> The entire soundness of a batched KZG/PLONK opening lives in the single line that absorbs the opening proofs into the transcript <em>before</em> the batching challenge. Absorbing them into a fork that feeds only a decorative value (<code>mirror_id</code>) silently removes that binding — and turns the proof system into a free-for-all. The transcript label <code>&quot;Did you look in the mirror?&quot;</code> and the <code>mirror_id</code> were the hint: the challenge <em>looks</em> like it absorbs the W points, but only in the mirror/fork.</li>
+<li><strong>Named-primitive triage pays off.</strong> Recognizing <code>b = X·sel mod R</code> with secret 0/1 <code>X</code> as HSSP points straight at Nguyen–Stern — a tiny lattice that reduces instantly — instead of a generic heavy solver.</li>
+</ul>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>bi0sCTF{7h3_d347hc47ch3r_c0uld_n0_l0ng3r_c47ch_m3}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">bi0sCTF{7h3_d347hc47ch3r_c0uld_n0_l0ng3r_c47ch_m3}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="the-vantage-signal-chain-of-locks.html"><span class="wt">The Vantage Signal — Chain of Locks</span><span class="ws">seven ciphers, each key derived from the last</span><span class="wb">Seven classic ciphers chained together over a 36-symbol alphabet, where two of the keys must be computed (a word length, an affine parameter) rather than read directly from the previous plaintext.</span><span class="wm">Crypto, L3m0n CTF 2026</span></a></li>
+            <li><a href="layers-of-the-onion.html"><span class="wt">Layers of the Onion</span><span class="ws">hex, then base64, then base32</span><span class="wb">Three completely keyless encodings stacked on top of each other; each layer's alphabet identifies what it is before decoding it.</span><span class="wm">Crypto, L3m0n CTF 2026</span></a></li>
+            <li><a href="mid.html"><span class="wt">mid</span><span class="ws">a lying binary-search oracle</span><span class="wb">A 30-character password behind a comparison oracle that answers truthfully only while your submitted state matches a hidden mood. One provably-safe probe detects the mood flip; char-by-char search contains the damage.</span><span class="wm">Crypto, TFC CTF 26</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from bi0sCTF 2026">
+          <a href="frostyy.html"><span>Previous</span><b>frostyy</b></a>
+          <a href="weeping-trees.html"><span>Next</span><b>Weeping Trees</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#1-the-setup">1. The setup</a></li>
+            <li><a href="#2-gate-1-the-selector-is-a-hidden-subset-sum-problem">2. Gate 1 — the selector is a Hidden Subset-Sum Problem</a></li>
+            <li><a href="#3-gate-2-the-fiatshamir-transcript-fork-bug">3. Gate 2 — the Fiat–Shamir transcript fork bug</a></li>
+            <li><a href="#4-putting-it-together">4. Putting it together</a></li>
+            <li><a href="#5-lessons">5. Lessons</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

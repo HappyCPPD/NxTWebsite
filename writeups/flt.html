@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fl!t · bi0sCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="ArduPilot drone flight logs reached the machine through a certutil download. Carving and parsing the .bin logs recovers two short flights with a DO_REPOSITION waypoint, and the reconstructed flight track spells out the answer." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/flt.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Fl!t · bi0sCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="ArduPilot drone flight logs reached the machine through a certutil download. Carving and parsing the .bin logs recovers two short flights with a DO_REPOSITION waypoint, and the reconstructed flight track spells out the answer.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/flt.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Fl!t</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Fl!t</h1>
+        <p class="wu-deck">Carving a certutil-dropped ArduPilot flight log out of a disk image</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>DFIR</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="Multi-artifact DFIR: the certutil download, the ArduPilot .bin logs and the DO_REPOSITION waypoints all have to be lined up, and the flag comes from reading the flight path.">Rated by team</span></dd></div>
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>Flitting is never easy. Neither is finding evidence.</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>lxxsyx_</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>attachment</code></li></ul></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>ArduPilot drone flight logs reached the machine through a certutil download. Carving and parsing the .bin logs recovers two short flights with a DO_REPOSITION waypoint, and the reconstructed flight track spells out the answer.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route" style="--n:7">
+          <li><a class="stop" href="#what-shipped" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">What shipped</span></a></li>
+          <li><a class="stop" href="#how-the-logs-got-onto-the-box" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">How the logs got onto the box</span></a></li>
+          <li><a class="stop" href="#the-interrupted-note" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The interrupted note</span></a></li>
+          <li><a class="stop" href="#the-flight-logs" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">The flight logs</span></a></li>
+          <li><a class="stop" href="#the-checker" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">The checker</span></a></li>
+          <li><a class="stop" href="#gotchas" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Gotchas</span></a></li>
+          <li><a class="stop" href="#captured-artifacts" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">7</text></svg><span class="lbl">Captured artifacts</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The handout is a triage collection of one Windows 11 user profile (<code>dudeh</code>). A set of
+ArduPilot drone flight logs reached the machine through a <code>certutil</code> download from an
+internal web server. The user also left an unsaved Notepad tab with the ground-station
+details. The flag comes from a netcat checker that asks six questions. Three are answered
+from Windows artifacts (PowerShell history, the certutil URL cache, Notepad TabState). The
+other three come from parsing the ArduPilot dataflash log with pymavlink.</p>
+<h2 id="what-shipped"><a class="wu-anchor" href="#what-shipped" aria-hidden="true">#</a>What shipped</h2>
+<p>The platform attachment is only the MEGA download page. The real evidence is
+<code>handout.zip</code> (517 MB, stored, with <code>__MACOSX</code> junk) from the Google Drive mirror:</p>
+<figure class="wu-code wu-code-output" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">handout/
+  NTUSER.DAT (+ .LOG1, transaction logs)
+  AppData/{Local,LocalLow,Roaming}
+  Downloads/flyWithMe.zip            8,292,395 B
+  Downloads/flyWithMe/flyWithMe/01/logs/{001.BIN,001.tlog,001.tlog.raw}
+  OneDrive/{Desktop,Documents,Pictures}
+  ...</code></pre>
+      
+    </figure><p>Two things about the collection matter:</p>
+<ul>
+<li>Each directory comes with its raw NTFS <code>$I30</code> index, so file timestamps and deleted
+entries (in index slack) can be read even though the copy lost the real MFT times.
+I used a small INDX parser that applies fixups and carves <code>$FILE_NAME</code> records from both
+the live area and the slack.</li>
+<li>OneDrive files such as <code>Desktop/Firefox.exe</code> and the two <code>Pictures/*.jpg</code> are all
+zeroes. They are cloud-only placeholders, so don&#39;t waste time on them.</li>
+</ul>
+<h2 id="how-the-logs-got-onto-the-box"><a class="wu-anchor" href="#how-the-logs-got-onto-the-box" aria-hidden="true">#</a>How the logs got onto the box</h2>
+<p><code>AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">powershell</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-powershell">Test-NetConnection 192.168.204.151 -Port 8000
+certutil -urlcache -split -f &quot;http://192.168.204.151:8000/flyWithMe.zip&quot; &quot;C:\Users\dudeh\Documents&quot;
+certutil -urlcache -split -f &quot;http://192.168.204.151:8000/flyWithMe.zip&quot; &quot;C:\Users\dudeh\Documents&quot;
+certutil -urlcache -split -f &quot;http://192.168.204.151:8000/flyWithMe.zip&quot; &quot;C:\Users\dudeh\Documents\flyWithMe.zip&quot;
+Get-Item &quot;C:\Users\dudeh\Documents\flyWithMe.zip&quot;</code></pre>
+      
+    </figure><p>So the user abused certutil to pull the zip from <code>192.168.204.151:8000</code>. certutil keeps
+its own copy in the Crypto API URL cache:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">AppData/LocalLow/Microsoft/CryptnetUrlCache/Content/339F72D1185C8A1596E475BDB48C4E60   8,292,395 B
+AppData/LocalLow/Microsoft/CryptnetUrlCache/MetaData/339F72D1185C8A1596E475BDB48C4E60  (URL + times)</code></pre>
+      
+    </figure><p>The metadata file holds the URL (UTF-16) and two FILETIMEs:</p>
+<table>
+<thead>
+<tr>
+<th>offset</th>
+<th>value</th>
+<th>meaning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0x10</td>
+<td>2026-12-04 19:54:23.785 UTC</td>
+<td>last download (cache write)</td>
+</tr>
+<tr>
+<td>0x58</td>
+<td>2026-12-04 17:21:18 UTC</td>
+<td>server <code>Last-Modified</code></td>
+</tr>
+</tbody></table>
+<p>The <code>$I30</code> entries agree. The cache content file was created at 19:51:56, on the first
+failed attempt, and rewritten at 19:54:23. <code>Downloads/flyWithMe.zip</code> and the IE INetCache
+copy <code>flyWithMe[1].zip</code> were both created at <strong>19:54:23</strong>. All three copies have the same
+MD5 (<code>99E539CD…BAF1</code>).</p>
+<h2 id="the-interrupted-note"><a class="wu-anchor" href="#the-interrupted-note" aria-hidden="true">#</a>The interrupted note</h2>
+<p>Notepad on Windows 11 saves unsaved tabs in
+<code>AppData/Local/Packages/Microsoft.WindowsNotepad_8wekyb3d8bbwe/LocalState/TabState/*.bin</code>.
+The one tab there holds UTF-16 text:</p>
+<figure class="wu-code wu-code-output" data-lines="12">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">Drone Telemetry Configuration:
+Vehicle: DR-204
+Mission: SpeedRun
+Communication protocol: MAVLink 2
+SERIAL1_PROTOCOL: 2
+SERIAL1_BAUD: 57
+SR1_POSITION: Enabled
+Ground Station Details:
+IP Address: 192.168.56.110
+Port: 14550
+Connection Status: Pending
+Final landing confirmation awaited.</code></pre>
+      
+    </figure><h2 id="the-flight-logs"><a class="wu-anchor" href="#the-flight-logs" aria-hidden="true">#</a>The flight logs</h2>
+<p><code>001.BIN</code> is an ArduPilot dataflash log and <code>001.tlog</code> is the ground station&#39;s MAVLink
+capture. pymavlink reads both (<code>mavutil.mavlink_connection(path)</code>).</p>
+<ul>
+<li><strong>Firmware:</strong> <code>ArduCopter V4.8.0-dev (da4c6314)</code>, <code>Frame: QUAD/PLUS</code>. It&#39;s SITL: there
+are <code>SIM</code>/<code>SIM2</code> messages and &quot;SIM Hit ground&quot; status texts.</li>
+<li><strong>Origin and home:</strong> <code>ORGN</code>/first <code>POS</code>/<code>HOME_POSITION</code> = <strong>13.0542, 80.2837</strong>, 10.1 m
+AMSL, which is Marina Beach, Chennai.</li>
+<li><strong>Two short flights:</strong> takeoff to 15 m, <code>DO_REPOSITION</code> to 13.0548, 80.2843 at 20 m, and
+land. Then a second takeoff from there to 12 m, reposition to 13.0540, 80.2845 at 16 m,
+and land.</li>
+</ul>
+<h3 id="converting-log-time-to-utc"><a class="wu-anchor" href="#converting-log-time-to-utc" aria-hidden="true">#</a>Converting log time to UTC</h3>
+<p><code>MODE</code> records only carry <code>TimeUS</code> (microseconds since boot). Anchor it with the first
+valid <code>GPS</code> record: GPS time is <code>1980-01-06 + GWk weeks + GMS ms</code>, and UTC is GPS time
+minus 18 leap seconds.</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">off = datetime(<span class="hljs-number">1980</span>,<span class="hljs-number">1</span>,<span class="hljs-number">6</span>) + timedelta(weeks=g.GWk, milliseconds=g.GMS) \</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">      - timedelta(seconds=<span class="hljs-number">18</span>) - timedelta(microseconds=g.TimeUS)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">utc = off + timedelta(microseconds=mode.TimeUS)</span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="15">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">TimeUS      mode       UTC
+113641192   GUIDED     12:36:08.448
+113642025   GUIDED     12:36:08.449   (re-logged at arm)
+195500102   LOITER     12:37:30.307
+209625283   GUIDED     12:37:44.432
+312497451   ALT_HOLD   12:39:27.305
+320957399   GUIDED     12:39:35.765
+334069652   LAND       12:39:48.877
+429904636   GUIDED     12:41:24.712
+440227172   GUIDED     12:41:35.034   (re-logged at arm)
+512877267   LOITER     12:42:47.684
+529349842   GUIDED     12:43:04.157
+574532595   ALT_HOLD   12:43:49.340
+587832273   GUIDED     12:44:02.639
+611375352   LAND       12:44:26.183</code></pre>
+      
+    </figure><p>There are 14 <code>MODE</code> records. The checker wants <strong>13</strong>, which is every record except the
+duplicate logged at the very first arm. The <code>.tlog</code> heartbeat <code>custom_mode</code> changes
+(STABILIZE → GUIDED → …) give the same timeline about 0.4–0.7 s later, because those are
+ground-station receive times.</p>
+<h2 id="the-checker"><a class="wu-anchor" href="#the-checker" aria-hidden="true">#</a>The checker</h2>
+<p><code>nc &lt;host&gt; &lt;port&gt;</code>, choose <code>[3] Fl!t</code>. Before each question there is a trivial
+&quot;<code>a % b = ?</code>&quot; check, and a wrong answer drops you back to the menu, so retrying costs
+nothing. I scripted it: solve the modulus, and send an answer only when the server shows
+<code>Answer:</code>. (My first script sent the answer at the arithmetic prompt. That made correct
+answers look wrong until I fixed it.)</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Question</th>
+<th>Answer</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>When were the logs first installed?</td>
+<td><code>2026-12-04 19:54:23</code></td>
+<td>certutil cache metadata / <code>$I30</code> of <code>Downloads/flyWithMe.zip</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>MD5 of the installed files? (upper case)</td>
+<td><code>339F72D1185C8A1596E475BDB48C4E60</code></td>
+<td>CryptnetUrlCache entry name</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Initial lat/lon (2 dp)</td>
+<td><code>13.05, 80.28</code></td>
+<td><code>ORGN</code> / first <code>POS</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>UTC time of the final mode transition</td>
+<td><code>2026-12-04 12:44:26.18</code></td>
+<td>last <code>MODE</code> (LAND), GPS-anchored</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Number of mode transitions</td>
+<td><code>13</code></td>
+<td><code>MODE</code> records minus the initial duplicate</td>
+</tr>
+<tr>
+<td>6</td>
+<td>IP:port from the interrupted note</td>
+<td><code>192.168.56.110:14550</code></td>
+<td>Notepad TabState</td>
+</tr>
+</tbody></table>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-7" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-7"><code class="language-text">All answers are correct!
+Flag: bi0sctf{…}</code></pre>
+      
+    </figure><h2 id="gotchas"><a class="wu-anchor" href="#gotchas" aria-hidden="true">#</a>Gotchas</h2>
+<ul>
+<li><strong>Q2 is not a hash of the files.</strong> I tried the MD5 of the zip, of each log, and of every
+concatenation and order of them, and the checker rejected all of them. The accepted value
+is the name of the CryptnetUrlCache entry. That name is itself an MD5 (of the URL) and is
+already upper case, which is what the format hint points at.</li>
+<li><strong>Q5 is off by one from the raw record count.</strong> Expect to try 12, 13 and 14.</li>
+<li><strong>Q4&#39;s format string reads <code>HH:MM:MM.SS</code>.</strong> It means seconds to two decimal places.</li>
+<li><strong>Leftovers that weren&#39;t needed:</strong><ul>
+<li>A ToffeeShare receive visit in Edge history at 17:21 UTC, matching the server&#39;s
+Last-Modified time.</li>
+<li>A <code>SYSTEM</code> (10.7 MB) entry and a deleted <code>YOUYES~1</code> in the <code>$I30</code> of
+<code>OneDrive/Documents</code>.</li>
+<li>Earlier Edge searches for <code>$LogFile</code>/<code>$MFT</code> parsers.</li>
+</ul>
+</li>
+</ul>
+<h2 id="captured-artifacts"><a class="wu-anchor" href="#captured-artifacts" aria-hidden="true">#</a>Captured artifacts</h2>
+<p><img src="../images/writeups/bi0s-flt-track.png" alt="The reconstructed ArduPilot flight track from the carved .bin logs." width="1760" height="770" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>bi0sctf{dr0n3yyyy_c0m3_t0_m3}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">bi0sctf{dr0n3yyyy_c0m3_t0_m3}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="zero-hour.html"><span class="wt">Zero Hour</span><span class="ws">A VS Code tasks.json autorun to WindowsUpdate.exe and a stealer</span><span class="wb">A 49 GiB Windows 10 E01. The developer opened a cloned repo whose .vscode/tasks.json ran on folder open, executing a JavaScript file disguised as inter.woff2. That pulled a PowerShell stage which dropped WindowsUpdate.exe (persistence, recon) and then WarFault.exe, a stealer that copied the user's files to C:\Temp and zipped them with 7-Zip. The checker's answers are recovered from the artifacts.</span><span class="wm">DFIR, bi0sCTF 2026</span></a></li>
+            <li><a href="the-assailant.html"><span class="wt">The Assailant</span><span class="ws">Disk + memory forensics behind a 13-question nc checker</span><span class="wb">A 30 GB ext4 image and a 3.5 GB Ubuntu 24.04 memory dump, with the flag gated behind a 13-question nc checker (each answer behind a trivial modular PoW). The attacker unlocked a Werkzeug debugger by PIN, ran a SUID helper via a test; command injection to fetch loer.sh, which dropped libraries into /dev/shm. A carved deleted PDF holds a decoy flag; the real one appears only after Q13.</span><span class="wm">DFIR, bi0sCTF 2026</span></a></li>
+            <li><a href="ten-years-is-long-enough.html"><span class="wt">Ten Years Is Long Enough</span><span class="ws">Houdini and Bess's decade of unanswered Halloween seances</span><span class="wb">Harry Houdini and his wife Bess's pre-arranged code phrase &quot;Rosabelle, believe&quot; and the Hollywood hotel rooftop where her tenth and final Halloween seance for him was held in 1936.</span><span class="wm">OSINT, RedReaper Qualification 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from bi0sCTF 2026">
+          <a href="the-waiting-game.html"><span>Previous</span><b>The Waiting Game</b></a>
+          <a href="zero-hour.html"><span>Next</span><b>Zero Hour</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#what-shipped">What shipped</a></li>
+            <li><a href="#how-the-logs-got-onto-the-box">How the logs got onto the box</a></li>
+            <li><a href="#the-interrupted-note">The interrupted note</a></li>
+            <li><a href="#the-flight-logs">The flight logs</a></li>
+            <li><a href="#the-checker">The checker</a></li>
+            <li><a href="#gotchas">Gotchas</a></li>
+            <li><a href="#captured-artifacts">Captured artifacts</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

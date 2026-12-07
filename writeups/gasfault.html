@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>gasfault · bi0sCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="A customised ethereum/evmjit with a one-free bug. The EVMC CREATE path aliases create_address over a pointer that gets freed, giving an arbitrary 8-byte free from EVM bytecode. With no PIE leak available, leak the heap and libc from inside the EVM, tcache-poison to _IO_2_1_stderr_, and House-of-Apple-2 the fprintf(stderr) that main runs into system(&quot;cat flag&quot;)." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/gasfault.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="gasfault · bi0sCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="A customised ethereum/evmjit with a one-free bug. The EVMC CREATE path aliases create_address over a pointer that gets freed, giving an arbitrary 8-byte free from EVM bytecode. With no PIE leak available, leak the heap and libc from inside the EVM, tcache-poison to _IO_2_1_stderr_, and House-of-Apple-2 the fprintf(stderr) that main runs into system(&quot;cat flag&quot;).">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/gasfault.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>gasfault</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>gasfault</h1>
+        <p class="wu-deck">EVM arbitrary-free -&gt; House of Apple 2 on stderr, no PIE</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/bi0sctf-2026.html">bi0sCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Pwn</dd></div>
+          <div><dt>Difficulty</dt><dd>Hard for us<span class="meta" title="A customised evmjit with a one-free bug and no PIE leak available; the win is reframing around the fprintf(stderr) that already runs and driving a full House of Apple 2 FSOP from inside EVM bytecode.">Rated by team</span></dd></div>
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>Too much gassss!!!... wait.. is this even relevent 🤔</p>
+</div>
+          <dl class="chall-facts"><div class="chall-files"><dt>File</dt><dd><ul><li><code>handout.zip</code></li></ul></dd></div><div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>A customised ethereum/evmjit with a one-free bug. The EVMC CREATE path aliases create_address over a pointer that gets freed, giving an arbitrary 8-byte free from EVM bytecode. With no PIE leak available, leak the heap and libc from inside the EVM, tcache-poison to _IO_2_1_stderr_, and House-of-Apple-2 the fprintf(stderr) that main runs into system(&quot;cat flag&quot;).</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route" style="--n:7">
+          <li><a class="stop" href="#1-the-target" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The target</span></a></li>
+          <li><a class="stop" href="#2-the-vulnerability" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The vulnerability</span></a></li>
+          <li><a class="stop" href="#3-the-win-and-why-no-pie-is-needed" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The win, and why no PIE is needed</span></a></li>
+          <li><a class="stop" href="#4-building-the-primitives" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Building the primitives</span></a></li>
+          <li><a class="stop" href="#5-the-fake-file-house-of-apple-2" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">The fake FILE (House of Apple 2)</span></a></li>
+          <li><a class="stop" href="#6-the-three-bugs-between-written-and-working" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">The three bugs between &quot;written&quot; and &quot;working&quot;</span></a></li>
+          <li><a class="stop" href="#7-result" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">7</text></svg><span class="lbl">Result</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>The service runs EVM bytecode you send as hex through a JIT, printing only <code>status=&lt;code&gt; gas_left=&lt;n&gt;</code>. The hint, <em>&quot;Too much gassss... is this even relevant?&quot;</em>, is a deliberate misdirection: gas metering is a red herring, the bug is a <strong>free of a value you control</strong>.</p>
+<h2 id="1-the-target"><a class="wu-anchor" href="#1-the-target" aria-hidden="true">#</a>1. The target</h2>
+<p>You get a ~25 MB unstripped ELF (<code>gasfault</code>) and a tiny driver, <code>challenge.c</code>. The driver reads one line of hex, decodes it to bytecode, and executes it under a custom build of evmjit with a minimal EVMC host. The flag is at <code>/home/ctf/flag.txt</code>, readable by the <code>ctf</code> user the service runs as. Everything interesting is in the host callbacks; that file <em>is</em> the attack surface. Protections: PIE, full RELRO, <button type="button" class="wu-gloss" data-def="Address Space Layout Randomization: randomizes memory addresses each run to make exploits harder to write reliably.">ASLR</button>, glibc 2.39 on Ubuntu 24.04.</p>
+<h2 id="2-the-vulnerability"><a class="wu-anchor" href="#2-the-vulnerability" aria-hidden="true">#</a>2. The vulnerability</h2>
+<p>The host&#39;s <code>CREATE</code> handler copies a child contract&#39;s return data straight over the result&#39;s <code>create_address</code> field:</p>
+<figure class="wu-code" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">c</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-c"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">// challenge.c - host_call(), EVMC_CREATE path</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-class"><span class="hljs-keyword">struct</span> <span class="hljs-title">evmc_result</span> <span class="hljs-title">inner</span> =</span> vm-&gt;execute(vm, ctx, ..., msg-&gt;input_data, msg-&gt;input_size);</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">*out = inner;</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">if</span> (inner.status_code == EVMC_SUCCESS &amp;&amp; inner.output_size != <span class="hljs-number">0</span>) {</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    <span class="hljs-type">size_t</span> n = inner.output_size;</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    <span class="hljs-keyword">if</span> (n &gt; <span class="hljs-keyword">sizeof</span>(out-&gt;create_address.bytes)) n = <span class="hljs-keyword">sizeof</span>(out-&gt;create_address.bytes); <span class="hljs-comment">// 20</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-built_in">memcpy</span>(out-&gt;create_address.bytes, inner.output_data, n);</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">}</span></span></code></pre>
+      
+    </figure><p>In this EVMC layout <code>create_address</code> <strong>aliases</strong> the result&#39;s <code>optional_data.pointer</code>, and evmjit&#39;s result <code>release</code> callback <code>free()</code>s that pointer. So the first 8 bytes a child <code>RETURN</code>s become the argument to <code>free()</code>:</p>
+<blockquote>
+<p><strong>Arbitrary 8-byte free of any value you choose.</strong></p>
+</blockquote>
+<h2 id="3-the-win-and-why-no-pie-is-needed"><a class="wu-anchor" href="#3-the-win-and-why-no-pie-is-needed" aria-hidden="true">#</a>3. The win, and why no PIE is needed</h2>
+<p><code>main()</code> ends like this:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">c</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-c"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">// challenge.c:233 onward</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-built_in">fprintf</span>(<span class="hljs-built_in">stderr</span>, <span class="hljs-string">&quot;status=%d gas_left=%lld\n&quot;</span>, r.status_code, r.gas_left);  <span class="hljs-comment">// line 233</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">if</span> (g_host.on_shutdown &amp;&amp; g_host.shutdown_arg)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    g_host.on_shutdown(g_host.shutdown_arg);                              <span class="hljs-comment">// on_shutdown == system</span></span></span></code></pre>
+      
+    </figure><p>The obvious target is <code>g_host.shutdown_arg</code>: set it to a command string and <code>system</code> runs it. But <code>g_host</code> lives in the binary&#39;s BSS, so that path needs a <strong>PIE leak</strong>, and this challenge has none. The stale <code>create_address</code> window only ever yields a heap pointer and a stack pointer, never a PIE or libc address. (An earlier &quot;74% local PIE leak&quot; turned out to be a gdb artifact; gdb perturbs the stack residue.)</p>
+<p>The way out is the <code>fprintf(stderr, ...)</code> on the line <em>above</em> the shutdown check. It runs first and it only needs <strong>libc</strong>. Corrupt <code>stderr</code>&#39;s <code>FILE</code> object and the <code>fprintf</code> itself becomes the trigger: classic <strong>House of Apple 2</strong>.</p>
+<h2 id="4-building-the-primitives"><a class="wu-anchor" href="#4-building-the-primitives" aria-hidden="true">#</a>4. Building the primitives</h2>
+<p>Everything happens in one connection, driven entirely by crafted EVM bytecode that spawns nested <code>CREATE</code> children. Each child is its own JIT-compiled contract; its EVM memory (<code>m_memData</code>) is a plain heap allocation.</p>
+<ol>
+<li><strong>Heap leak (H).</strong> A <code>leaker</code> child sizes its memory, then <code>RETURN(0,0)</code>. With zero output the memcpy is skipped, so <code>create_address</code> keeps the child&#39;s own aliased <code>m_memData</code>, a heap pointer. The parent reads it out of <code>create_address[0:8]</code> with EVM <code>BYTE</code> ops.</li>
+<li><strong>Reacquire (H -&gt; worker).</strong> A <code>worker</code> child is created with <code>CALLVALUE = H</code>; it re-allocates the same-sized buffer and lands on the <em>exact</em> address the leaker just freed. Now the worker has absolute addressing over a buffer whose address it knows.</li>
+<li><strong>libc leak.</strong> The worker forges a chunk header of size <code>0x431</code> inside its buffer and uses the arbitrary-free on it. <code>0x430 &gt; 0x410</code> (tcache max), so it goes to the <strong>unsorted bin</strong>; glibc writes <code>fd</code> and <code>bk</code> at the user pointer. Read <code>bk</code> (user+8): it is always <code>main_arena</code>, so <code>libc_base = bk - 0x204b20</code>.</li>
+<li><strong>tcache poisoning.</strong> Forge two <code>0x110</code> chunks, free both to a tcache bin, then overwrite the head chunk&#39;s <code>fd</code> with <code>PROTECT_PTR(H+off, libc + _IO_2_1_stderr_)</code> (safe-linking is defeated because we know the heap address H). Two more allocations later, a child&#39;s <code>0x100</code> EVM-memory allocation is handed back a pointer <strong>inside libc, exactly at <code>_IO_2_1_stderr_</code></strong>.</li>
+<li><strong>Overwrite stderr.</strong> That child writes a fake <code>_IO_FILE</code> over <code>_IO_2_1_stderr_</code>, then returns zeros so the trailing alias-free is a harmless <code>free(0)</code>.</li>
+</ol>
+<h2 id="5-the-fake-file-house-of-apple-2"><a class="wu-anchor" href="#5-the-fake-file-house-of-apple-2" aria-hidden="true">#</a>5. The fake FILE (House of Apple 2)</h2>
+<p>When <code>fprintf</code> writes to a wide-oriented, corrupted stream, glibc walks <code>_IO_wfile_overflow -&gt; _IO_wdoallocbuf -&gt; _wide_vtable-&gt;__doallocate(fp)</code>. Point <code>__doallocate</code> at <code>system</code> and <code>fp</code> at a buffer whose first bytes are the command, and the <code>fprintf</code> executes it. Fields written over <code>_IO_2_1_stderr_</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Value</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>+0x00</td>
+<td><code>&quot; cat /home/ctf/flag.txt&quot;</code></td>
+<td>Doubles as <code>_flags</code>. Leading space -&gt; low byte avoids <code>_IO_NO_WRITES</code> (0x8) and <code>_IO_UNBUFFERED</code> (0x2). &lt;= 0x17 bytes so offset 0x18 stays NULL.</td>
+</tr>
+<tr>
+<td>+0x18</td>
+<td><code>0</code></td>
+<td><code>_wide_data-&gt;_IO_write_base == NULL</code> -&gt; <code>_IO_wdoallocbuf</code> is called.</td>
+</tr>
+<tr>
+<td>+0x30</td>
+<td><code>0</code></td>
+<td><code>_wide_data-&gt;_IO_buf_base == NULL</code> -&gt; it proceeds to <code>__doallocate</code>.</td>
+</tr>
+<tr>
+<td>+0x68</td>
+<td><code>libc + system</code></td>
+<td>Reached as <code>__doallocate</code> via the self-referenced wide vtable.</td>
+</tr>
+<tr>
+<td>+0x88</td>
+<td><code>_IO_2_1_stderr_ + 0x90</code></td>
+<td><code>_lock</code>: a valid, writable, zeroed location so <code>flockfile</code> survives.</td>
+</tr>
+<tr>
+<td>+0xa0</td>
+<td><code>_IO_2_1_stderr_</code> (self)</td>
+<td><code>_wide_data</code> points back at the struct.</td>
+</tr>
+<tr>
+<td>+0xd8</td>
+<td><code>libc + _IO_wfile_jumps</code></td>
+<td>Vtable: passes glibc&#39;s <code>_IO_vtable_check</code> and gives <code>__overflow = _IO_wfile_overflow</code>.</td>
+</tr>
+<tr>
+<td>+0xe0</td>
+<td><code>_IO_2_1_stderr_</code> (self)</td>
+<td><code>_wide_vtable</code> -&gt; self, so <code>__doallocate</code> resolves to <code>self+0x68 = system</code>.</td>
+</tr>
+</tbody></table>
+
+<div class="wu-admon wu-admon-note">
+      <p class="wu-admon-h">No `&gt;&amp;2` needed</p>
+      <p>The service is launched as <code>socat ... EXEC:/home/ctf/gasfault,stderr</code>, so the process&#39;s stdout is the socket. <code>system(&quot; cat /home/ctf/flag.txt&quot;)</code> prints straight back to you. After <code>system</code> returns, the chain SIGSEGVs in <code>_IO_free_wbackup_area</code>, but the flag has already been written, so it doesn&#39;t matter.</p>
+
+    </div>
+<h2 id="6-the-three-bugs-between-written-and-working"><a class="wu-anchor" href="#6-the-three-bugs-between-written-and-working" aria-hidden="true">#</a>6. The three bugs between &quot;written&quot; and &quot;working&quot;</h2>
+<p>The hard part wasn&#39;t the design; it was three defects that made a complete-looking exploit SIGSEGV. Each was found by running the binary under gdb inside a copy of the challenge&#39;s Docker image and reading the chunk header at the crashing <code>free()</code>.</p>
+<p><strong>Bug 1 - <code>free(0x240)</code>: the worker was warmed with value 0.</strong> The parent pre-warmed every child type by running it once with <code>CALLVALUE = 0</code> to force JIT compilation. For the worker that meant running its entire destructive sequence with <code>H = 0</code> -&gt; <code>free(0 + FUSER)</code> = <code>free(0x240)</code>. Fix: give the worker a <strong>warm-guard</strong>, <code>CALLVALUE ISZERO JUMPI warm_return</code>, so a zero-value call compiles it harmlessly and returns.</p>
+<p><strong>Bug 2 - size 0 at the free target: the worker never landed back on H.</strong> Reacquiring H depends on there being <em>no</em> allocator churn between the leaker&#39;s free and the worker&#39;s first allocation. Without the warm-guard, running the real worker triggered a full LLVM compile, thousands of allocations, which consumed the freed H before the worker could grab it. Pre-compiling the worker via the guard removes that churn and makes reacquisition deterministic.</p>
+<p><strong>Bug 3 - chain never reached system: wrong chunk size and an un-zeroed field.</strong> The unsorted-bin trick used size <code>0x411</code>; a <code>0x410</code> chunk still fits tcache, so it never reached the unsorted bin and never leaked libc. It must be <code>0x431</code>. And the fake FILE used a 27-byte command, which left <code>self+0x18</code> non-NULL and never zeroed <code>self+0x30</code>, so <code>_IO_wdoallocbuf</code> was skipped. Shortening the command to &lt;= 0x17 bytes and explicitly zeroing <code>+0x30</code> completed the path to <code>system</code>.</p>
+<h2 id="7-result"><a class="wu-anchor" href="#7-result" aria-hidden="true">#</a>7. Result</h2>
+<p>With all three fixed, the exploit is deterministic and <strong>one-shot</strong>: the heap and libc leaks are read at runtime, so ASLR is irrelevant. It worked first try against the live remote.</p>
+<h2 id="takeaways"><a class="wu-anchor" href="#takeaways" aria-hidden="true">#</a>Takeaways</h2>
+<p>Don&#39;t trust a prior &quot;no leak here&quot; conclusion without re-deriving which leak you actually need; the fix was reframing the win around the <code>fprintf</code> that already runs, not hunting a PIE leak that doesn&#39;t exist. And when a JIT sits between you and the allocator, <strong>compilation is allocator activity</strong>: pre-warm anything whose heap position you depend on.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>bi0sctf{C9u19pNUrNZORHzQEjRuDw==}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">bi0sctf{C9u19pNUrNZORHzQEjRuDw==}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="mirage.html"><span class="wt">mirage</span><span class="ws">blind format string, no binary</span><span class="wb">No binary is shipped, only an echo service that leaks more than it should. Leaking stack words proves a static non-PIE image, and a positional arbitrary read pulls the flag straight from memory.</span><span class="wm">Pwn, CryoVault CTF 2026</span></a></li>
+            <li><a href="keystone-root.html"><span class="wt">KeyStone-Root</span><span class="ws">TOCTOU in a setuid measurement helper</span><span class="wb">The helper hashes and allowlists a path, sleeps 20 ms, then opens the same path again to execute. Flipping a symlink between the two opens runs the attacker payload as root.</span><span class="wm">Pwn, CryoVault CTF 2026</span></a></li>
+            <li><a href="keystone-user.html"><span class="wt">KeyStone-User</span><span class="ws">SSTI and a forged TPM quote</span><span class="wb">The vault verifies a quote against an attestation key the client itself supplies and never performs credential activation. After SSTI for a foothold, any RSA key can pose as the TPM and be handed a leaked SSH key.</span><span class="wm">Pwn, CryoVault CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from bi0sCTF 2026">
+          <a href="elven-golfing.html"><span>Previous</span><b>Elven-Golfing</b></a>
+          <a href="blinds.html"><span>Next</span><b>Blinds</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#1-the-target">1. The target</a></li>
+            <li><a href="#2-the-vulnerability">2. The vulnerability</a></li>
+            <li><a href="#3-the-win-and-why-no-pie-is-needed">3. The win, and why no PIE is needed</a></li>
+            <li><a href="#4-building-the-primitives">4. Building the primitives</a></li>
+            <li><a href="#5-the-fake-file-house-of-apple-2">5. The fake FILE (House of Apple 2)</a></li>
+            <li><a href="#6-the-three-bugs-between-written-and-working">6. The three bugs between &quot;written&quot; and &quot;working&quot;</a></li>
+            <li><a href="#7-result">7. Result</a></li>
+            <li><a href="#takeaways">Takeaways</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>
