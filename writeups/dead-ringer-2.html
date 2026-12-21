@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dead Ringer 2 · BackdoorCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Rebuild deleted captures from the journal, recover the vault password from a leftover thumbnail, then unwrap the mesh key format to compute the VDF-gated flag." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/dead-ringer-2.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Dead Ringer 2 · BackdoorCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Rebuild deleted captures from the journal, recover the vault password from a leftover thumbnail, then unwrap the mesh key format to compute the VDF-gated flag.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/dead-ringer-2.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Dead Ringer 2</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Dead Ringer 2</h1>
+        <p class="wu-deck">Same NAND, plus a vault, mesh keys and a VDF</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Forensics</dd></div>
+          
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Rebuild deleted captures from the journal, recover the vault password from a leftover thumbnail, then unwrap the mesh key format to compute the VDF-gated flag.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p><code>flag{…}</code></p>
+<ol>
+<li><p><strong>NAND</strong>: same page layout, BCH code and NXF1 filesystem as Dead Ringer 1. Scrambler seeds re-derived from known
+plaintext (NXEC headers and 0xFF sectors). Deleted captures rebuilt from journal extents + old FAT copies, CRC-checked.</p>
+</li>
+<li><p><strong>Vault</strong>: an image-cache thumbnail of the &quot;shredded&quot; pairing card still has a readable QR with the KeePass password.
+The vault holds the first mesh key, <code>PQCZKJ</code>.</p>
+</li>
+<li><p><strong>Radio</strong>: beacon interval ~101 ms = 0, ~103.7 ms = 1. Five radios, separated by TSF clock skew and RSSI.
+Passphrase = the radio&#39;s 12 ultrasonic tokens + a rolling suffix. Tokens lost on air are resent at the end and must go
+back into their original slot. Suffixes: PQCZKJ, Z534NP, ZASuKr, cjEzWZ (+ token order).</p>
+</li>
+<li><p><strong>Clock</strong>: radio uptimes show the phone ran 171372 s (47.603 h) slow from the &quot;10 March&quot; session on.</p>
+</li>
+<li><p><strong>Which transfer</strong></p>
+<ul>
+<li>VX-0397: Halden, not Orrery</li>
+<li>VX-0419: node7 not in the building, ext_marlow was</li>
+<li>VX-0436 first try: part 2 never acknowledged</li>
+<li><strong>VX-0436 retry: node7 in the building, both parts acknowledged</strong></li>
+<li>VX-0442: ACK came from a radio with a different boot time (impostor); the PGP key behind the confirming mail was
+made under two hours before the mail</li>
+</ul>
+</li>
+<li><p><strong>Relay</strong>: rl_0312.cap leaks the relay log through beacon timing; rl_0331.cap leaks an xz tar of 48 sealed receipts
+through beacon sequence-number steps. Both are framed with CRC32.</p>
+</li>
+<li><p><strong>Receipt (format 2)</strong>: <code>key|seen|ack|words|site</code>, then 4831838208 modular squarings, then AES-256-GCM</p>
+<p><code>6xTv6BTMtUWF|2026-03-14T21:42:16Z|c309dadf|pepper pencil candle saddle basket|EXH7N</code></p>
+<ul>
+<li>key: rk of part 1 + part 2</li>
+<li>seen: first beacon of part 1, corrected to the relay&#39;s clock</li>
+<li>ack: code in the ACK of part 2</li>
+<li>words: the 5 of 16 voice-check words that match the voice in practice.7z</li>
+<li>site: handwritten on the touchscreen on 11 March (phone date), in force at the time</li>
+</ul>
+</li>
+</ol>
+<p>Opened receipt 2a61048f: <code>RECEIPT VX-0436 to=sender result=delivered string=flag{…}</code></p>
+<p>An earlier password with the wrong word set (<code>ribbon garden marble blanket thunder</code>) opened a different receipt, 0e96a2f1, whose flag was rejected. A final batch of three variants (ack and word set swapped) was run in parallel through the VDF: only the one above opened 2a61048f, and the platform accepted its flag. Scripts are in <code>solve/</code>.
+Decoy: <code>flag{p41d_1n_full_f0r_4_b0rr0w3d_sky}</code> in export_2232.</p>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/backdoorctf-2026-dead-ringer-2-1.png" alt="Dead Ringer 2 PoC 1: poc_31" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>flag{1t_n3v3r_r4ng_1t_0nly_k3pt_t1m3}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">flag{1t_n3v3r_r4ng_1t_0nly_k3pt_t1m3}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="weighty-words.html"><span class="wt">Weighty Words</span><span class="ws">122 MB font hides a FITS star field</span><span class="wb">A bloated PDF's fake font table is a +3 byte-shifted XZ stream that unpacks to a FITS image; the flag is drawn in off-level pixels of one Bayer channel.</span><span class="wm">Forensics, h4ckc0n 2026</span></a></li>
+            <li><a href="signed-which-original.html"><span class="wt">signed, but which original?</span><span class="ws">provenance chain audit</span><span class="wb">Five signed checkpoints, only some of them genuinely valid. Finding the largest correct tree head scopes the log, and strict RFC 8785 and ordering checks single out the one redacted derivative that passes.</span><span class="wm">Forensics, CryoVault CTF 2026</span></a></li>
+            <li><a href="echoes-of-the-snap.html"><span class="wt">Echoes of the Snap</span><span class="ws">hex in a DNS TXT field</span><span class="wb">The capture summary shows one stream with a long even-length hex string in a TXT record. Piping it through xxd -r -p gives readable leetspeak.</span><span class="wm">Forensics, ByteMe CTF 26</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from BackdoorCTF 2026">
+          <a href="tetris.html"><span>Previous</span><b>tetris</b></a>
+          <a href="dependency-hell.html"><span>Next</span><b>Dependency Hell</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

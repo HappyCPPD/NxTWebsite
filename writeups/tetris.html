@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>tetris · BackdoorCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Milestone digests in an encrypted TETCHK1 chunk are checked by a VM; the one accepted replay satisfies every digest and the flag key is derived only on success." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/tetris.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="tetris · BackdoorCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Milestone digests in an encrypted TETCHK1 chunk are checked by a VM; the one accepted replay satisfies every digest and the flag key is derived only on success.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/tetris.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>tetris</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>tetris</h1>
+        <p class="wu-deck">Headless Tetris replay checker with an obfuscated VM</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Rev</dd></div>
+          
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Milestone digests in an encrypted TETCHK1 chunk are checked by a VM; the one accepted replay satisfies every digest and the flag key is derived only on success.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>Flag: <code>flag{…}</code> (printed by <code>./challenge.elf --replay solution_replay.txt</code>)</p>
+<h2 id="summary"><a class="wu-anchor" href="#summary" aria-hidden="true">#</a>Summary</h2>
+<p>The binary is a headless Tetris replay checker. Each milestone (10/20/30 pieces) is verified by an obfuscated
+VM against digests in an encrypted <code>TETCHK1</code> chunk. Only the one designated run is accepted, and the flag key is
+derived only on success. The flag is AES-256-CTR encrypted.</p>
+<h2 id="solving"><a class="wu-anchor" href="#solving" aria-hidden="true">#</a>Solving</h2>
+<ul>
+<li><p>Physics and piece sequence were reproduced in <code>model.py</code>. They match the engine exactly: board rows compared
+at every hit, including single, double and triple clears (triple = 500 points).</p>
+</li>
+<li><p>The chunk holds the target boards for the 3 milestones (20 u16 rows each, bit x = column x). Score/lines are
+350/550/850 and 3/5/8.</p>
+</li>
+<li><p>Stage 1 (moves 0-9) and stage 2 (10-19) were found by board search; among the equivalent candidates only one
+passes the digest check. The digest depends on the raw rotation byte, so the I piece at rot 0 versus rot 2
+differs. The passing prefix is the 20 moves in <code>solution_replay.txt</code>.</p>
+</li>
+<li><p>Stage 3 had looked unreachable. The cause was a bug in my own meet-in-the-middle search (<code>mitm8.cpp</code>): the
+forward <code>place()</code> put the cleared-row zeros at the bottom of the board instead of the top. Every forward state
+after a line clear was wrong, so the forward and backward sets never met. Fix is in <code>mitm9_fixed.cpp</code>.
+The corrected search gives a chain to the third board:</p>
+<p><code>20 0 4 / 21 0 0 / 22 3 8 / 23 0 6 / 24 1 2 / 25 0 8 / 26 3 0 / 27 1 0 / 28 1 1 / 29 1 3</code></p>
+<p>Result: score=850, lines=8, combo=0, final board matches chunk board 3, and the engine prints the flag.</p>
+</li>
+<li><p>The hash chain and digest internals were not reverse-engineered. The VM was not needed.</p>
+</li>
+</ul>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/backdoorctf-2026-tetris-1.png" alt="tetris PoC 1: poc_28" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>flag{vmception!}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">flag{vmception!}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="bone-machine.html"><span class="wt">Bone Machine</span><span class="ws">ptrace-gated stack VM, two decrypted programs</span><span class="wb">A PTRACE_TRACEME anti-debug flips the salt that decrypts one of two VM bytecode programs; the reachable one (not the plausible-looking decoy) inverts to the real flag in one pass.</span><span class="wm">Rev, RedReaper Qualification 2026</span></a></li>
+            <li><a href="trapped-s0n1c.html"><span class="wt">Trapped S0n1c</span><span class="ws">seed derived from scene physics, not player input</span><span class="wb">A Unity IL2CPP game's flag decryption seed comes from scene-tuned physics values readable directly from the dumped metadata, after an initial wrong-build handout was corrected.</span><span class="wm">Rev, L3m0n CTF 2026</span></a></li>
+            <li><a href="snapfile.html"><span class="wt">Snapfile</span><span class="ws">Rebuilding a file format from a Crystal binary</span><span class="wb">No sample .snap ships with snaptool, so the 104-byte header has to be rebuilt from the validator alone: big-endian section offsets, fixed tags and a custom 64-bit checksum. A file that passes makes the tool print its embedded label, which is the flag.</span><span class="wm">Rev, HICyberCon CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from BackdoorCTF 2026">
+          <a href="fun-n-games.html"><span>Previous</span><b>fun-n-games</b></a>
+          <a href="dead-ringer-2.html"><span>Next</span><b>Dead Ringer 2</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#summary">Summary</a></li>
+            <li><a href="#solving">Solving</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

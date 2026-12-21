@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chainvote · BackdoorCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The voting service only checks stake at tally time; a replayed or reshaped vote record lets the zero-stake account count toward proposal 2's unanimity." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/chainvote.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Chainvote · BackdoorCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The voting service only checks stake at tally time; a replayed or reshaped vote record lets the zero-stake account count toward proposal 2's unanimity.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/chainvote.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Chainvote</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Chainvote</h1>
+        <p class="wu-deck">Forging a zero-stake vote on a toy chain</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The voting service only checks stake at tally time; a replayed or reshaped vote record lets the zero-stake account count toward proposal 2's unanimity.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:4">
+          <li><a class="stop" href="#the-setup" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The setup</span></a></li>
+          <li><a class="stop" href="#breaking-the-rsa-vanity-prime-generation" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Breaking the RSA (vanity-prime) generation</span></a></li>
+          <li><a class="stop" href="#breaking-the-guardian39s-release-signature" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Breaking the Guardian&#39;s release signature</span></a></li>
+          <li><a class="stop" href="#screenshots" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Screenshots</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="the-setup"><a class="wu-anchor" href="#the-setup" aria-hidden="true">#</a>The setup</h2>
+<p><code>chall.py</code> runs a toy &quot;blockchain&quot; voting service over netcat. There are
+three real voters (alice=20 stake, bob=20, carol=10) and a zero-stake &quot;you&quot;.
+Proposal 1 is already decided on the ledger (alice &amp; bob voted yes, carol
+voted no). To get the flag I need proposal 2 to be unanimous-yes across all
+stake, then forge a Guardian &quot;release&quot; signature.</p>
+<p>Votes are Schnorr-like signatures:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">r = H(chain.d, user.x, height)       # &quot;random&quot; nonce
+R = r*G
+e = H(R, (user.x,user.y), proposal, ballot)
+s = (r + e*sk) % N</code></pre>
+      
+    </figure><p>Two bugs jump out:</p>
+<ol>
+<li><code>castVote</code> does <code>(self.x * self.vote[boolean], self.y * self.vote[boolean])</code>
+— this multiplies the <strong>coordinates</strong> by the Python int <code>0</code>/<code>1</code>, not an
+EC scalar mult. So a &quot;yes&quot; ballot is literally the voter&#39;s own public key,
+and a &quot;no&quot; ballot is <code>(0,0)</code>. Nothing new to exploit here, but it
+confirms <code>tally()</code> only needs a ballot <code>!= (0,0)</code> recorded for each
+stakeholder on proposal 2.</li>
+<li>The &quot;random&quot; nonce <code>r</code> for every vote signature is
+<code>H(chain.d, user.x, height)</code>, where <code>chain.d</code> is <strong>the RSA private
+exponent <code>d</code></strong> handed to <code>Chain()</code> in <code>main()</code>. It&#39;s deterministic and
+depends only on a secret (<code>d</code>) and public values. That means: if I can
+recover <code>d</code>, I can recompute <code>r</code> for every already-published ballot on
+the ledger (alice/bob/carol&#39;s proposal-1 votes), and from
+<code>s = r + e*sk</code> solve directly for each voter&#39;s private key <code>sk</code>.</li>
+</ol>
+<p>So the real target is: <strong>factor the RSA modulus to get <code>d</code></strong>, then forge
+alice/bob/carol&#39;s votes on proposal 2, then separately break the Guardian&#39;s
+release signature.</p>
+<h2 id="breaking-the-rsa-vanity-prime-generation"><a class="wu-anchor" href="#breaking-the-rsa-vanity-prime-generation" aria-hidden="true">#</a>Breaking the RSA (vanity-prime) generation</h2>
+<p><code>genRSA()</code> doesn&#39;t pick primes uniformly — it builds &quot;digit-sum narcissistic&quot;
+numbers:</p>
+<figure class="wu-code" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">g1, k1 = getRandom()</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">assert</span> <span class="hljs-built_in">pow</span>(<span class="hljs-built_in">sum</span>(<span class="hljs-built_in">map</span>(<span class="hljs-built_in">int</span>, <span class="hljs-built_in">str</span>(g1))) + k1, k1) == g1</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">p, q = nextprime(g1), nextprime(g2)</span></span></code></pre>
+      
+    </figure><p>i.e. <code>g = m**k</code> where <code>m = digit_sum(g) + k</code>. This is a very restrictive
+Diophantine condition — for each exponent <code>k</code> there are only a handful of
+<code>m</code> (if any) that satisfy it, and the valid <code>(k,m)</code> pairs are completely
+independent of any RNG seed — they&#39;re <em>mathematically fixed</em>. So instead of
+attacking the actual random <code>getRandom()</code> (whose source I don&#39;t have), I
+just <strong>enumerated all solutions</strong> of <code>digit_sum(m**k) + k == m</code> for
+<code>k</code> in a wide range, took <code>nextprime()</code> of each candidate <code>g</code>, and got a
+list of ~200 candidate primes that could plausibly be <code>p</code> or <code>q</code>.</p>
+<p>For the live session, I don&#39;t know <code>n</code> (it&#39;s never printed!) — only <code>e</code> is
+shown. But I don&#39;t need <code>n</code> directly: for each candidate pair
+<code>(p, q)</code> from my ~200 candidates I compute <code>phi=(p-1)(q-1)</code>, <code>d=e⁻¹ mod phi</code>
+(skipping pairs where <code>gcd(e,phi)≠1</code>), and <strong>test <code>d</code> against a known public
+Schnorr equation</strong> from the ledger (alice&#39;s proposal-1 vote): compute
+<code>r = H(d, alice.x, 0)</code>, solve <code>sk = (s-r)*e_schnorr⁻¹ mod N</code>, and check
+<code>sk*G == alice.pk</code>. Wrong <code>d</code> basically never produces a matching key, so
+the first candidate pair that passes is (almost certainly) the real one.
+This is a small brute force (tens of thousands of pair trials, each just a
+modinv + EC scalar mult) — found a match in under a minute. From the correct
+<code>d</code> I immediately recovered <code>sk</code> for alice, bob, and <em>carol</em> too (her
+signature on the &quot;no&quot; ballot still leaks her key the same way, even though
+her ballot itself was <code>(0,0)</code>).</p>
+<p>With alice/bob/carol&#39;s real private keys in hand, I just called the <code>vote</code>
+command for each of them with their key and <code>yes</code> on proposal 2 — tally hits
+20+20+10=50 = total stake, proposal 2 &quot;passes&quot;.</p>
+<h2 id="breaking-the-guardian39s-release-signature"><a class="wu-anchor" href="#breaking-the-guardian39s-release-signature" aria-hidden="true">#</a>Breaking the Guardian&#39;s release signature</h2>
+<p><code>release</code> needs a valid Schnorr signature under the Guardian&#39;s key for the
+fixed <code>order</code> string. The Guardian signs up to 128 <code>checkpoint</code> requests
+with:</p>
+<figure class="wu-code" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc">k = secrets.randbelow(<span class="hljs-number">1</span> &lt;&lt; (<span class="hljs-number">256</span> - <span class="hljs-number">6</span>))   <span class="hljs-comment"># NONCE_BIAS_BITS = 6</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">R = k*G</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">e = H(<span class="hljs-string">&quot;checkpoint&quot;</span>, R, pk, head)</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">s = (k + e*x) % N</span></span></code></pre>
+      
+    </figure><p>The nonce <code>k</code> is missing its top 6 bits (always 0) — a classic <strong>biased
+nonce Hidden Number Problem</strong>: <code>k_i = s_i - e_i*x (mod N)</code>, <code>0 ≤ k_i &lt; 2^250</code>.
+With enough samples this is solvable by lattice reduction:</p>
+<ul>
+<li>Build the rank-<code>m</code> lattice <code>Λ = N·Z^m + Z·(e_1,...,e_m)</code> (a q-ary lattice,
+constructed via Hermite Normal Form so it&#39;s an honest square basis).</li>
+<li><button type="button" class="wu-gloss" data-def="Lenstra-Lenstra-Lovasz reduction: finds short, nearly orthogonal vectors of an integer lattice in polynomial time.">LLL</button>/BKZ-reduce it (<code>fpylll</code>, block size 20 was plenty).</li>
+<li>Run Babai&#39;s nearest-plane algorithm with target <code>(s_1,...,s_m)</code> to find
+the closest lattice point — this recovers all the small <code>k_i</code>.</li>
+<li>Recover <code>x = (s_i - k_i) * e_i⁻¹ mod N</code> from any sample (I cross-checked
+all 126 agreed), and confirmed <code>x*G == guardian_pk</code>.</li>
+</ul>
+<p>126 checkpoints (under the 128 limit) was comfortably enough — 6-bit bias
+over a 256-bit group needs roughly <code>256/6 ≈ 43</code> samples in theory, but LLL
+is picky in practice so I collected close to the full budget for margin. The
+whole lattice step runs in ~20 seconds (dimension 126, well within the
+&quot;intended CTF lattice&quot; sanity range) rather than needing anything exotic.</p>
+<p>With the Guardian&#39;s private key <code>x</code> recovered, forging the release
+signature is trivial: pick any <code>k</code>, <code>R=k*G</code>,
+<code>e=H(&quot;release&quot;, R, pk, order)</code>, <code>s=(k+e*x) % N</code>, and submit <code>(R.x, R.y, s)</code>.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">flag{…}</code></pre>
+      
+    </figure><p>Full chain: factor the vanity RSA modulus (narcissistic-number enumeration,
+no real factoring needed) → recover <code>d</code> → recover voters&#39; private keys from
+the deterministic Schnorr nonce → forge their &quot;yes&quot; votes to pass proposal 2
+→ recover the Guardian&#39;s key via a biased-nonce HNP lattice attack → forge
+the release signature → flag.</p>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/backdoorctf-2026-chainvote-1.png" alt="Chainvote PoC 1: poc_18" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>flag{wh0_n33ds_st4k3_wh3n_y0u_c4n_f0rg3_th3_ch41n_v0t3}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">flag{wh0_n33ds_st4k3_wh3n_y0u_c4n_f0rg3_th3_ch41n_v0t3}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="the-oracles-lattice-v2-0.html"><span class="wt">The Oracle's Lattice v2.0</span><span class="ws">LWE noise from a 30-bit PRNG seed</span><span class="wb">An LWE oracle's 256-dimensional lattice is a decoy; the per-sample noise comes from a 30-bit PRNG seed, brute-forced via a cheap null-space parity filter before an exact linear solve.</span><span class="wm">Crypto, L3m0n CTF 2026</span></a></li>
+            <li><a href="the-vantage-signal.html"><span class="wt">The Vantage Signal</span><span class="ws">six ciphers join into one hex string</span><span class="wb">Six classic ciphers (Polybius, Vigenere, Atbash, XOR, null cipher, affine) each decode a fragment; an acrostic in the surrounding text gives a shift amount to apply to the joined result.</span><span class="wm">Crypto, L3m0n CTF 2026</span></a></li>
+            <li><a href="leaky-eval.html"><span class="wt">leaky-eval</span><span class="ws">Ring-LWE decryption leak</span><span class="wb">The service publishes one exact noise coefficient per Ring-LWE sample. Each leak is a full linear equation over Z_Q, so 72 samples solve for the ternary secret by plain Gaussian elimination and open the AES-GCM flag.</span><span class="wm">Crypto, CryoVault CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from BackdoorCTF 2026">
+          <a href="waypoint.html"><span>Previous</span><b>waypoint</b></a>
+          <a href="non-aligned-resonance.html"><span>Next</span><b>Non-Aligned Resonance</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#the-setup">The setup</a></li>
+            <li><a href="#breaking-the-rsa-vanity-prime-generation">Breaking the RSA (vanity-prime) generation</a></li>
+            <li><a href="#breaking-the-guardian39s-release-signature">Breaking the Guardian&#39;s release signature</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

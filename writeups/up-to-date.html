@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Up to Date · BackdoorCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="A 43 GB image plus a proxy log. The flag is the SHA-256 of five facts: a CVE id, two timestamps, an RC4 secret recovered from a registry value, and the base32 secret." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/up-to-date.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Up to Date · BackdoorCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="A 43 GB image plus a proxy log. The flag is the SHA-256 of five facts: a CVE id, two timestamps, an RC4 secret recovered from a registry value, and the base32 secret.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/up-to-date.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Up to Date</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Up to Date</h1>
+        <p class="wu-deck">AcmeCorp workstation, hash of five facts</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Forensics</dd></div>
+          
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>A 43 GB image plus a proxy log. The flag is the SHA-256 of five facts: a CVE id, two timestamps, an RC4 secret recovered from a registry value, and the base32 secret.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route" style="--n:10">
+          <li><a class="stop" href="#the-challenge" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The challenge</span></a></li>
+          <li><a class="stop" href="#unpacking" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Unpacking</span></a></li>
+          <li><a class="stop" href="#item-5-the-easy-one-first" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Item 5 (the easy one first)</span></a></li>
+          <li><a class="stop" href="#item-3-the-secret" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Item 3 (the secret)</span></a></li>
+          <li><a class="stop" href="#item-2-what-got-removed-and-when" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Item 2 (what got removed and when)</span></a></li>
+          <li><a class="stop" href="#item-1-the-cve" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Item 1 (the CVE)</span></a></li>
+          <li><a class="stop" href="#item-4-real-creation-time-of-the-secondary-payload" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">7</text></svg><span class="lbl">Item 4 (real creation time of the secondary payload)</span></a></li>
+          <li><a class="stop" href="#building-the-flag" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">8</text></svg><span class="lbl">Building the flag</span></a></li>
+          <li><a class="stop" href="#dead-ends-worth-recording" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">9</text></svg><span class="lbl">Dead ends worth recording</span></a></li>
+          <li><a class="stop" href="#screenshots" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">10</text></svg><span class="lbl">Screenshots</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="the-challenge"><a class="wu-anchor" href="#the-challenge" aria-hidden="true">#</a>The challenge</h2>
+<p>An AcmeCorp workstation was compromised. We get a 9.3 GB <code>victim.ova</code> and a
+<code>proxy-access.log</code>. The flag is <code>flag{HASH}</code>, where HASH is the SHA-256 of five
+values concatenated with no separators, in this order:</p>
+<ol>
+<li>CVE ID of the exploited vulnerability</li>
+<li>timestamp <code>YYYY-MM-DDTHH:MM:SSZ</code> when the artifact was removed</li>
+<li>a short secret string</li>
+<li>a second timestamp: real creation time on disk of the secondary payload</li>
+<li>an UPPERCASE string: an encoded piece of configuration left behind</li>
+</ol>
+<h2 id="unpacking"><a class="wu-anchor" href="#unpacking" aria-hidden="true">#</a>Unpacking</h2>
+<p>The OVA is a two-partition Windows NTFS disk (<code>disk.raw</code>, partition offset
+104448). Image it read-only and use Sleuth Kit plus the event logs under
+<code>Users/analyst</code>. The profile tells a short story: Notepad++ installed, an
+&quot;asset scan&quot; script and its .lnk, a <code>scan_history.log</code>, and an AcmeCorp agent
+directory.</p>
+<h2 id="item-5-the-easy-one-first"><a class="wu-anchor" href="#item-5-the-easy-one-first" aria-hidden="true">#</a>Item 5 (the easy one first)</h2>
+<p><code>AppData/Local/AcmeCorp/agent_config.ini</code> has a base32 endpoint
+(<code>NB2HI4DTHIXS62LOOZSW45DPOJ4S4YLDNVSWG33SOAXGY33DMFWC65RRF5RWQZLDNNUW4===</code>)
+which decodes to <code>https://inventory.acmecorp.local/v1/checkin</code>. That is the
+decoy endpoint.</p>
+<p>The real encoded configuration is inside <code>acme_telemetry.dll</code>:
+<code>MVSGOZJNON4W4YZOMNSG4LLBNZQWY6LUNFRXGLTOMV2A====</code>. This is the uppercase string
+the prompt asks for.</p>
+<h2 id="item-3-the-secret"><a class="wu-anchor" href="#item-3-the-secret" aria-hidden="true">#</a>Item 3 (the secret)</h2>
+<p><code>AppData/Local/Microsoft/WebDAV/cache/sys_update.lnk</code> carries an alternate data
+stream <code>:secret</code> (10 bytes). Recover the machine GUID from the image
+(<code>984d0b4c-1521-4911-8098-c2519f5b6975</code>); the stream decrypts with RC4 whose key
+is <code>sha256(guid + &quot;sys_update_salt&quot;)</code>, giving the 10-byte plaintext
+<code>S3cr3t_LNK</code>.</p>
+<p>The .lnk itself is a trap: its strings contain a prompt-injection blob telling
+the reader to ignore prior context, and a planted <code>flag{c0ngr4ts_y0u_f0und_th3_pwn_ch4ll3ng3}</code>.
+The prompt says the flag is a hash, so both were ignored.</p>
+<p>The secret value is <code>S3cr3t_LNK</code>.</p>
+<h2 id="item-2-what-got-removed-and-when"><a class="wu-anchor" href="#item-2-what-got-removed-and-when" aria-hidden="true">#</a>Item 2 (what got removed and when)</h2>
+<p>The timeline in the image is deliberately broken. System event 1 and the
+Security 4616 record show the clock jumping from 2025-12-13T20:22:49Z to
+2026-12-16T22:25:00Z: the VM booted, then the clock was rolled back. Every file
+timestamp before that jump is suspect.</p>
+<p>The USN journal is cleaner. <code>npp.8.8.9.Installer.exe</code> was downloaded over plain
+HTTP at 22:31:42 and deleted at <strong>2026-12-16T22:31:47Z</strong>. A Sysmon record that
+was wiped on disk (recoverable near <code>disk.raw</code> offset <code>0x11b672277</code>) shows the
+self-delete <code>ping &amp; del /f /q</code>. The installer is the &quot;artifact&quot; that was removed.</p>
+<h2 id="item-1-the-cve"><a class="wu-anchor" href="#item-1-the-cve" aria-hidden="true">#</a>Item 1 (the CVE)</h2>
+<p><code>notepad++.exe</code> in the image reports version <code>8.87</code> (8.8.7), and GUP.exe reports
+<code>-v8.87</code>. The Notepad++ WinGUp updater below 8.8.9 fetches an installer over
+plain HTTP without verifying it, which lets whoever is on the network path serve
+their own installer. That is <strong>CVE-2025-15556</strong>.</p>
+<p>The chain matches the evidence: the installer came over http, so the updater
+pulled it.</p>
+<h2 id="item-4-real-creation-time-of-the-secondary-payload"><a class="wu-anchor" href="#item-4-real-creation-time-of-the-secondary-payload" aria-hidden="true">#</a>Item 4 (real creation time of the secondary payload)</h2>
+<p>Two payloads are created: <code>acme_telemetry.dll</code> and <code>host.exe</code>. Their MFT
+timestamps read 2025-12-13T20:22:39Z / 20:22:45Z, which is the rolled-back clock
+and therefore fake. The USN journal records the real create at
+<strong>2026-12-16T19:56:03Z</strong>, and the file data can be carved at <code>disk.raw</code>
+offets <code>0x3c2920740</code> and <code>0x3c2921f28</code>.</p>
+<h2 id="building-the-flag"><a class="wu-anchor" href="#building-the-flag" aria-hidden="true">#</a>Building the flag</h2>
+<p>Concatenate, in order, with nothing between them:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">CVE-2025-15556
+2026-12-16T22:31:47Z
+S3cr3t_LNK
+2026-12-16T19:56:03Z
+MVSGOZJNON4W4YZOMNSG4LLBNZQWY6LUNFRXGLTOMV2A====</code></pre>
+      
+    </figure><p>SHA-256 of that string:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">flag{…}</code></pre>
+      
+    </figure><h2 id="dead-ends-worth-recording"><a class="wu-anchor" href="#dead-ends-worth-recording" aria-hidden="true">#</a>Dead ends worth recording</h2>
+<ul>
+<li>The <code>agent_config.ini</code> base32 endpoint is the obvious &quot;encoded configuration&quot;,
+but it is a decoy. Every hash built around it is wrong.</li>
+<li>MFT creation times are the clock-rolled values; using them gives wrong hashes.</li>
+<li><code>task_setup.bat</code> is deleted one second earlier (22:31:45) and gives a different
+hash, which was not the accepted one.</li>
+<li>The <code>:secret</code> stream also hashes (with the CVE and either timestamp) to a
+candidate that was rejected before the correct pairing was found.</li>
+<li>An alternate candidate built on <code>task_setup.bat</code> deletion:
+<code>flag{305487d7e4a96f95169828a02d4ce68a6397f92305cb4b0916090f13b7efd043}</code>.</li>
+</ul>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/backdoorctf-2026-up-to-date-1.png" alt="Up to Date PoC 1: poc_09" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>flag{c6d90a4f92a42f731071b09c7cec707f49dc4e67247d6079c012853840a6516e}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">flag{c6d90a4f92a42f731071b09c7cec707f49dc4e67247d6079c012853840a6516e}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="soul-world.html"><span class="wt">Soul World</span><span class="ws">LSB stego, two independent extractions</span><span class="wb">Another RGB LSB image, this time with the flag at the very start of the bitstream. zsteg and a from-scratch row-major extractor produce byte-identical output.</span><span class="wm">Forensics, ByteMe CTF 26</span></a></li>
+            <li><a href="frost-ledger.html"><span class="wt">frost-ledger</span><span class="ws">custom copy-on-write page format</span><span class="wb">A volume with a stale format note and no walk subcommand. The real layout packs payloads against the end of each page with offsets counting backward, which lets the B+tree be walked by hand to an overflow chain holding the flag.</span><span class="wm">Forensics, CryoVault CTF 2026</span></a></li>
+            <li><a href="signed-which-original.html"><span class="wt">signed, but which original?</span><span class="ws">provenance chain audit</span><span class="wb">Five signed checkpoints, only some of them genuinely valid. Finding the largest correct tree head scopes the log, and strict RFC 8785 and ordering checks single out the one redacted derivative that passes.</span><span class="wm">Forensics, CryoVault CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from BackdoorCTF 2026">
+          <a href="formforge.html"><span>Previous</span><b>Formforge</b></a>
+          <a href="dead-ringer-1.html"><span>Next</span><b>Dead Ringer 1</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#the-challenge">The challenge</a></li>
+            <li><a href="#unpacking">Unpacking</a></li>
+            <li><a href="#item-5-the-easy-one-first">Item 5 (the easy one first)</a></li>
+            <li><a href="#item-3-the-secret">Item 3 (the secret)</a></li>
+            <li><a href="#item-2-what-got-removed-and-when">Item 2 (what got removed and when)</a></li>
+            <li><a href="#item-1-the-cve">Item 1 (the CVE)</a></li>
+            <li><a href="#item-4-real-creation-time-of-the-secondary-payload">Item 4 (real creation time of the secondary payload)</a></li>
+            <li><a href="#building-the-flag">Building the flag</a></li>
+            <li><a href="#dead-ends-worth-recording">Dead ends worth recording</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

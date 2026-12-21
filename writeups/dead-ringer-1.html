@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dead Ringer 1 · BackdoorCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Scrambled NAND with BCH ECC, FAT rebuilt from old flash copies, and a deleted export recovered to identify the uploader." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/dead-ringer-1.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Dead Ringer 1 · BackdoorCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Scrambled NAND with BCH ECC, FAT rebuilt from old flash copies, and a deleted export recovered to identify the uploader.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/dead-ringer-1.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Dead Ringer 1</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Dead Ringer 1</h1>
+        <p class="wu-deck">BCH-scrambled NAND and a deleted desk phone export</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Forensics</dd></div>
+          
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Scrambled NAND with BCH ECC, FAT rebuilt from old flash copies, and a deleted export recovered to identify the uploader.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>Answer: <code>flag{…}</code>
+Rejected by the scoreboard: <code>flag{4_tr1ll10n_w31ghts_0n3_sm4ll_d3sk_ph0n3}</code> (export_2232, Marlow&#39;s upload)</p>
+<ol>
+<li><strong>ECC</strong>: BCH GF(2^14) poly 0x60d5, t=6, generator 0x1274d57b05844cb97c47cd (GCD of codewords), over the scrambled 512 B,
+parity XOR a constant. Then descramble with the NOTES.md seeds. (gcd.py, bch.c, build.py)</li>
+<li><strong>Deleted files</strong>: FAT = u16 links in two halves (fs blocks 126 and 252); old flash copies hold older FATs.
+Journal records are 32 bytes (seq, op, slot, txn, start, count, crc, time); op 2 = extent, op 3 = commit.
+Extents + old FATs give every chain; write history picks the block version. (tx2, full, own)
+Yields five wlan0 captures + 4-minute WAVs, all captures CRC-verified.</li>
+<li><strong>Audio</strong>: 16 tones (112.5 Hz apart, adjacent pairs excluded, first 64 pairs = 6 bits/symbol). 48 six-char tokens
+per session; a hotspot identity appears at the end of each token&#39;s chirp. (m3, m4, hop2)</li>
+<li><strong>Wi-Fi</strong>: beacon interval ~101 ms = 0, ~103.7 ms = 1. Four radios rotate BSSID/SSID; TSF clock skew + RSSI separate
+them into 4 seamless chains, 12 tokens each. (ti, skew, dev, stream)</li>
+<li><strong>Messages</strong>: <code>SYNC ch=6 up=N</code>, 96-byte OpenSSL <code>Salted__</code> blob, <code>ACK xxxxxxxx len=96</code>.
+aes-256-cbc/pbkdf2, passphrase = that radio&#39;s 12 tokens + <code>append=</code> value from the previous session
+(last session also uses the <code>order=</code> permutation). (dec, last)</li>
+<li><strong>Clock</strong>: SYNC uptimes show the phone clock was 47.6 h slow from the &quot;10 March&quot; session on. (verify.py)</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>session (phone date)</th>
+<th>true time</th>
+<th>package</th>
+<th>node7 in</th>
+<th>ACK</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>03-04 22:34</td>
+<td>03-04 22:34</td>
+<td>VX-0397 Halden</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>03-10 22:25</td>
+<td>03-12 22:01</td>
+<td>VX-0419 Orrery</td>
+<td>no (Marlow)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>03-12 20:57</td>
+<td>03-14 20:34</td>
+<td>VX-0436 Orrery</td>
+<td>yes</td>
+<td><strong>no</strong></td>
+</tr>
+<tr>
+<td>03-12 22:08</td>
+<td>03-14 21:44</td>
+<td>VX-0436 Orrery</td>
+<td>yes</td>
+<td><strong>yes, both parts</strong></td>
+</tr>
+<tr>
+<td>03-13 21:56</td>
+<td>03-15 21:32</td>
+<td>VX-0442 Orrery</td>
+<td>yes</td>
+<td><strong>no</strong></td>
+</tr>
+</tbody></table>
+<p>Not established: what the 8 hex digits in an ACK hash. ACKs were paired to messages by timing (8-15 s after the end).
+The scripts contain hard-coded scratch paths.</p>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/backdoorctf-2026-dead-ringer-1-1.png" alt="Dead Ringer 1 PoC 1: poc_10" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>flag{th3_d3sk_ph0n3_kn3w_b3f0r3_s3cur1ty_d1d}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">flag{th3_d3sk_ph0n3_kn3w_b3f0r3_s3cur1ty_d1d}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="the-last-committed-message.html"><span class="wt">the last committed message</span><span class="ws">SQLite WAL multi-generation replay</span><span class="wb">The target operation was overwritten in the final database but survives in an older WAL generation. Replaying generations commit by commit and snapshotting at each boundary recovers the note and its attachment record.</span><span class="wm">Forensics, CryoVault CTF 2026</span></a></li>
+            <li><a href="shades-of-truth.html"><span class="wt">Shades of Truth</span><span class="ws">low-bit fold, Caesar text</span><span class="wb">The low two bits of R and G fold into a 13x144 bitmap of text enciphered with Caesar +3; shifting back gives the flag.</span><span class="wm">Forensics, h4ckc0n 2026</span></a></li>
+            <li><a href="resurrection.html"><span class="wt">RESURRECTION (Operation Eclipse Void)</span><span class="ws">Five NTFS recovery phases</span><span class="wb">A scorched 1 GiB NTFS image hides five payload segments behind five different recovery techniques. Each segment carries an ordinal label that is only an ordering tag, so stripping the labels and joining the payloads gives the flag.</span><span class="wm">Forensics, HICyberCon CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from BackdoorCTF 2026">
+          <a href="up-to-date.html"><span>Previous</span><b>Up to Date</b></a>
+          <a href="couch-potato.html"><span>Next</span><b>couch potato</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>fun-n-games · BackdoorCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="A static aarch64 loader decrypts and traces an inner ELF that plays Mastermind plus a second game; solving the games with the referee's HMAC state produces the flag." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/fun-n-games.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="fun-n-games · BackdoorCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="A static aarch64 loader decrypts and traces an inner ELF that plays Mastermind plus a second game; solving the games with the referee's HMAC state produces the flag.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/fun-n-games.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>fun-n-games</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>fun-n-games</h1>
+        <p class="wu-deck">aarch64 loader, ptrace referee and a Mastermind secret</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Rev</dd></div>
+          
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>A static aarch64 loader decrypts and traces an inner ELF that plays Mastermind plus a second game; solving the games with the referee's HMAC state produces the flag.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:4">
+          <li><a class="stop" href="#overview" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Overview</span></a></li>
+          <li><a class="stop" href="#stage-1-mastermind" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Stage 1 — Mastermind</span></a></li>
+          <li><a class="stop" href="#stage-2-dominoes" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Stage 2 — &quot;dominoes&quot;</span></a></li>
+          <li><a class="stop" href="#screenshots" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Screenshots</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="overview"><a class="wu-anchor" href="#overview" aria-hidden="true">#</a>Overview</h2>
+<p><code>challenge</code> is a static aarch64 loader. It HKDF-derives a key, AES-256-CBC-decrypts an embedded ELF, runs it from a memfd, and traces it with ptrace. The inner binary forks. The parent is a referee, which keeps a 0x138-byte state struct and keys an HMAC chain with state[0:0x20]. The child is the console client, and it talks to the referee through <code>brk</code> traps carrying a <code>6202PART</code> message. The loader&#39;s tracer answers a handshake (<code>APPLIED3</code>). Without a tracer you get a decoy <code>not_the_flag{...}</code>. I ran it in a full-system aarch64 QEMU VM, because qemu-user can&#39;t do ptrace here.</p>
+<h2 id="stage-1-mastermind"><a class="wu-anchor" href="#stage-1-mastermind" aria-hidden="true">#</a>Stage 1 — Mastermind</h2>
+<p>Four digits 0-6, 10 tries. The secret is 5245, and a minimax solver found it in 5 guesses.</p>
+<h2 id="stage-2-dominoes"><a class="wu-anchor" href="#stage-2-dominoes" aria-hidden="true">#</a>Stage 2 — &quot;dominoes&quot;</h2>
+<p><code>table &lt;hex&gt;</code> is fixed. Each hand has an initial tile on the table and 6 hidden tiles, and there are 3 hands. Each round asks for <code>end (l/r)</code>, <code>tile k/6</code> (two digits a b) and <code>call</code>.</p>
+<p>I got stuck for a long time because I assumed the client only sent a commit per round. The real logic is a <strong>bytecode VM</strong> in the client (<code>FUN_004059b0</code>):</p>
+<ul>
+<li>There is one 74-byte program per step, at 0x697c88 in the inner ELF.</li>
+<li>The opcode bytes are permuted per step by a keyed shuffle (<code>FUN_00405840</code>).</li>
+<li>I dumped the live permutation with a QEMU gdbstub breakpoint at 0x4059b0 and disassembled the program. This is the program for every step:<ol>
+<li>Pick the chosen end value (r0 for left, r1 for right).</li>
+<li>Require tile digit a == that end. If not, fail without sending anything to the referee. This is why my earlier &quot;legal-looking&quot; tiles never moved the referee counters.</li>
+<li><code>PLACE(a,b)</code> sends a type-4 message (field 0x1c) to the referee. The referee checks the tile is in the hidden hand and unused.</li>
+<li>Add a+b to the running sum and set the chosen end to b.</li>
+<li><code>CALL(c)</code> sends a type-4 message (field 0x1d). A call is valid iff sum&gt;4, sum%5==0 and c==sum/5.</li>
+</ol>
+</li>
+<li>So the &quot;tile&quot; is the domino to place (a matching the end, b the new end), and the hidden hand tiles are the ones that must be used. The hands, recovered earlier from RAM dumps, are:<ul>
+<li>Hand 1: init (5,1); tiles 01 02 03 05 26 66.</li>
+<li>Hand 2: init (2,1); tiles 13 24 15 00 04 35.</li>
+<li>Hand 3: init (3,0); tiles 02 36 16 12 14 11.</li>
+</ul>
+</li>
+<li>I then wrote a small search (<code>plan.py</code>) for orders that place all 6 tiles legally while making as many valid calls as possible.</li>
+</ul>
+<p>Winning sequence (side, a b, call):</p>
+<ul>
+<li>Hand 1: r 10 0; r 03 2; l 50 3; l 02 0; l 26 5; l 66 0</li>
+<li>Hand 2: r 13 0; r 35 3; l 24 0; l 40 5; l 00 5; r 51 0</li>
+<li>Hand 3: r 02 1; r 21 0; r 11 2; r 14 3; l 36 0; l 61 0</li>
+</ul>
+<p>After the 18th round the client prints <code>checksum ok</code> and the flag.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<p><code>flag{…}</code></p>
+<p>Files: <code>play.py</code> + <code>plan.json</code> replay the moves in the VM snapshot, <code>probe.py</code> is the gdbstub probe, <code>vm.py</code> is the VM disassembler.</p>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/backdoorctf-2026-fun-n-games-1.png" alt="fun-n-games PoC 1: poc_23" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>flag{j1t_d3t0ur_m4st3rm1nd_d0m1n0_st4t3_4l1gnm3nt}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">flag{j1t_d3t0ur_m4st3rm1nd_d0m1n0_st4t3_4l1gnm3nt}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="biblocker.html"><span class="wt">biblocker</span><span class="ws">SIGSEGV &quot;TPM&quot;</span><span class="wb">The &quot;Trusted Potato Module&quot; is a SIGSEGV handler that hands back AES key material derived from the fault address via XTEA. Re-implement the CRC and XTEA statically. The key is `target_key XOR mask`.</span><span class="wm">Rev, Kaspersky CTF 2026</span></a></li>
+            <li><a href="epsilon-drift.html"><span class="wt">Epsilon Drift</span><span class="ws">IEEE-754 bit fields and a signed zero</span><span class="wb">A gfortran binary takes four doubles as hex and checks their mantissa slices and exponents against paired linear equations, which pin them to 1.1, 2.2 and 3.3000000000000003. The last double has to be a negative zero, which passes the compare but flips the output.</span><span class="wm">Rev, HICyberCon CTF 2026</span></a></li>
+            <li><a href="faraday-cage.html"><span class="wt">Faraday Cage</span><span class="ws">permuted-handler custom cipher</span><span class="wb">The native checker is a bytecode VM whose 48 handlers are shuffled at runtime. Rebuilding the ISA in Python, validated against Unicorn, exposes a custom AES-like cipher that inverts by hand.</span><span class="wm">Rev, CryoVault CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from BackdoorCTF 2026">
+          <a href="muscleman.html"><span>Previous</span><b>Muscleman</b></a>
+          <a href="tetris.html"><span>Next</span><b>tetris</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#overview">Overview</a></li>
+            <li><a href="#stage-1-mastermind">Stage 1 — Mastermind</a></li>
+            <li><a href="#stage-2-dominoes">Stage 2 — &quot;dominoes&quot;</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

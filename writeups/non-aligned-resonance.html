@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Non-Aligned Resonance · BackdoorCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="A quartic that splits mod q makes the LWE error set four elements, solved by meet in the middle, then orthogonal-lattice ACD and a nonce-reuse ECDSA recovery finish the chain." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/non-aligned-resonance.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Non-Aligned Resonance · BackdoorCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="A quartic that splits mod q makes the LWE error set four elements, solved by meet in the middle, then orthogonal-lattice ACD and a nonce-reuse ECDSA recovery finish the chain.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/non-aligned-resonance.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Non-Aligned Resonance</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Non-Aligned Resonance</h1>
+        <p class="wu-deck">Four-element LWE, ACD and ECDSA in one chain</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>A quartic that splits mod q makes the LWE error set four elements, solved by meet in the middle, then orthogonal-lattice ACD and a nonce-reuse ECDSA recovery finish the chain.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<ol>
+<li><strong>LWE (stage 1)</strong>: pe_coeffs is a monic quartic that splits mod q into 4 roots =&gt; errors are drawn from a 4-element set
+{-1228749, 1714150, 762441, 457774}, not small. Decode b (undo rotate idx%12, xor mask rule8, decode rule7).
+Take 22 rows, s = A0^-1(b0 - e0); every other row gives c_i + w_i.e0 in R. Meet-in-the-middle over 4^22
+(4^11 x 4^11, one row to match, further rows to filter) -&gt; unique s, all 12650 rows consistent (0 bad). (~45 s)</li>
+<li><strong>Stage 1b</strong>: sha256(s) CTR-xor decrypts sealed blob -&gt; n_rsa (6143 bit), 136 ACD samples, sealed ECDSA frames.
+Orthogonal-lattice ACD (<button type="button" class="wu-gloss" data-def="Lenstra-Lenstra-Lovasz reduction: finds short, nearly orthogonal vectors of an integer lattice in polynomial time.">LLL</button> on [I|x_i; N], k=20) -&gt; p1,p2; acd key decrypts 24 ECDSA frames.</li>
+<li><strong>DNA hints</strong>: brute (rule_0,rule_step,rot_step,op) with 13-bit range check -&gt; unique (7,7,5,add) -&gt; l1(6b), l2(7b) per nonce.</li>
+<li><strong>ECDSA</strong>: k = u86|l1|m72|l2|v85; 3 unknown chunks/sig. d eliminated, 23 modular eqs, 72 unknowns, centered
+embedding lattice (dim 96); LLL fails, BKZ-30 finds it; d*G == pubkey.</li>
+<li><strong>ECC stream</strong>: p_on = c2 - d c1 (top 32 bits zero confirms d). Tag match over delta recovers (pt64, ct64) for all 4566 entries.</li>
+<li><strong>uKNIT W(5,6)</strong>: whitening matrices known from ctx. The pairs contain 2-nibble structures (256 plaintexts, active nibbles
+(0,2),(0,3) x3 each): 3-round integral, + extra balanced bits after round 4. Peeling: guess L10^-1(rk11) nibbles and
+L9^-1(rk10) nibbles against the zero-sum bits -&gt; unique rk10, rk11. Key-schedule SAT on (rk10, rk11) -&gt; 2 master keys,
+one matches all 4566 pairs.</li>
+<li>final KDF (7.4M uKNIT calls, C implementation) -&gt; uknit CTR decrypt of sealed_flag.</li>
+</ol>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/backdoorctf-2026-non-aligned-resonance-1.png" alt="Non-Aligned Resonance PoC 1: poc_19" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>flag{n0n_4l1gn3d_dn4_ukn1t_r3s0n4nc3_f7f25e49}
+
+Intermediates (all verified):
+s_lwe = [4091880, 2799073, 541070, 1206616, 107549, 2232520, 1429583, 3641109, 1939864, 2673124, 3127693, 2720371, 1140363, 670652, 4169190, 3923669, 2814486, 3831209, 1718056, 718188, 623811, 1998000]
+p1/p2 = 3072-bit factors of n_rsa (solve/pq.json)
+ecdsa priv_d = 11537501406757626587652033440000977536369804497775283257615604237280205243385
+frame DNA params: rule_0=7 rule_step=7 rot_step=5 dna_op=add
+stage1_ctx = 99424dbb89cb6020069f6e3c53ba1bb07d88eb7ab1bec8d0c68d2e569b4575e4
+uKNIT master key128 = 0xc23e8f9c3a23e57bb5ea32301de39f21</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">flag{n0n_4l1gn3d_dn4_ukn1t_r3s0n4nc3_f7f25e49}
+
+Intermediates (all verified):
+s_lwe = [4091880, 2799073, 541070, 1206616, 107549, 2232520, 1429583, 3641109, 1939864, 2673124, 3127693, 2720371, 1140363, 670652, 4169190, 3923669, 2814486, 3831209, 1718056, 718188, 623811, 1998000]
+p1/p2 = 3072-bit factors of n_rsa (solve/pq.json)
+ecdsa priv_d = 11537501406757626587652033440000977536369804497775283257615604237280205243385
+frame DNA params: rule_0=7 rule_step=7 rot_step=5 dna_op=add
+stage1_ctx = 99424dbb89cb6020069f6e3c53ba1bb07d88eb7ab1bec8d0c68d2e569b4575e4
+uKNIT master key128 = 0xc23e8f9c3a23e57bb5ea32301de39f21</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="math-or-meth.html"><span class="wt">MATH OR METH?</span><span class="ws">hidden row in a lattice</span><span class="wb">One row of a small-entry matrix is the flag's base-33 digits, and only `h = a A mod p` is published. Two LLL passes recover the hidden row lattice, and one vector decodes to printable text.</span><span class="wm">Crypto, TFC CTF 26</span></a></li>
+            <li><a href="twisted-vigenere.html"><span class="wt">Twisted Vigenere</span><span class="ws">XOR key over Mersenne Twister output</span><span class="wb">The 'random' plaintext is raw MT19937 output, which is linear over GF(2); with the flag as a repeating XOR key, the 10 words past the 624-word state give 320 linear checks that pin down the key.</span><span class="wm">Crypto, GlacierCTF 2026</span></a></li>
+            <li><a href="death-certificate.html"><span class="wt">Death Certificate</span><span class="ws">a &quot;one-way&quot; seal that's secretly an affine XOR mask</span><span class="wb">A clerk who stamps any text except a &quot;Reaper is dead&quot; certificate reveals, through 232 clean probe stamps, that the supposedly one-way SHA-256-based seal is really a linear bit-sliding XOR mask - enough to compute the forbidden certificate's seal without ever asking for it.</span><span class="wm">Crypto, RedReaper Qualification 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from BackdoorCTF 2026">
+          <a href="chainvote.html"><span>Previous</span><b>Chainvote</b></a>
+          <a href="muscleman.html"><span>Next</span><b>Muscleman</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

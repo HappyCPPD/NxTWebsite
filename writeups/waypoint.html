@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>waypoint · BackdoorCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="An object table command pair hides getcontext and setcontext; abusing a Scudo LargeBlock header corrupts a saved context into a ROP chain." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/waypoint.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="waypoint · BackdoorCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="An object table command pair hides getcontext and setcontext; abusing a Scudo LargeBlock header corrupts a saved context into a ROP chain.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/waypoint.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>waypoint</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>waypoint</h1>
+        <p class="wu-deck">Scudo LargeBlock header abuse plus setcontext</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Pwn</dd></div>
+          
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>An object table command pair hides getcontext and setcontext; abusing a Scudo LargeBlock header corrupts a saved context into a ROP chain.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p><code>waypoint</code> is a little nav-relay console: a hand-rolled <code>malloc</code>-backed object table with twelve commands (<code>register</code>, <code>audit</code>, <code>assign</code>, <code>reserve</code>, <code>calibrate</code>, <code>release</code>, <code>upload</code>, <code>align</code>, <code>bookmark</code>, <code>wake</code>, …), a <code>getcontext</code>/<code>setcontext</code> pair hiding behind <code>bookmark</code>/<code>wake</code>, and — the part that matters — a statically preloaded <strong>Scudo</strong> allocator with the options <code>release_to_os_interval_ms=-1:allocation_ring_buffer_size=0</code>.</p>
+<p>The binary is not stripped, so the symbol names do most of the reversing for you. The manifest is a 256-entry array at <code>0x8010</code> with <code>struct entry { void *ptr; size_t len; int present; int kind; }</code>, and each command tacks an entry onto it.</p>
+<p>Two off-by-design bugs are the whole challenge:</p>
+<ul>
+<li><code>audit &lt;id&gt; &lt;off&gt; &lt;len&gt;</code> reads from a registered chunk with <code>process_vm_readv(getpid(), …)</code>, and the span validator allows <code>off</code> down to <code>-0x200</code> as long as <code>len &lt;= -off</code>. So you can read up to 0x200 bytes <strong>before</strong> any chunk. That is the leak: an <code>assign</code> object (<code>malloc(0x80)</code>) carries a heap self-pointer at <code>+0x28</code>, a PIE pointer (<code>entry_callback</code>) at <code>+0x30</code> and a resolved libc <code>write</code> pointer at <code>+0x38</code>. I allocated a channel then a pile of 0x80 contacts and audited each with <code>off=-0x200, len=0x200</code> until a <code>LINK</code> blob showed up in the window. From <code>+0x30</code> you get the PIE base, from <code>+0x38</code> libc (<code>write = 0x11c7f0</code>).</li>
+<li><code>calibrate &lt;id&gt; &lt;off&gt; &lt;len&gt;</code> is a write primitive that only accepts <code>(off=-0x30, len=0x10)</code> or <code>(off=-0x28, len=0x8)</code> on a <code>reserve</code> object — and <code>reserve</code> is <code>malloc(0x20000..0x100000)</code>, so it lands in Scudo&#39;s <em>secondary</em> allocator. On those allocations the <code>LargeBlock::Header</code> sits at <code>ptr-0x40</code>, with <code>CommitBase</code> at <code>ptr-0x30</code> and <code>CommitSize</code> at <code>ptr-0x28</code>. So the command is literally named after the two header fields you need to overwrite.</li>
+</ul>
+<p>The win condition is <code>align</code>: it <code>malloc</code>s a size, compares the returned pointer against <code>workspace_view()</code> (<code>base+0xc000</code>, the BSS page holding the saved <code>ucontext_t</code>), and only on equality does it <code>memcpy</code> the <code>upload</code> packet there. Normally malloc never returns a BSS address — but Scudo&#39;s secondary cache reconstructs a cached block&#39;s return address from the block&#39;s own <code>CommitBase</code>/<code>CommitSize</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">AllocPos = roundDown(CommitBase + CommitSize - Size, 0x10)</code></pre>
+      
+    </figure><p>So the chain is:</p>
+<ol>
+<li><code>bookmark</code> → <code>getcontext(0xc010)</code>, <code>*(0xc000) = 0xc010</code>.</li>
+<li><code>reserve 0x20000</code> (id R).</li>
+<li><code>calibrate R -0x30 16</code> with <code>CommitBase = pie+0xb000</code>, <code>CommitSize = 0x21000</code>.</li>
+<li><code>release R</code> → frees the block into the secondary cache with the corrupted header.</li>
+<li><code>upload</code> a 0x800-byte packet: <code>mark = 0xc010</code>, a <code>ucontext_t</code> at <code>+0x10</code> with <code>rdi → &quot;/bin/sh&quot;</code>, <code>rsp = 0xc408</code>, <code>rip = system</code>, <code>fpregs = 0xc300</code> (first dword <code>0x037f</code>), <code>mxcsr = 0x1f80</code>. Careful: <code>setcontext</code> pushes the saved <code>rip</code> at <code>rsp-8</code>, so the string has to live further along (<code>0xc500</code>), not at <code>0xc400</code>.</li>
+<li><code>align 0x20000</code> → Scudo computes <code>0xb000+0x21000-0x20000 = 0xc000</code>, the gate passes, <code>memcpy(0xc000, packet, 0x800)</code> overwrites the saved context.</li>
+<li><code>wake</code> → <code>setcontext(0xc010)</code> → <code>system(&quot;/bin/sh&quot;)</code>.</li>
+</ol>
+<p>Things I checked before firing it at the server: the two allowed <code>calibrate</code> offsets really are the <code>CommitBase</code>/<code>CommitSize</code> pair (measured under the shipped <code>libscudo.so</code> with a standalone <code>malloc(0x20000)</code> probe), the <code>MaxAllowedFragmentedPages</code> check still accepts <code>HeaderPos = 0xbfc0</code> for that <code>CommitBase</code>, and the <code>SCUDO_OPTIONS</code> in <code>run.sh</code> don&#39;t enable content zeroing on retrieve (they&#39;d wipe the packet copy). The <code>fldenv</code>/<code>ldmxcsr</code> fields need real pointers inside the packet because <code>setcontext</code> dereferences them before it ever touches <code>rsp</code>.</p>
+<p>Same script against <code>136.71.32.116 6026</code> drops a shell, <code>cat flag*</code> prints</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">flag{…}</code></pre>
+      
+    </figure><h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/backdoorctf-2026-waypoint-1.png" alt="waypoint PoC 1: poc_16" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>flag{just_when_i_thought_i_was_out,_they_pull_me_back_in!}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">flag{just_when_i_thought_i_was_out,_they_pull_me_back_in!}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="compiler-i-barely-know-her.html"><span class="wt">compiler? I barely know her!</span><span class="ws">an LLVM pass deletes a check</span><span class="wb">A toy compiler's LLVM pass folds a 16-bit overflow check to false, so a forged array length passes bounds checks and overwrites a registered function pointer with win().</span><span class="wm">Pwn, h4ckc0n 2026</span></a></li>
+            <li><a href="slopgate.html"><span class="wt">SlopGate</span><span class="ws">QEMU escape</span><span class="wb">The hardened SlopGate PCI device is a decoy. The serial console still drops to the QEMU monitor, and `migrate &quot;exec:...&quot;` runs a command on the host.</span><span class="wm">Pwn, Kaspersky CTF 2026</span></a></li>
+            <li><a href="flack-safety.html"><span class="wt">Flack Safety</span><span class="ws">destroy every backup tier</span><span class="wb">Crack an argon2id hash, drive a root tmux session, then destroy six backup tiers including an S3 Object-Lock bucket and an rclone remote reached by path traversal.</span><span class="wm">Pwn, platypwnies 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from BackdoorCTF 2026">
+          <a href="chronicle.html"><span>Previous</span><b>Chronicle</b></a>
+          <a href="chainvote.html"><span>Next</span><b>Chainvote</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

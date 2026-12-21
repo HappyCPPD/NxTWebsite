@@ -1,56 +1,53 @@
 # Welcome
 
-**Event:** HITCON CTF 2026
+**Event:** BackdoorCTF 2026
 **Category:** misc
-**Flag:** `hitcon{/goal_Solve_ALL_challenges_on_<https://ctf2026.hitcon.org>_!}`
+**Flag:** `flag{w3lc0me_t0_b4ckd0or_ctf_2026!!}`
 
 ---
 
-## Challenge
+The challenge card was literally just a welcome message:
 
-Description text (rendered):
+> Welcome to BackdoorCTF 2026!
 
-> **Welcome** to HITCON CTF 2026 !
->
-> ↓↓↓
+plus a Discord invite link. No file, no service, no hint of an attack. The whole
+challenge is: find the flag the organisers already gave us somewhere.
 
-Followed by a markdown "reference-style link definition" line:
+## First attempt
 
-```
-[//]: # (hitcon{/goal_Solve_ALL_challenges_on_<https://ctf2026.hitcon.org>_!})
-```
+I clicked the invite link on the card. Discord said "Invite is expired". So the
+card link was dead — the live invite was in the footer of the CTFd page
+(`discord.gg/TFJRFCuE83`).
 
-![The raw challenge description, with the flag in the hidden comment line](../images/writeups/welcome-description.png "1130x590")
+## The actual path
 
-## Solution
+1. Join the BackdoorCTF Discord server.
+2. In `#rules` you have to react to the message to get the participant role —
+   without it most of the server, including the announcements channel, stays
+   hidden (so the "rules" screen is as far as an unverified member gets).
+3. Scroll the announcements channel. The opening announcement from the organiser
+   (`d3let3`, 2026-12-19 20:00) is the CTF-started post and it ends with:
 
-`[//]: # (...)` is CommonMark's **link reference definition** syntax. A line of the
-form `[label]: destination "title"` is *not rendered* by any compliant markdown
-renderer (including GitHub-flavoured markdown), because it is metadata consumed by
-the parser.
+   > Here is your welcome flag: `flag{w3lc0me_t0_b4ckd0or_ctf_2026!!}`
 
-The challenge author hid the flag inside the *label/comment* position, so it is
-invisible in the rendered description but present verbatim in the raw source.
-
-Reading the raw challenge description (or the page source / API response for the
-challenge, e.g. `/api/challenges` or the ctfd challenge JSON) reveals:
-
-```
-hitcon{/goal_Solve_ALL_challenges_on_<https://ctf2026.hitcon.org>_!}
-```
-
-No binaries, no remote service. Zero exploitation required - pure "read the raw
-source instead of the rendered page" trick.
+That is the entire challenge. No crypto, no web, just the announcement channel.
 
 ## Flag
 
 ```
-hitcon{/goal_Solve_ALL_challenges_on_<https://ctf2026.hitcon.org>_!}
+flag{w3lc0me_t0_b4ckd0or_ctf_2026!!}
 ```
 
-## Takeaway
+## Notes
 
-- Always diff **rendered** content vs **raw** source. HTML comments `<!-- -->`,
-  markdown reference definitions `[x]: y`, and `<details>`/alt-text all survive
-  into the API payload.
-- Cost: ~30 seconds. Points: 50.
+- Solving Welcome is what makes the rest of the board visible, so this is a
+  prerequisite gate: before the solve `GET /api/v1/challenges?view=all` returned
+  only id 33, and every other challenge id answered `403 Forbidden`.
+- PoC: `shots/welcome_flag_terminal.png`, `shots/welcome_hexdump.png`,
+  `shots/welcome_submit.png`.
+
+## Screenshots
+
+![Welcome PoC 1: welcome_flag_terminal](../images/writeups/backdoorctf-2026-welcome-1.png)
+
+![Welcome PoC 2: welcome_hexdump](../images/writeups/backdoorctf-2026-welcome-2.png)

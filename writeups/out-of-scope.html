@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Out of Scope · BackdoorCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The manifests exclude an APP12 BLND plate; XOR it with the manifest thumbnails after the declared crop and rotate to get the seal token, then key AES-GCM with sha256(decimal(x_T):token)." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/out-of-scope.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Out of Scope · BackdoorCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The manifests exclude an APP12 BLND plate; XOR it with the manifest thumbnails after the declared crop and rotate to get the seal token, then key AES-GCM with sha256(decimal(x_T):token).">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/out-of-scope.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Out of Scope</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Out of Scope</h1>
+        <p class="wu-deck">C2PA manifests, an unprotected APP12 plate and a VDF</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Forensics</dd></div>
+          
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The manifests exclude an APP12 BLND plate; XOR it with the manifest thumbnails after the declared crop and rotate to get the seal token, then key AES-GCM with sha256(decimal(x_T):token).</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:6">
+          <li><a class="stop" href="#the-challenge" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The challenge</span></a></li>
+          <li><a class="stop" href="#the-c2pa-structure" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The C2PA structure</span></a></li>
+          <li><a class="stop" href="#where-the-token-was-hiding" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Where the token was hiding</span></a></li>
+          <li><a class="stop" href="#the-flag" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">The flag</span></a></li>
+          <li><a class="stop" href="#dead-ends" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Dead ends</span></a></li>
+          <li><a class="stop" href="#screenshots" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Screenshots</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<h2 id="the-challenge"><a class="wu-anchor" href="#the-challenge" aria-hidden="true">#</a>The challenge</h2>
+<p>An <code>evidence.jpg</code> that has been through a Kestrel Observatory ingest and export
+pipeline, plus a root CA certificate. Find what is hidden from the parts of the
+file that no manifest covers.</p>
+<h2 id="the-c2pa-structure"><a class="wu-anchor" href="#the-c2pa-structure" aria-hidden="true">#</a>The C2PA structure</h2>
+<p><code>evidence.jpg</code> is a C2PA-signed JPEG with three chained manifests. <code>root_ca.pem</code>
+is &quot;Kestrel Observatory Root CA&quot; (P-256); it validly signs both in-file signer
+certs (&quot;Ingest Pipeline 02&quot;, &quot;Export Worker 01&quot;). The certificate chain is clean.
+There is no trick in the signatures, which is the first thing to check because a
+forged manifest would be the obvious puzzle.</p>
+<p>The last manifest carries a <em>gathered</em> assertion, not part of the assertions
+array: <code>org.kestrel.vault</code>, encoded as CBOR. It contains</p>
+<ul>
+<li><code>N</code>, a 2048-bit modulus, and <code>a</code>, a 2048-bit base, and <code>T = 715000000</code></li>
+<li><code>cipher = aes-256-gcm</code>, <code>nonce = d28e788770c4ffaa89b7d7b6</code></li>
+<li>a 40-byte <code>ciphertext</code> (so either ciphertext||tag, 24 bytes of plaintext)</li>
+<li><code>key_format = &quot;decimal(x_T) + &#39;:&#39; + seal_token&quot;</code>, <code>hash = sha256</code></li>
+</ul>
+<p>So the key is SHA-256 of the decimal string of a repeated-squaring output, a
+colon, and a <code>seal_token</code> that is not in the vault record.</p>
+<p><code>x_T = a^(2^T) mod N</code> is a VDF output: 715 million squarings, about 818 seconds
+on one core. Running it produced <code>xT.txt</code> (617 digits). That was the easy half.
+The hard half is <code>seal_token</code>.</p>
+<h2 id="where-the-token-was-hiding"><a class="wu-anchor" href="#where-the-token-was-hiding" aria-hidden="true">#</a>Where the token was hiding</h2>
+<p>The manifest&#39;s hash-data excludes two byte ranges, <code>(20, 85405)</code> and
+<code>(85425, 6812)</code>: everything before the JPEG scan is out of scope for the
+manifests, and the scan bytes are identical to manifest 1&#39;s data hash. Inside
+the second excluded range sits an <code>APP12</code> segment with the identifier <code>BLND</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">BLND + 0x00a0 0x0154 + 6804 bytes</code></pre>
+      
+    </figure><p>No manifest references it. That is the unprotected pedigree, and the challenge
+name is a hint to look exactly there.</p>
+<p>Decoding the payload: drop the 4-byte prefix, read the rest as a 1-bit raster.
+<code>unpackbits</code> of the 6804 bytes, first <code>width*height</code> bits with <code>w=160, h=340</code>,
+then rotate 90 degrees (the manifest&#39;s own actions say the image was cropped
+340x160 at +30+70 and then rotated 90 CW). The plate renders as a framed
+illustration with a caption line that reads <code>SEAL BROKEN:</code>, heavily dithered, the
+value after the colon hidden under the artwork.</p>
+<p>The two thumbnail images embedded in the manifest are 1-bit halftones of the
+same scene, and manifest 2&#39;s declared actions (crop, then rotate 90 CW) apply to
+them as well. Apply those actions to the first thumbnail to bring it into the
+plate&#39;s geometry, then XOR the three 1-bit layers together:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">crop(thumb1, 340x160 at (30,70), rot 90 CW)  XOR  thumb2  XOR  BLND plate</code></pre>
+      
+    </figure><p>The artwork cancels and the plate resolves into <code>K3Y_9F2A_7C4B</code>. So
+<code>seal_token = K3Y_9F2A_7C4B</code>.</p>
+<h2 id="the-flag"><a class="wu-anchor" href="#the-flag" aria-hidden="true">#</a>The flag</h2>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">key = sha256(decimal(x_T) + &quot;:&quot; + &quot;K3Y_9F2A_7C4B&quot;)
+AES-256-GCM(key, nonce).decrypt(ciphertext)
+= flag{…}</code></pre>
+      
+    </figure><p><code>solve.py</code> in this folder does the whole chain from <code>out_of_scope/evidence.jpg</code>
+plus <code>xT.txt</code> and prints the plaintext.</p>
+<h2 id="dead-ends"><a class="wu-anchor" href="#dead-ends" aria-hidden="true">#</a>Dead ends</h2>
+<ul>
+<li>Before finding that the plate is a <em>mask</em> over the thumbnails, I spent a long
+time brute-forcing <code>seal_token</code> directly: around 200 million AES-GCM attempts
+over every string in the file (cert fields, SKI, serials, COSE signatures,
+manifest hashes, CBOR values, BLND slices and hashes) crossed with 14 different
+<code>x_T</code> encodings (decimal, hex, bytes BE/LE, <code>a^T</code>, <code>a^(T±1)</code>, <code>2^T</code>, <code>xT±1</code>),
+separators <code>:</code>, <code>,</code>, empty, AAD set to none / empty / <code>org.kestrel.vault</code> /
+<code>kestrel</code> / <code>seal</code>, and both <code>ct||tag</code> and <code>tag||ct</code> orders. Zero hits. The
+token is not a value you can read in the file; it has to be reconstructed from
+the images.</li>
+<li><code>BLND</code> alone, straight out of the file, does not show the token. It has to be
+combined with the manifest thumbnails after the crop and rotate.</li>
+<li>The caption <code>SEAL BROKEN:</code> reads like the value is missing. It is not; it is
+just the label for the plate.</li>
+<li>The <code>x_T</code> VDF is a time lock, not a puzzle: any correct implementation gives
+the same 617-digit number. The compute cost is 818 s, which is fine, but it is
+not where the difficulty is.</li>
+</ul>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/backdoorctf-2026-out-of-scope-1.png" alt="Out of Scope PoC 1: poc_39" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>flag{c2p4_k3str3l_bl1nd_sp0t_715m}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">flag{c2p4_k3str3l_bl1nd_sp0t_715m}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="snapshot-secrets.html"><span class="wt">Snapshot Secrets</span><span class="ws">flag sitting in plain EXIF UserComment</span><span class="wb">A cartoon postcard's real content is the EXIF UserComment field; the image itself is pure decoration.</span><span class="wm">Forensics, L3m0n CTF 2026</span></a></li>
+            <li><a href="ghost-protocol.html"><span class="wt">Ghost Protocol</span><span class="ws">DNS tunnel buried among three decoy channels</span><span class="wb">A pcap's exfil channel is hidden among a fake-TLS decoy, a beacon-config decoy, and a planted 'SOC cleared' flag; the real channel is found by its statistically improbable byte-range, then reassembled in DNS transaction-id order and XOR-decoded.</span><span class="wm">Forensics, L3m0n CTF 2026</span></a></li>
+            <li><a href="tessera.html"><span class="wt">TESSERA</span><span class="ws">UTF-16 ScriptBlock logs and NTFS metadata</span><span class="wb">The attacker's whole PowerShell script sits in the ScriptBlock log as mixed-endian UTF-16, which ASCII scans miss. Its three labelled parts map onto the riddle's ALPC port, Session 0 profile and reparse-point clues.</span><span class="wm">Forensics, HICyberCon CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from BackdoorCTF 2026">
+          <a href="welcome.html"><span>Previous</span><b>Welcome</b></a>
+          <a href="../events/backdoorctf-2026.html"><span>Event</span><b>BackdoorCTF 2026</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#the-challenge">The challenge</a></li>
+            <li><a href="#the-c2pa-structure">The C2PA structure</a></li>
+            <li><a href="#where-the-token-was-hiding">Where the token was hiding</a></li>
+            <li><a href="#the-flag">The flag</a></li>
+            <li><a href="#dead-ends">Dead ends</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

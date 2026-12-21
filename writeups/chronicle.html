@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Chronicle · BackdoorCTF 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="A heap engine built on scudo standalone is driven to a controlled allocation, then a setcontext ROP chain gives a shell." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/chronicle.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Chronicle · BackdoorCTF 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="A heap engine built on scudo standalone is driven to a controlled allocation, then a setcontext ROP chain gives a shell.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/chronicle.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Chronicle</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Chronicle</h1>
+        <p class="wu-deck">Scudo heap bug to shell</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/backdoorctf-2026.html">BackdoorCTF 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Pwn</dd></div>
+          
+          
+        </dl>
+        
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>A heap engine built on scudo standalone is driven to a controlled allocation, then a setcontext ROP chain gives a shell.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#program-model" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Program model</span></a></li>
+          <li><a class="stop" href="#intended-bug-exploit-chain" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Intended bug / exploit chain</span></a></li>
+          <li><a class="stop" href="#screenshots" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Screenshots</span></a></li>
+        </ol>
+      </section>
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p><code>nc 136.71.32.116 6025</code> — binary ships with <code>libscudo.so</code> (scudo standalone, clang 18),
+<code>libc.so.6</code> (glibc 2.39), <code>ld-linux-x86-64.so.2</code>. PIE, Full RELRO, NX, canary; not stripped.</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">flag{…}</code></pre>
+      
+    </figure><p>Proved against the live instance (arbitrary-pointer write + <button type="button" class="wu-gloss" data-def="Return-oriented programming: chaining existing code fragments (gadgets) via the stack to execute arbitrary logic without injecting new code.">ROP</button> lead to <code>execve(&quot;/bin/sh&quot;)</code>
+and <code>cat flag.txt</code> returned the above).</p>
+<h2 id="program-model"><a class="wu-anchor" href="#program-model" aria-hidden="true">#</a>Program model</h2>
+<p>Console commands: <code>draft add/close &lt;sz&gt;</code>, <code>edit &lt;id&gt; &lt;pos&gt; &lt;len&gt;</code>, <code>read &lt;id&gt; &lt;pos&gt; &lt;len&gt;</code>,
+<code>upload &lt;len&gt;</code>, <code>apply &lt;len&gt;</code>, <code>show</code>, <code>room/journal/display enter|add|close|label</code>,
+<code>info</code>, <code>manual</code>, <code>exit</code>.</p>
+<p>Globals (<code>.bss</code>):</p>
+<table>
+<thead>
+<tr>
+<th>addr</th>
+<th>object</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>0x9010</code></td>
+<td><code>drafts[128]</code>, each <code>0x18</code>: <code>{char *ptr; u64 size; int live; int flag;}</code></td>
+</tr>
+<tr>
+<td><code>0x9c10</code></td>
+<td><code>bundle[0x800]</code> — attacker bytes from <code>upload</code></td>
+</tr>
+<tr>
+<td><code>0xa418</code></td>
+<td><code>dossier *</code> (the &quot;journal&quot;)</td>
+</tr>
+<tr>
+<td><code>0xb000</code></td>
+<td><code>board_state[0x1050]</code>, <code>board_state+0x40</code> = fn ptr, <code>+0x48</code> = its <code>rdx</code></td>
+</tr>
+<tr>
+<td><code>0xc050/c058</code></td>
+<td><code>workroom</code>, <code>compositor</code></td>
+</tr>
+</tbody></table>
+<p><code>draft_create(n)</code> mallocs <code>n</code> and registers an entry <code>{ptr, n, live=1, flag=0}</code>.
+<code>draft_shelve(id)</code> does <code>free(ptr); live = 0</code> but <strong>keeps <code>ptr</code></strong> — the classic UAF: the
+entry stays visible to <code>find_any()</code> (checks <code>ptr != 0</code>, not <code>live</code>).</p>
+<p><code>journal add</code> allocates a <code>0x80</code> &quot;dossier&quot; object and registers it as a draft with
+<code>flag = 1</code>:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">dossier:  +0x00 &quot;JRNL&quot;, +0x10 ptr, +0x18 len, +0x20 max_len(0x800),
+          +0x28 label, +0x48 tag(0x33), +0x50 text</code></pre>
+      
+    </figure><p>wrapped in <code>entry_check()</code> / <code>entry_apply()</code>:</p>
+<ul>
+<li><code>entry_check</code> requires <code>&quot;JRNL&quot;</code>, <code>tag==0x33</code>, <code>ptr != 0</code>, <code>len != 0</code>,
+<code>len &lt;= max_len &lt;= 0x800</code>, and <code>ptr</code> inside <code>board_state[0 .. +0x1050]</code>
+with <code>len &lt;= 0x1050 - (ptr - board_state)</code>.</li>
+<li><code>entry_apply(n)</code> reads <code>n</code> bytes from stdin and <code>read_block(dossier-&gt;ptr, n)</code> —
+i.e. an arbitrary write <strong>inside <code>board_state</code></strong>, gated only by the dossier fields.</li>
+</ul>
+<p><code>compositor</code> (<code>display add</code>, <code>0x100</code> bytes) contains a PIE pointer at <code>+0x18</code>
+(<code>&amp;render_entry</code>, offset <code>0x1210</code>) — a perfect UAF leak.</p>
+<p><code>show</code> (<code>display_show</code>) does:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">rax = [board_state+0x40];  if (rax) call rax(rdi=0, rsi=0, rdx=[board_state+0x48])</code></pre>
+      
+    </figure><p>The binary also exports three &quot;vector&quot; gadgets:
+<code>vector_call</code> = <code>pop rax; ret</code> (0x30b0), <code>terminal_yield</code> = <code>syscall; ret</code> (0x30c0),
+<code>vector_shift</code> = <code>mov rsp, rdx; ret</code> (0x30d0).</p>
+<h2 id="intended-bug-exploit-chain"><a class="wu-anchor" href="#intended-bug-exploit-chain" aria-hidden="true">#</a>Intended bug / exploit chain</h2>
+<ol>
+<li><p><strong>PIE leak (UAF read).</strong> <code>draft add 256</code> (idx 0), <code>draft close 0</code> frees the <code>0x100</code>
+chunk but leaves <code>ptr</code>. <code>display add</code> mallocs a <code>0x100</code> compositor which reuses the
+freed chunk. <code>read 0 0 0x100</code> now dumps the compositor (closed drafts allow <code>pos&gt;=0</code>
+up to their recorded size) → <code>render_entry</code> at <code>+0x18</code> → PIE base.</p>
+</li>
+<li><p><strong>Dangling <code>dossier</code> (UAF).</strong></p>
+<ul>
+<li><code>journal add</code> → dossier X (draft idx 1, <code>flag=1</code>), <code>journal close</code> frees X.</li>
+<li><code>journal add</code> again → X is reused for the new dossier (idx 2), global <code>dossier = X</code>.</li>
+<li><code>draft close 1</code> → <code>find_draft(1)</code> sees <code>live==1</code> and <strong>frees X while the global
+<code>dossier</code> pointer still points to it</strong>.</li>
+<li><code>draft add 128</code> → mallocs the freed <code>0x80</code> chunk X again (idx 3). Now the draft&#39;s
+data pointer <em>is</em> the live <code>dossier</code> object.</li>
+<li><code>edit 3 0 128 &lt;forged&gt;</code> rewrites the dossier: <code>&quot;JRNL&quot;</code>, <code>ptr = board_state</code>,
+<code>len = 0x800</code>, <code>max = 0x800</code>, <code>tag = 0x33</code>.</li>
+</ul>
+</li>
+<li><p><strong>Arbitrary write into <code>board_state</code>.</strong> <code>apply 0x800</code> passes <code>entry_check</code> with the
+forged dossier and copies 0x800 attacker bytes to <code>board_state[0..0x800)</code>:</p>
+<ul>
+<li><code>board_state+0x40 = vector_shift</code></li>
+<li><code>board_state+0x48 = bundle</code> (PIE+0x9c10, attacker-filled by <code>upload</code>)</li>
+</ul>
+</li>
+<li><p><strong>ROP / SROP.</strong> <code>upload 0x800</code> loads the ROP chain into <code>bundle</code>. <code>show</code> calls
+<code>vector_shift(rdx=bundle)</code> → <code>rsp = bundle; ret</code>:
+<code>pop rax; 15; syscall</code> → <code>rt_sigreturn</code> with a fake frame at <code>bundle+0x18</code> that sets
+<code>rax=59, rdi=bundle+0x300 (&quot;/bin/sh&quot;), rsi=0, rdx=0, rip=syscall; ret</code> → <code>execve</code>.
+Getting a shell, <code>cat flag.txt</code> yields the flag.</p>
+</li>
+</ol>
+<p>No heap-address or scudo-internal knowledge is needed: reuse of the most-recently-freed
+chunk of the matching size class (LIFO) is enough, and SROP avoids needing a libc leak
+or <code>pop rdi/rsi/rdx</code> gadgets (the binary has none).</p>
+<h2 id="files"><a class="wu-anchor" href="#files" aria-hidden="true">#</a>Files</h2>
+<ul>
+<li><code>solve/exp.py</code> — final exploit (works locally and with <code>--remote</code>).</li>
+<li><code>flag.txt</code> — proven flag.</li>
+</ul>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/backdoorctf-2026-chronicle-1.png" alt="Chronicle PoC 1: poc_13" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>flag{you_think_im_crazy_the_way_ive_been_cooking_this}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">flag{you_think_im_crazy_the_way_ive_been_cooking_this}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="broken-boundaries.html"><span class="wt">Broken Boundaries</span><span class="ws">32-bit address wraparound logic, re-randomised per connect</span><span class="wb">A relay console packs manifests into overlapping memory lanes across two maps; finding the one manifest whose committed (not previewed) bytes wrap past 32 bits into MONITOR, and the one that crosses the sign bit within its own lane, must happen inside one session.</span><span class="wm">Pwn, RedReaper Qualification 2026</span></a></li>
+            <li><a href="restricted-node.html"><span class="wt">Restricted Node</span><span class="ws">Kipple esolang builds a checksum from addition alone</span><span class="wb">A Kipple interpreter blocks operators glued to the input stack; repeated non-popping addition (a+0, a+a) builds a weighted checksum entirely out of unary addition to beat the filter.</span><span class="wm">Pwn, L3m0n CTF 2026</span></a></li>
+            <li><a href="overflowing-ooze.html"><span class="wt">Overflowing Ooze</span><span class="ws">one byte of overflow flips an admin flag</span><span class="wb">A gets() overflow on a 16-byte buffer spills exactly one byte into an adjacent is_admin field.</span><span class="wm">Pwn, L3m0n CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from BackdoorCTF 2026">
+          <a href="couch-potato.html"><span>Previous</span><b>couch potato</b></a>
+          <a href="waypoint.html"><span>Next</span><b>waypoint</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#program-model">Program model</a></li>
+            <li><a href="#intended-bug-exploit-chain">Intended bug / exploit chain</a></li>
+            <li><a href="#files">Files</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>
