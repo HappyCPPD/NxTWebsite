@@ -130,4 +130,12 @@ the release signature → flag.
 
 ## Screenshots
 
-![Chainvote PoC 1: poc_18](../images/writeups/backdoorctf-2026-chainvote-1.png)
+![Chainvote PoC 1: 01_unzip](../images/writeups/backdoorctf-2026-chainvote-1.png)
+
+![Chainvote PoC 2: 02_castvote_bug](../images/writeups/backdoorctf-2026-chainvote-2.png)
+
+![Chainvote PoC 3: 03_nonce_bug](../images/writeups/backdoorctf-2026-chainvote-3.png)
+
+![Chainvote PoC 4: 04_flag](../images/writeups/backdoorctf-2026-chainvote-4.png)
+
+![Chainvote PoC 5: poc_18](../images/writeups/backdoorctf-2026-chainvote-5.png)

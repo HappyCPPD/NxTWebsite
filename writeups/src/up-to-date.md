@@ -113,4 +113,12 @@ flag{c6d90a4f92a42f731071b09c7cec707f49dc4e67247d6079c012853840a6516e}
 
 ## Screenshots
 
-![Up to Date PoC 1: poc_09](../images/writeups/backdoorctf-2026-up-to-date-1.png)
+![Up to Date PoC 1: 01_five_facts](../images/writeups/backdoorctf-2026-up-to-date-1.png)
+
+![Up to Date PoC 2: 02_rc4_secret](../images/writeups/backdoorctf-2026-up-to-date-2.png)
+
+![Up to Date PoC 3: 03_hash_flag](../images/writeups/backdoorctf-2026-up-to-date-3.png)
+
+![Up to Date PoC 4: 04_flag](../images/writeups/backdoorctf-2026-up-to-date-4.png)
+
+![Up to Date PoC 5: poc_09](../images/writeups/backdoorctf-2026-up-to-date-5.png)

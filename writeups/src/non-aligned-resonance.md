@@ -32,4 +32,12 @@ uKNIT master key128 = 0xc23e8f9c3a23e57bb5ea32301de39f21`
 
 ## Screenshots
 
-![Non-Aligned Resonance PoC 1: poc_19](../images/writeups/backdoorctf-2026-non-aligned-resonance-1.png)
+![Non-Aligned Resonance PoC 1: 01_solve_files](../images/writeups/backdoorctf-2026-non-aligned-resonance-1.png)
+
+![Non-Aligned Resonance PoC 2: 02_stage1_key](../images/writeups/backdoorctf-2026-non-aligned-resonance-2.png)
+
+![Non-Aligned Resonance PoC 3: 03_lwe_rows](../images/writeups/backdoorctf-2026-non-aligned-resonance-3.png)
+
+![Non-Aligned Resonance PoC 4: 04_flag](../images/writeups/backdoorctf-2026-non-aligned-resonance-4.png)
+
+![Non-Aligned Resonance PoC 5: poc_19](../images/writeups/backdoorctf-2026-non-aligned-resonance-5.png)

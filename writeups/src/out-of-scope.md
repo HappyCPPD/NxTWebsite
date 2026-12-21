@@ -100,4 +100,12 @@ plus `xT.txt` and prints the plaintext.
 
 ## Screenshots
 
-![Out of Scope PoC 1: poc_39](../images/writeups/backdoorctf-2026-out-of-scope-1.png)
+![Out of Scope PoC 1: 01_blnd_plate](../images/writeups/backdoorctf-2026-out-of-scope-1.png)
+
+![Out of Scope PoC 2: 02_vdf_output](../images/writeups/backdoorctf-2026-out-of-scope-2.png)
+
+![Out of Scope PoC 3: 03_decrypt](../images/writeups/backdoorctf-2026-out-of-scope-3.png)
+
+![Out of Scope PoC 4: 04_flag](../images/writeups/backdoorctf-2026-out-of-scope-4.png)
+
+![Out of Scope PoC 5: poc_39](../images/writeups/backdoorctf-2026-out-of-scope-5.png)

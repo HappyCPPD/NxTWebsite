@@ -33,4 +33,12 @@ derived only on success. The flag is AES-256-CTR encrypted.
 
 ## Screenshots
 
-![tetris PoC 1: poc_28](../images/writeups/backdoorctf-2026-tetris-1.png)
+![tetris PoC 1: 01_binary](../images/writeups/backdoorctf-2026-tetris-1.png)
+
+![tetris PoC 2: 02_tetchk](../images/writeups/backdoorctf-2026-tetris-2.png)
+
+![tetris PoC 3: 03_replay](../images/writeups/backdoorctf-2026-tetris-3.png)
+
+![tetris PoC 4: 04_flag](../images/writeups/backdoorctf-2026-tetris-4.png)
+
+![tetris PoC 5: poc_28](../images/writeups/backdoorctf-2026-tetris-5.png)

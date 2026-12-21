@@ -31,4 +31,12 @@ Artifacts: `solve_flag_out.json` (the chosen versions, hub versions, 288 bits, d
 
 ## Screenshots
 
-![Dependency Hell PoC 1: poc_32](../images/writeups/backdoorctf-2026-dependency-hell-1.png)
+![Dependency Hell PoC 1: 01_index](../images/writeups/backdoorctf-2026-dependency-hell-1.png)
+
+![Dependency Hell PoC 2: 02_wheels](../images/writeups/backdoorctf-2026-dependency-hell-2.png)
+
+![Dependency Hell PoC 3: 03_assignment](../images/writeups/backdoorctf-2026-dependency-hell-3.png)
+
+![Dependency Hell PoC 4: 04_flag](../images/writeups/backdoorctf-2026-dependency-hell-4.png)
+
+![Dependency Hell PoC 5: poc_32](../images/writeups/backdoorctf-2026-dependency-hell-5.png)

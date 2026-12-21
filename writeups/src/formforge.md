@@ -132,4 +132,12 @@ URL-decoded: `flag{f0rmf0rge_s3l3ct3dc0nt3nt_mXSS}`
 
 ## Screenshots
 
-![Formforge PoC 1: poc_08](../images/writeups/backdoorctf-2026-formforge-1.png)
+![Formforge PoC 1: 01_src](../images/writeups/backdoorctf-2026-formforge-1.png)
+
+![Formforge PoC 2: 02_payload](../images/writeups/backdoorctf-2026-formforge-2.png)
+
+![Formforge PoC 3: 03_mxss](../images/writeups/backdoorctf-2026-formforge-3.png)
+
+![Formforge PoC 4: 04_flag](../images/writeups/backdoorctf-2026-formforge-4.png)
+
+![Formforge PoC 5: poc_08](../images/writeups/backdoorctf-2026-formforge-5.png)

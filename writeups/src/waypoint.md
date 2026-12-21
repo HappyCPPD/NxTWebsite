@@ -41,4 +41,12 @@ flag{just_when_i_thought_i_was_out,_they_pull_me_back_in!}
 
 ## Screenshots
 
-![waypoint PoC 1: poc_16](../images/writeups/backdoorctf-2026-waypoint-1.png)
+![waypoint PoC 1: 01_scudo_opts](../images/writeups/backdoorctf-2026-waypoint-1.png)
+
+![waypoint PoC 2: 02_leak](../images/writeups/backdoorctf-2026-waypoint-2.png)
+
+![waypoint PoC 3: 03_shell](../images/writeups/backdoorctf-2026-waypoint-3.png)
+
+![waypoint PoC 4: 04_flag](../images/writeups/backdoorctf-2026-waypoint-4.png)
+
+![waypoint PoC 5: poc_16](../images/writeups/backdoorctf-2026-waypoint-5.png)

@@ -105,4 +105,10 @@ or `pop rdi/rsi/rdx` gadgets (the binary has none).
 
 ## Screenshots
 
-![Chronicle PoC 1: poc_13](../images/writeups/backdoorctf-2026-chronicle-1.png)
+![Chronicle PoC 1: 01_uaf_leak](../images/writeups/backdoorctf-2026-chronicle-1.png)
+
+![Chronicle PoC 2: 02_heap_stage](../images/writeups/backdoorctf-2026-chronicle-2.png)
+
+![Chronicle PoC 3: 03_flag](../images/writeups/backdoorctf-2026-chronicle-3.png)
+
+![Chronicle PoC 4: poc_13](../images/writeups/backdoorctf-2026-chronicle-4.png)

@@ -64,4 +64,12 @@ Note the space in `bobby's bar` and the apostrophe. Both are part of the flag.
 
 ## Screenshots
 
-![Drinks PoC 1: poc_05](../images/writeups/backdoorctf-2026-drinks-1.png)
+![Drinks PoC 1: 01_files](../images/writeups/backdoorctf-2026-drinks-1.png)
+
+![Drinks PoC 2: 02_exif_no_gps](../images/writeups/backdoorctf-2026-drinks-2.png)
+
+![Drinks PoC 3: 03_reddit_lead](../images/writeups/backdoorctf-2026-drinks-3.png)
+
+![Drinks PoC 4: 04_flag](../images/writeups/backdoorctf-2026-drinks-4.png)
+
+![Drinks PoC 5: poc_05](../images/writeups/backdoorctf-2026-drinks-5.png)

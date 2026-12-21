@@ -44,4 +44,12 @@ Files: `play.py` + `plan.json` replay the moves in the VM snapshot, `probe.py` i
 
 ## Screenshots
 
-![fun-n-games PoC 1: poc_23](../images/writeups/backdoorctf-2026-fun-n-games-1.png)
+![fun-n-games PoC 1: 01_files](../images/writeups/backdoorctf-2026-fun-n-games-1.png)
+
+![fun-n-games PoC 2: 02_vm_boot](../images/writeups/backdoorctf-2026-fun-n-games-2.png)
+
+![fun-n-games PoC 3: 03_qemu_vm](../images/writeups/backdoorctf-2026-fun-n-games-3.png)
+
+![fun-n-games PoC 4: 04_flag](../images/writeups/backdoorctf-2026-fun-n-games-4.png)
+
+![fun-n-games PoC 5: poc_23](../images/writeups/backdoorctf-2026-fun-n-games-5.png)

@@ -42,4 +42,12 @@ Decoy: `flag{p41d_1n_full_f0r_4_b0rr0w3d_sky}` in export_2232.
 
 ## Screenshots
 
-![Dead Ringer 2 PoC 1: poc_31](../images/writeups/backdoorctf-2026-dead-ringer-2-1.png)
+![Dead Ringer 2 PoC 1: 01_scripts](../images/writeups/backdoorctf-2026-dead-ringer-2-1.png)
+
+![Dead Ringer 2 PoC 2: 02_receipt](../images/writeups/backdoorctf-2026-dead-ringer-2-2.png)
+
+![Dead Ringer 2 PoC 3: 03_opened](../images/writeups/backdoorctf-2026-dead-ringer-2-3.png)
+
+![Dead Ringer 2 PoC 4: 04_flag](../images/writeups/backdoorctf-2026-dead-ringer-2-4.png)
+
+![Dead Ringer 2 PoC 5: poc_31](../images/writeups/backdoorctf-2026-dead-ringer-2-5.png)

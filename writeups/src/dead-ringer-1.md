@@ -37,4 +37,10 @@ The scripts contain hard-coded scratch paths.
 
 ## Screenshots
 
-![Dead Ringer 1 PoC 1: poc_10](../images/writeups/backdoorctf-2026-dead-ringer-1-1.png)
+![Dead Ringer 1 PoC 1: 01_solve_scripts](../images/writeups/backdoorctf-2026-dead-ringer-1-1.png)
+
+![Dead Ringer 1 PoC 2: 02_chain](../images/writeups/backdoorctf-2026-dead-ringer-1-2.png)
+
+![Dead Ringer 1 PoC 3: 03_flag](../images/writeups/backdoorctf-2026-dead-ringer-1-3.png)
+
+![Dead Ringer 1 PoC 4: poc_10](../images/writeups/backdoorctf-2026-dead-ringer-1-4.png)

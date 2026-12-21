@@ -89,4 +89,12 @@ The input is read with `fgets`, so the payload cannot contain a newline byte;
 
 ## Screenshots
 
-![Muscleman PoC 1: poc_21](../images/writeups/backdoorctf-2026-muscleman-1.png)
+![Muscleman PoC 1: 01_leak](../images/writeups/backdoorctf-2026-muscleman-1.png)
+
+![Muscleman PoC 2: 02_payload](../images/writeups/backdoorctf-2026-muscleman-2.png)
+
+![Muscleman PoC 3: 03_shell](../images/writeups/backdoorctf-2026-muscleman-3.png)
+
+![Muscleman PoC 4: 04_flag](../images/writeups/backdoorctf-2026-muscleman-4.png)
+
+![Muscleman PoC 5: poc_21](../images/writeups/backdoorctf-2026-muscleman-5.png)
