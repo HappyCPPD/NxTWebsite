@@ -255,6 +255,9 @@ const blurbOf = (slug) => {
 const row = (href, name, sub, meta, blurb = '') =>
   `<li><a href="${href}"><span class="wt">${esc(name)}</span><span class="ws">${esc(sub)}</span>${blurb ? `<span class="wb">${esc(blurb)}</span>` : ''}<span class="wm">${meta}</span></a></li>`;
 
+/* CTFtime rating weight. 0 means listed but unrated; no weight means CTFtime doesn't list the event. */
+const weightText = (r) => (r.weight == null ? 'Not on CTFtime' : r.weight === 0 ? '0 (unrated)' : r.weight.toFixed(2));
+
 function statsHtml(ev, member) {
   const r = ev.result;
   const s = fieldShare(ev);
@@ -264,7 +267,7 @@ function statsHtml(ev, member) {
     s && !member ? `<div><dt>Share of the field we beat</dt><dd>${pctBar(s)}</dd></div>` : '',
     `<div><dt>Solves</dt><dd>${esc(r.solves)}</dd></div>`,
     r.points != null ? `<div><dt>Points</dt><dd>${esc(r.points)}</dd></div>` : '',
-    r.weight != null ? `<div><dt>CTFtime weight</dt><dd>${esc(r.weight)}</dd></div>` : '',
+    `<div><dt>CTFtime weight</dt><dd>${weightText(r)}</dd></div>`,
     member ? '' : `<div><dt>Played by</dt><dd>${esc(playedBy(ev))}${ev.org ? `, ${esc(ev.org)}` : ''}</dd></div>`,
   ].filter(Boolean);
   return `<dl class="stats">
@@ -358,7 +361,7 @@ function buildEventsIndex() {
       return `<li class="tl-item">
       <p class="tl-date">${esc(r.date)}</p>
       <h2><a href="${esc(ev.id)}.html">${esc(ev.event)}</a></h2>
-      <p class="tl-sub">${plural(ev.challenges.length, 'writeup')} &middot; Played by ${esc(playedBy(ev))}</p>
+      <p class="tl-sub">${plural(ev.challenges.length, 'writeup')} &middot; Played by ${esc(playedBy(ev))} &middot; ${r.weight == null ? '' : 'CTFtime weight '}${weightText(r)}</p>
       <div class="tl-res"><span><span class="place">${esc(r.placement)}</span>${rest ? ` <span class="of">${esc(rest)}</span>` : ''}</span>${s ? pctBar(s) : ''}</div>
     </li>`;
     })
