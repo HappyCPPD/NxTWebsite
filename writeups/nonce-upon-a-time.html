@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Nonce Upon a Time · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Two one-block messages under the same nonce give the GHASH key with a single square root, which is enough to forge a tag for the forbidden decree." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/nonce-upon-a-time.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Nonce Upon a Time · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Two one-block messages under the same nonce give the GHASH key with a single square root, which is enough to forge a tag for the forbidden decree.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/nonce-upon-a-time.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Nonce Upon a Time</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Nonce Upon a Time</h1>
+        <p class="wu-deck">AES-GCM with a fixed nonce</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>The 0xV01D kingdom seals its royal decrees with the Royal Seal (AES-GCM). Bring the Royal Sealer a decree and he&#39;ll stamp it — all but the one decree the crown forbids. The vault opens only for a valid seal of that forbidden decree, and the Sealer will never stamp that one for you. So make him believe a seal is real when it isn&#39;t.</p>
+<p>White-box: the service source is in the handout.</p>
+<p>Press Start Instance to get your own nc command.</p>
+<p>Flag Format : 0xV01D{...}</p>
+</div>
+          <dl class="chall-facts"><div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Two one-block messages under the same nonce give the GHASH key with a single square root, which is enough to forge a tag for the forbidden decree.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>500 point, 0 solve when i do it. ok.</p>
+<p>server.py: nonce constant, aad same. so H = E_K(0), S = E_K(J0) same every seal. tag = GHASH_H(AAD, c) xor S. i did not read the top comment first, i read main, then i saw the comment, so there go 20 min of my life for polynomail root finder (gcd with x^(2^128)-x, cantor-zassenhaus) before i see the one-block case.</p>
+<p>seal two decree 16 byte:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">T1^T2 = (C1^C2)*H*H</code></pre>
+      
+    </figure><p>aad and len block cancel, S cancel too (wait does S cancel? yes same nonce). so H = sqrt((T1^T2)/(C1^C2)) = x^(2^127), one root. threw the code away.</p>
+<p>then S = T1 ^ ghash(H, c1), check t2, match. forbiden decree need ct too: same nonce -&gt; same keystrem, so seal zeros same len and xor. tag myself. redeem. the seal option never see &quot;crown&quot;.</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">[+] H = 0x60b7c2de11062aeac734be299657f455
+The Sealer bows. The vault grinds open:  0xV01D{…}</code></pre>
+      
+    </figure><p>i flip one bit of tag after, server say &quot;The seal crumbles. (tag invalid)&quot;. yes.</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>0xV01D{n0nce_upon_a_t1m3_th3_s34l_w4s_f0rg3d_ipkj5f5e3k2lzakdtl1yi2w952}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">0xV01D{n0nce_upon_a_t1m3_th3_s34l_w4s_f0rg3d_ipkj5f5e3k2lzakdtl1yi2w952}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="crooked-crown.html"><span class="wt">Crooked Crown</span><span class="ws">RSA private key too small, Wiener's attack</span><span class="wb">A 2048-bit RSA key with an unusually small private exponent falls to Wiener's continued-fraction attack, recovering the primes with no factoring needed.</span><span class="wm">Crypto, L3m0n CTF 2026</span></a></li>
+            <li><a href="rsa-cube.html"><span class="wt">RSA CUBE</span><span class="ws">a leaked cube root feeds a Coppersmith attack</span><span class="wb">A low-exponent RSA message leaks a prime's top bits via an un-reduced cube root; those bits carry over (via bytewise XOR) into a second modulus, which Coppersmith's attack then factors.</span><span class="wm">Crypto, L3m0n CTF 2026</span></a></li>
+            <li><a href="quantum-echo.html"><span class="wt">Quantum Echo</span><span class="ws">recover a register model, SHA keystream</span><span class="wb">A BB84 transcript is misdirection; a GF(2) solve recovers the register controller model whose parameters are the material for a reused SHA-256 keystream seal.</span><span class="wm">Crypto, h4ckc0n 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from 0xV01D CTF: The Final Exploit 2026">
+          <a href="lighthouse-keeper.html"><span>Previous</span><b>Lighthouse Keeper</b></a>
+          <a href="passenger-625.html"><span>Next</span><b>Passenger 625</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

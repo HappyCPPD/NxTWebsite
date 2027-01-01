@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Quiet Lateral · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The C2 string is XORed in the dropper and doubles as the key seed. The config blob opens with RC4 followed by XOR under the same key." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/quiet-lateral.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Quiet Lateral · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The C2 string is XORed in the dropper and doubles as the key seed. The config blob opens with RC4 followed by XOR under the same key.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/quiet-lateral.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Quiet Lateral</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Quiet Lateral</h1>
+        <p class="wu-deck">Pull the C2 address out of an implant</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Malware</dd></div>
+          
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>A finance workstation browsed a compromised site. The SOC sealed the recovered artifacts into a single evidence file.</p>
+<p>Analyze the evidence, reconstruct the sequence of events, and identify four configuration values: the command-and-control host and port, the drop directory, the mutex, and the campaign ID.</p>
+<p>All artifacts are synthetic. Analyze them offline. No outbound connections are required.</p>
+<p>Flag Format : 0xV01D{...}</p>
+<p>What is the command-and-control host and port?</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>0xCicada</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>0xV01D.evidence</code></li></ul></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The C2 string is XORed in the dropper and doubles as the key seed. The config blob opens with RC4 followed by XOR under the same key.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>one evidence file, 5 entry of 64 byte, name is xor 0x5a, all crc match after carving. seed in dropper.img xor 0xa5 give 0xV01D.ddns.net:5552, key is first 16 byte of sha256, KCRC is the crc32 of that key so the sample check its own C2 string, nice. ip form and decoy host both fail.</p>
+<p>CFG cost me the evening. xor noise, rc4 alone noise, aes noise. then i script pairs and get rc4 then xor, same key. plaintext start with V01D, a count, 5 type/len/val, crc32 on the tail match. i relised after that this one blob answ... wait it answer all 4 part at once, so the pcap is not even needed for the values.</p>
+<p>pcap segment also out of order, i sort by seq anyway, xor the base64, campaign id, same. rest of the file is planted decoy, DCY open with the decoy key and every field is a wrong answer. there is 5 entry total. the README.txt i dont read until after, triage.raw only for strings.</p>
+<p>part 1  <code>0xV01D{…}</code></p>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-quiet-lateral-1.webp" alt="Quiet Lateral, recon" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-quiet-lateral-2.webp" alt="Quiet Lateral, solve" width="1600" height="948" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>0xV01D{0xV01D.ddns.net:5552}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">0xV01D{0xV01D.ddns.net:5552}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="quiet-lateral-2.html"><span class="wt">Quiet Lateral 2</span><span class="ws">Find the implant's drop directory</span><span class="wb">The same config blob as part one holds the drop directory. A second blob with a believable path only opens under the decoy key.</span><span class="wm">Malware, 0xV01D CTF: The Final Exploit 2026</span></a></li>
+            <li><a href="quiet-lateral-3.html"><span class="wt">Quiet Lateral 3</span><span class="ws">Work out which mutex is real</span><span class="wb">Memory strings show two mutex names. The config blob that opens under the real C2 key settles which one the implant uses.</span><span class="wm">Malware, 0xV01D CTF: The Final Exploit 2026</span></a></li>
+            <li><a href="quiet-lateral-4.html"><span class="wt">Quiet Lateral 4</span><span class="ws">Recover the campaign ID from config and beacon</span><span class="wb">The campaign ID appears in the config and in a beacon whose TCP segments arrive out of order. Both agree once the stream is sorted.</span><span class="wm">Malware, 0xV01D CTF: The Final Exploit 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from 0xV01D CTF: The Final Exploit 2026">
+          <a href="midnight-loader.html"><span>Previous</span><b>Midnight Loader</b></a>
+          <a href="quiet-lateral-2.html"><span>Next</span><b>Quiet Lateral 2</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Guardian Angel · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The app's config decrypts with a key built from two hardcoded arrays. Checking in with the right HMAC header returns an encrypted reply that holds the flag." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/guardian-angel.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Guardian Angel · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The app's config decrypts with a key built from two hardcoded arrays. Checking in with the right HMAC header returns an encrypted reply that holds the flag.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/guardian-angel.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Guardian Angel</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Guardian Angel</h1>
+        <p class="wu-deck">A family locator app that reports to a C2</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Android</dd></div>
+          
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>A worried parent installed &quot;Guardian Angel — Family Locator&quot; to keep an eye on the kids. It promises to keep the family safe — and it asks for an awful lot of permissions, and it keeps phoning home.</p>
+<p>We pulled the APK off the device. Work out what it&#39;s really doing, speak to its command-and-control server the way the app does, and recover what the operator is pulling off the phone.</p>
+<p>You get GuardianAngel.apk (decompile it — e.g. jadx). Press Start Instance to get your own live C2 endpoint (<a href="http://HOST:PORT">http://HOST:PORT</a>). Make the C2 hand you the loot, then read it — the flag is inside.</p>
+<p>Flag Format : 0xV01D{...}</p>
+</div>
+          <dl class="chall-facts"><div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The app's config decrypts with a key built from two hardcoded arrays. Checking in with the right HMAC header returns an encrypted reply that holds the flag.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>family locator apk. ask sms/loc/audio/contacts/calllog, and SyncServce with BootReceiver. yeah.</p>
+<p>no jadx, so apktool + smali. in SyncServce.beacon() there is two hardcoded 16byte array, k1 = them xor. cfg.dat (160 byte, first 16 iv) AES-CBC with k1 -&gt; json. path /api/v1/sync, aid GA-7749, k2. hardcoded C2 in smali was 203.0.113.47:8080, i try it first and ofc nothing, it is just placeholder until instance.</p>
+<p>json even have &quot;auth&quot;:&quot;HMAC_SHA256(k1, aid) ...&quot;. ok so auth = hmac.new(k1, aid, sha256).hexdigest() in X-Agent-Auth, X-Agent-Id = aid. body: sms 3, loc &quot;0.0000,0.0000&quot;. responce base64 then AESGCM(k2), nonce 12 byte.</p>
+<p>got flag. to check auth really matter i send wrong token and no token: both 403 {&quot;status&quot;:&quot;unregistered device&quot;}.</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">k1=7508513ff681191d1d8eb7f30bb6d9ca  aid=GA-7749
+0xV01D{…}</code></pre>
+      
+    </figure><p>there is INSTANCE_KEY_SUFFIX _9e341d69 on the page and personal format say append it. but c2 plaintext already have full 0xV01D{...} so i submit that. still dont know if i was suppose to append.</p>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-guardian-angel-1.webp" alt="Guardian Angel, apk recon" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-guardian-angel-2.webp" alt="Guardian Angel, c2 logic" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-guardian-angel-3.webp" alt="Guardian Angel, solve flag" width="1600" height="948" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>0xV01D{p136ao7nikvprrt615socjoofe}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">0xV01D{p136ao7nikvprrt615socjoofe}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="blinds.html"><span class="wt">Blinds</span><span class="ws">Two lying layers: a Java decoy and a PLT-hooked native check</span><span class="wb">Both verification layers lie. JNI_OnLoad PLT-hooks srand/rand/memcmp so they only misbehave on a magic seed, and a Frida gadget swaps the Java shuffle for the real one. The flag is split across the Java and native layers and only appears when you take the hooked path in both.</span><span class="wm">Android, bi0sCTF 2026</span></a></li>
+            <li><a href="chronos.html"><span class="wt">Chronos</span><span class="ws">A five-stage Chaquopy grimoire: runes, native KDF, SQLCipher and a VM</span><span class="wb">A Chaquopy app that ships its logic as Python. Five chained stages: brute a six-rune state machine to a unique 12-hex input, a native KDF in libchronos.so, a Java HMAC+HKDF schedule that unwraps an AES-GCM blob, an SQLCipher database the blob unlocks, and a small bytecode VM back in the .so that prints the flag.</span><span class="wm">Android, bi0sCTF 2026</span></a></li>
+            <li><a href="harbor-reader.html"><span class="wt">Harbor Reader</span><span class="ws">A WebView bridge exposed to any page</span><span class="wb">A deep link opens any URL in a WebView that allows file access. A local page reads the app's database and calls the bridge with the subscriber ID.</span><span class="wm">Android, 0xV01D CTF: The Final Exploit 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from 0xV01D CTF: The Final Exploit 2026">
+          <a href="zugzwang.html"><span>Previous</span><b>Zugzwang</b></a>
+          <a href="harbor-reader.html"><span>Next</span><b>Harbor Reader</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

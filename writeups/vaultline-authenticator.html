@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Vaultline Authenticator · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The VM only checks the enrolment code. The bug is an unchecked copy in the import function that overwrites a handler pointer." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/vaultline-authenticator.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Vaultline Authenticator · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The VM only checks the enrolment code. The bug is an unchecked copy in the import function that overwrites a handler pointer.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/vaultline-authenticator.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Vaultline Authenticator</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Vaultline Authenticator</h1>
+        <p class="wu-deck">A native overflow behind a VM-protected app</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Android</dd></div>
+          
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>&quot;Vaultline Authenticator&quot; is an enterprise 2FA app. When you unpack it, the real app is nowhere to be found: the visible DEX is only a shim that loads the real payload from <code>assets/vl/core.bin</code> into memory.</p>
+<p>Inside: anti-analysis protections, a custom-opcode VM guarding the registration code, and a &quot;recovery bundle&quot; importer containing a heap overflow that lets you overwrite a function pointer.</p>
+<p>The flag is double-wrapped inside <code>libshell.so</code>, and its inner key is the registration code itself — which is not stored in the package and must be solved.</p>
+</div>
+          <dl class="chall-facts"><div class="chall-files"><dt>File</dt><dd><ul><li><code>com.vaultline.authenticator.apk</code><span class="meta">784 KB</span></li></ul></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The VM only checks the enrolment code. The bug is an unchecked copy in the import function that overwrites a handler pointer.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>the attach is apk. two drop, organizers say the first one broken so i take com.vaultline.authenticator.apk (same signing key). i open it in ghidra, dex is only a shim, real code in lib/x86_64/libshell.so and it loads assets/vl/core.bin.</p>
+<p>i spend a long time on the vm fcn.00002090 becuase i think the bug is there. no. bug is importBlob. it calloc 240 byte recrod, func pointer at 0x48 default 0x2820. for kind=1 it copy a length from bundle into offset 0x8 with no check, so when length past 64 byte it overwrite the pointer and then call it. so point to fcn.000024b0.</p>
+<p>fcn.000024b0 need enrolled guard (0x244c0) set. then it copy 44 byte cipher from .rodata 0x1200 and xor with two sha256 counter stream, outer seed is vm bytecode at 0xe90, inner is enrolment code. vmCheck only take VL7KQ3M9ZX2TB4NP. i try AAAA and a 15 char, both verdict 0 so ok.</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">ciphertext @0x1200:
+66237bd7c970072eed9a18acf9f65fd9d3d34850a5e15a6f4b56925116877d7d9eaf1a1d5b8891388531962c</code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">recovery payload issued: 0xVO1D{…}</code></pre>
+      
+    </figure><p>byte 3 is 0x4f = O not zero. brand is V01D but binary store the letter O, i submit the O form and it accepted. odd</p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>0xVO1D{unp4ck_th3_vm_th3n_sm4sh_th3_h4ndl3r}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">0xVO1D{unp4ck_th3_vm_th3n_sm4sh_th3_h4ndl3r}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="chronos.html"><span class="wt">Chronos</span><span class="ws">A five-stage Chaquopy grimoire: runes, native KDF, SQLCipher and a VM</span><span class="wb">A Chaquopy app that ships its logic as Python. Five chained stages: brute a six-rune state machine to a unique 12-hex input, a native KDF in libchronos.so, a Java HMAC+HKDF schedule that unwraps an AES-GCM blob, an SQLCipher database the blob unlocks, and a small bytecode VM back in the .so that prints the flag.</span><span class="wm">Android, bi0sCTF 2026</span></a></li>
+            <li><a href="blinds.html"><span class="wt">Blinds</span><span class="ws">Two lying layers: a Java decoy and a PLT-hooked native check</span><span class="wb">Both verification layers lie. JNI_OnLoad PLT-hooks srand/rand/memcmp so they only misbehave on a magic seed, and a Frida gadget swaps the Java shuffle for the real one. The flag is split across the Java and native layers and only appears when you take the hooked path in both.</span><span class="wm">Android, bi0sCTF 2026</span></a></li>
+            <li><a href="harbor-reader.html"><span class="wt">Harbor Reader</span><span class="ws">A WebView bridge exposed to any page</span><span class="wb">A deep link opens any URL in a WebView that allows file access. A local page reads the app's database and calls the bridge with the subscriber ID.</span><span class="wm">Android, 0xV01D CTF: The Final Exploit 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from 0xV01D CTF: The Final Exploit 2026">
+          <a href="harbor-reader.html"><span>Previous</span><b>Harbor Reader</b></a>
+          <a href="borrowed-handle.html"><span>Next</span><b>BORROWED HANDLE</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

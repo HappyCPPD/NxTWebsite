@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BORROWED HANDLE · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Freed handles stay in the table, and 64 large frees wrap the 16-bit generation back to zero. The stale handle then overwrites a callback with system." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/borrowed-handle.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="BORROWED HANDLE · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Freed handles stay in the table, and 64 large frees wrap the 16-bit generation back to zero. The stale handle then overwrites a callback with system.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/borrowed-handle.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>BORROWED HANDLE</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>BORROWED HANDLE</h1>
+        <p class="wu-deck">A generation counter that wraps around</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Pwn</dd></div>
+          
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>A native service opens on your instance. It keeps strings and parcels in an 8-slot object table and hands out references; every acquire reply also shows the raw handle, generation included. Objects can be closed, but their references stay in the table forever.</p>
+<p>Two quiet design decisions do all the damage: how the generation in the handle advances when an object is released, and what happens to a JNI-style string copy after it is released.</p>
+<blockquote>
+<p>A reference is not the object. It is a rumor about the object.</p>
+</blockquote>
+<p>Category: pwn. Difficulty: very hard.
+Connection: nc borrowed.txtt.xyz PORT - the port is given when your instance starts.
+Flag format: 0xV01D{...}</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>Anas</dd></div><div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Freed handles stay in the table, and 64 large frees wrap the 16-bit generation back to zero. The stale handle then overwrites a callback with system.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>so there is 8 slot table and the handle is ((slot+1)&lt;&lt;16)|gen. parcels are in slot 1,3,5,7 and the freed ref stay in the table.</p>
+<p>i park 3,5,7 so slot 1 always get reused, then free a 1023 byte parcel 64 times, 1024 per free so the gen wrap to 0 and the old ref h=0x20000 work again. read on it leak the new parcel header (cb and magic), edit set cb=system, flush run it on cat flag.</p>
+<p>first run the client just hang and then die with TimeoutError. because it look for a line exactly OK. flag got no newline so it come out as &lt;flag&gt;OK.</p>
+<p><code>0xV01D{…}</code></p>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-borrowed-handle-1.webp" alt="BORROWED HANDLE, handout" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-borrowed-handle-2.webp" alt="BORROWED HANDLE, stuck" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-borrowed-handle-3.webp" alt="BORROWED HANDLE, solve" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-borrowed-handle-4.webp" alt="BORROWED HANDLE, flag" width="1600" height="948" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>0xV01D{zero_chime_floats_bold_plank_shines_summit}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">0xV01D{zero_chime_floats_bold_plank_shines_summit}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="gasfault.html"><span class="wt">gasfault</span><span class="ws">EVM arbitrary-free -&gt; House of Apple 2 on stderr, no PIE</span><span class="wb">A customised ethereum/evmjit with a one-free bug. The EVMC CREATE path aliases create_address over a pointer that gets freed, giving an arbitrary 8-byte free from EVM bytecode. With no PIE leak available, leak the heap and libc from inside the EVM, tcache-poison to _IO_2_1_stderr_, and House-of-Apple-2 the fprintf(stderr) that main runs into system(&quot;cat flag&quot;).</span><span class="wm">Pwn, bi0sCTF 2026</span></a></li>
+            <li><a href="jarvis-override.html"><span class="wt">Jarvis Override</span><span class="ws">format-string leak chains into an overflow</span><span class="wb">A networked C service leaks its PIE base and an integrity word through unterminated buffers read by printf, then a negative-length overflow overwrites a command with a forged handler pointer.</span><span class="wm">Pwn, L3m0n CTF 2026</span></a></li>
+            <li><a href="chronicle.html"><span class="wt">Chronicle</span><span class="ws">Scudo heap bug to shell</span><span class="wb">A heap engine built on scudo standalone is driven to a controlled allocation, then a setcontext ROP chain gives a shell.</span><span class="wm">Pwn, BackdoorCTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from 0xV01D CTF: The Final Exploit 2026">
+          <a href="vaultline-authenticator.html"><span>Previous</span><b>Vaultline Authenticator</b></a>
+          <a href="mailroom.html"><span>Next</span><b>Mailroom</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

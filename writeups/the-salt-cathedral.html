@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Salt Cathedral · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Aligning eight point clouds opens a run of stages covering quorum signatures, polynomial interpolation, a word too long to store and a subset DP." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/the-salt-cathedral.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The Salt Cathedral · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Aligning eight point clouds opens a run of stages covering quorum signatures, polynomial interpolation, a word too long to store and a subset DP.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/the-salt-cathedral.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>The Salt Cathedral</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>The Salt Cathedral</h1>
+        <p class="wu-deck">Five chained stages from point clouds to X25519</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Crypto</dd></div>
+          
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>Rain took the roof first. The sea took the rest.<br>Inside the flooded nave, eight surveyors marked the same stones.<br>Glass beneath the water gave them a second congregation.<br>Half the statues raised the wrong hand.<br>The mason accepted only what he could turn into place.</p>
+<p>All tools and resources are allowed, including Linux utilities, custom scripts and AI assistants. The challenge runs locally. Every team receives the same files.</p>
+<p>Flag format <code>0xV01D{...}</code></p>
+<p>Attachment <code>The-Salt-Cathedral.zip</code></p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>3xMB</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>The-Salt-Cathedral.zip</code></li></ul></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Aligning eight point clouds opens a run of stages covering quorum signatures, polynomial interpolation, a word too long to store and a subset DP.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>5 stages chained, each one unlock the next in vault.py. stage 01 choir.json, 8 stall point clouds 40 marks, overlap 12.</p>
+<p>i run solve01 from the wrong dir first and get</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">FileNotFoundError: [Errno 2] No such file or directory: '01/choir.json'</code></pre>
+      
+    </figure><p>its at the challenge root next to START_HERE.md, fine.</p>
+<p>a join is det +1 rotation + integer translation where 12 distinct marks land on the same points. couldnt see it by eye. solve01 vote every candidate translation over the 24 rotations, keep the consitent ones -&gt; 8-cycle. 320 marks fold to 216 (8*13 dup).</p>
+<p>stage 2 ballots.json, 8 ed25519 keys, 272 slips [stall, body_hex, sig_hex]. what count: sig over SALT/1\x00 || body, stall saw the place in stage 1, place seen by &gt;=3 stalls, body need 2 distinct signers. i check sig over body alone first, 0 accept. 64 bodies, 32 with 2 signers -&gt; 1536 byte.</p>
+<p>stage 3 each body carry 12 unsigned 3 byte ints, the 4 lanes of the Z^k coeff of F(x+Z). 96x96 M[(i,k)][d] = C(d,k)*x_i^(d-k) mod 65537, gausian per lane. i fill the rows in (k,i) order but the rhs in (i,k), whole solve garbage, wasted an evening then found it</p>
+<p>stage 4 the 3^137 word, no way to allocate it. walk it in base 3 blocks: precompute per (symbol,depth) exit phase + 4x4 matrix product, recurse [start,end).</p>
+<p>stage 5 16 x25519 priv, 16 pub, S_ij by exchange, sha256(BELL\x00 || T || i || j || S_ij) mod 2^61-1, sum over all 16! by inversion count mod 4, dp[mask][r] 2^16.</p>
+<figure class="wu-code wu-code-output" data-lines="6">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">wrote 01.bin 168 bytes; 216 distinct world marks
+Opened 02/FIELD.md
+wrote 02.bin 1536 bytes
+...
+Opened finish/flag.txt
+0xV01D{…}</code></pre>
+      
+    </figure><h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-salt-cathedral-1.webp" alt="The Salt Cathedral, handout" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-salt-cathedral-2.webp" alt="The Salt Cathedral, field" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-salt-cathedral-3.webp" alt="The Salt Cathedral, stages" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-salt-cathedral-4.webp" alt="The Salt Cathedral, flag" width="1600" height="948" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>0xV01D{the_bells_below_the_tide_3ff04ea03de2a0ec5690cb55}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">0xV01D{the_bells_below_the_tide_3ff04ea03de2a0ec5690cb55}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="open-the-eyeeee.html"><span class="wt">OPEN THE EYEEEE!!</span><span class="ws">zero-width characters between decorative emoji</span><span class="wb">An emoji wall hides a 5-bit-per-gap zero-width-character payload; peeling a cycling Caesar shift, a redundant byte-pairing layer, and a CBC-style XOR chain recovers the flag.</span><span class="wm">Crypto, L3m0n CTF 2026</span></a></li>
+            <li><a href="board-of-directors.html"><span class="wt">Board of Directors</span><span class="ws">Context-bound threshold decryption, defeated by replaying shares</span><span class="wb">A threshold decryption scheme from eprint 2025/279: each board appeal hands back t-1=4 shares, and unanimous approval needs t=5 valid for the current context. The shares are not actually bound tightly enough to the context, so collecting shares across appeals rebuilds a full threshold set and decrypts the CEO token.</span><span class="wm">Crypto, bi0sCTF 2026</span></a></li>
+            <li><a href="salads-life.html"><span class="wt">Salad's life</span><span class="ws">GBA ROM, reused key, SceneScript</span><span class="wb">A GBA game's RSA chest key (4, from Fermat number F4) is reused as an RC4 key for a painting written in SceneScript, Caesar-shifted by 4.</span><span class="wm">Crypto, h4ckc0n 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from 0xV01D CTF: The Final Exploit 2026">
+          <a href="the-last-postmark.html"><span>Previous</span><b>The Last Postmark</b></a>
+          <a href="the-unreliable-archive.html"><span>Next</span><b>The Unreliable Archive</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

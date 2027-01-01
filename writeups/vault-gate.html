@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Vault Gate · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The checker is almost all mov instructions. Emulating it with fixed clock and entropy leaks the next expected digit on every run, so eight runs give the PIN." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/vault-gate.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Vault Gate · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The checker is almost all mov instructions. Emulating it with fixed clock and entropy leaks the next expected digit on every run, so eight runs give the PIN.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/vault-gate.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Vault Gate</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Vault Gate</h1>
+        <p class="wu-deck">A movfuscated PIN checker</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Forensics</dd></div>
+          
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>Find the PIN. Open the gate.</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>GHOST</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>checker</code><span class="meta">5.8 MB</span></li></ul></dd></div><div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The checker is almost all mov instructions. Emulating it with fixed clock and entropy leaks the next expected digit on every run, so eight runs give the PIN.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>Vault Gate_checker 6.1MB, i386 stripped. 31400 mov and nothing else = movfuscator. reading that is a waste of a evening.</p>
+<p>first idea: count SIGILL under strace, one per loop pass, maybe the count leak how many digts matched. no, it mix /dev/urandom + getpid + gettimeofday + clock into delay loops, same input 2 times give different count. so no side chanel</p>
+<p>unicorn then. map the 3 LOAD seg, stub libc, pin entropy+pid+clock so it rerun identical.</p>
+<p>compare loop compare 8 constants one at a time and stop at first mismatch, decoded expected digit is written to stack by the mov at 0x80550b5 right before. so each run leak one more digit than i have.</p>
+<figure class="wu-code wu-code-output" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">9
+93
+935
+9358
+93588
+935884
+9358849
+93588491 vault-gate&gt; PIN: vault-gate&gt; seal released. relay this PIN to the remote gate.</code></pre>
+      
+    </figure><p>8 runs, pin 93588491, typed in nc once, first try.</p>
+<p><code>0xV01D{…}</code></p>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-vault-gate-1.webp" alt="Vault Gate, recon" width="1500" height="1000" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-vault-gate-2.webp" alt="Vault Gate, solver" width="1500" height="1000" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-vault-gate-3.webp" alt="Vault Gate, gate flag" width="1500" height="1000" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>0xV01D{cobalt_clock_follows_sure_drift_traces_arbor}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">0xV01D{cobalt_clock_follows_sure_drift_traces_arbor}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="roof-of-africa.html"><span class="wt">Roof of Africa</span><span class="ws">steghide keyed by Kilimanjaro</span><span class="wb">The hint points to the mountain's most famous number. Kilimanjaro's height, 5895, is the steghide passphrase.</span><span class="wm">Forensics, HICyberCon CTF 2026</span></a></li>
+            <li><a href="the-image-that-forgot.html"><span class="wt">The Image That Forgot</span><span class="ws">timeline normalisation and OCI resolution</span><span class="wb">Events in eight different UTC offsets must be normalised before the live instance can be identified. Resolving the OCI index to the right platform manifest then selects the key version that decrypts the incident note.</span><span class="wm">Forensics, CryoVault CTF 2026</span></a></li>
+            <li><a href="ghost-in-the-wire.html"><span class="wt">Ghost in the Wire</span><span class="ws">One byte per ICMP echo</span><span class="wb">Echo requests from 10.13.37.1 each carry a single byte of exfiltrated data. Filtering on that source and joining the payloads gives the flag.</span><span class="wm">Forensics, HICyberCon CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from 0xV01D CTF: The Final Exploit 2026">
+          <a href="sector-33-is-missing.html"><span>Previous</span><b>Sector 33 Is Missing</b></a>
+          <a href="honklocker.html"><span>Next</span><b>HonkLocker</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>
