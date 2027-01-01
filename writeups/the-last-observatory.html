@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Last Observatory · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The plates rebuild a voxel volume whose rooms have three stack-guarded doors each. The shortest walk and a clock file give the characters." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/the-last-observatory.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The Last Observatory · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The plates rebuild a voxel volume whose rooms have three stack-guarded doors each. The shortest walk and a clock file give the characters.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/the-last-observatory.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>The Last Observatory</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>The Last Observatory</h1>
+        <p class="wu-deck">A 3D maze of rooms hidden in voxel plates</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Misc</dd></div>
+          
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p><strong>المرصد الأخير</strong></p>
+<p>انطفأت النجوم قبل أن ينتهي مرصد 0xV01D من إرسال آخر قراءاته. بقيت ثلاث رزم من ألواح الرصد وساعة سجّلت لحظات متفرقة من رحلة واحدة. أعِد بناء المرصد، واعثر على أقصر رحلة مقبولة، واقرأ الحروف في اللحظات التي حدّدتها الساعة.</p>
+<p>The observatory transmitted three decks of scan plates and a clock log. Recover the station and read the message along its unique shortest legal walk. Everything is offline. Indices start at zero.</p>
+<p><strong>01 / Plates</strong></p>
+<p>The station is a binary volume with X = 32, Y = 24, Z = 24. Each file is a separately shuffled deck. A plate&#39;s phase is its missing fixed coordinate modulo 13. No plates are missing. Rows within a plate remain in increasing order.</p>
+<table>
+<thead>
+<tr>
+<th>Deck</th>
+<th>Fixed coordinate</th>
+<th>Row index</th>
+<th>Scan direction</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>X.json</td>
+<td>z</td>
+<td>y</td>
+<td>+x</td>
+</tr>
+<tr>
+<td>Y.json</td>
+<td>x</td>
+<td>z</td>
+<td>+y</td>
+</tr>
+<tr>
+<td>Z.json</td>
+<td>y</td>
+<td>x</td>
+<td>+z</td>
+</tr>
+</tbody></table>
+<p>A row records lengths of consecutive runs of ones in scan order. Adjacent runs have at least one zero between them. Leading and trailing zeros are silent. For example 00111010011 gives [3,1,2]. An empty row means all zeros.</p>
+<p><strong>02 / Rooms</strong></p>
+<p>Tile the volume with aligned 4 × 4 × 4 rooms. The voxel at (x,y,z) is bit k of unsigned word W in room u. Bit zero is least significant.</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">u = floor(x/4) + 8 floor(y/4) + 48 floor(z/4)
+k = (x mod 4) + 4 (y mod 4) + 16 (z mod 4)</code></pre>
+      
+    </figure><p>Bits 60–63 are always ones. Bits 54–59 are a character index in this exact alphabet, starting at zero.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-</code></pre>
+      
+    </figure><p>The low 54 bits are three independent 18-bit doors at offsets 0, 18 and 36. Ignore a door if all 18 bits are ones. Within each other door, bits 0–8 give the destination room, bits 9–16 give a tag, and bit 17 is the action.</p>
+<p><strong>03 / The clock</strong></p>
+<p>Start in clock.json&#39;s entry with an empty stack. A door with action 0 pushes its tag. A door with action 1 requires the same tag on top of the stack and removes it. Then move to the destination. Every traversal takes one tick. The stack has no depth limit. Rooms may repeat. A walk succeeds when it ends at exit with an empty stack.</p>
+<p>Use the shortest successful walk. Tick 0 refers to the starting room. At tick t read the room occupied after exactly t traversals. Read the ticks in file order, without sorting. Wrap the resulting characters in 0xV01D{...}. Case matters.</p>
+<p>جميع الإحداثيات والفهارس تبدأ من الصفر. لا ترتّب أوقات القراءة. اقرأها بتسلسلها داخل الملف. لا تحتاج إلى اتصال بخادم.</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>0xV01D</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>last-observatory.zip</code><span class="meta">11 KB</span></li></ul></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The plates rebuild a voxel volume whose rooms have three stack-guarded doors each. The shortest walk and a clock file give the characters.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>readme is long, half arabic, skip it then find the same text in english below. it is 3d voxel tetris X=32 Y=24 Z=24.</p>
+<p>plates are run length rows. i try to group them by something sensible, obviosuly wrong. phase = missing coord mod 13. X fixes z, Y fixes x, Z fixes y, row index is what the table say.</p>
+<p>i run the script from LpocsWriteups like a idiot:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">FileNotFoundError: [Errno 2] No such file or directory: 'edges.json'</code></pre>
+      
+    </figure><p>they are in work/, so cd there and ../LpocsWriteups/solve.py.</p>
+<p>4x4x4 rooms, one word each, char at bits 54-59, low 54 bits = 3 doors of 18 bit with push/pop tag, walk must balance. i had k = x*16 first, stupid, real is k = (x%4) + 4*(y%4) + 16*(z%4).</p>
+<p>clock.json:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">{'entry': 272, 'exit': 117, 'ticks': [5769664981577, 3925749533223, 4144343000649, ...</code></pre>
+      
+    </figure><p>579 edges, all pairs shortest on 288 nodes. read the chars at the ticks in the order they are in the file, NOT sorted, readme say it 2 times. i read sorted first and the word was nonsense</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">4282416482487 31 p
+1579881373735 132 2
+863015391124 163 V
+2971258717944 13 a
+0xV01D{…}</code></pre>
+      
+    </figure>
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>0xV01D{th3_sky_r3m3mb3rs_7Qw9Nz4Rp2Va}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">0xV01D{th3_sky_r3m3mb3rs_7Qw9Nz4Rp2Va}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="c3-vault.html"><span class="wt">C3 Vault</span><span class="ws">ESP32-C3 flash and NVS decryption</span><span class="wb">The eFuse dump holds the flash encryption key, and the decrypted NVS gives the device ID, generation and current vault seed. Rebuilding the HMAC challenge-response from the firmware lets us authenticate to the live vault as the gateway.</span><span class="wm">Misc, HICyberCon CTF 2026</span></a></li>
+            <li><a href="ghostbus.html"><span class="wt">GhostBus</span><span class="ws">UART nonce and a word-swapped AES record</span><span class="wb">The secure element hands the same 16-byte nonce to every read on the UART capture. Hashed with a salt from the firmware it gives the AES key, and the sealed record in SPI flash decrypts once each 4-byte word is byte-swapped.</span><span class="wm">Misc, HICyberCon CTF 2026</span></a></li>
+            <li><a href="feedback-form.html"><span class="wt">Feedback Form</span><span class="ws">participation freebie</span><span class="wb">Submitting the event feedback form reveals the flag.</span><span class="wm">Misc, h4ckc0n 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from 0xV01D CTF: The Final Exploit 2026">
+          <a href="the-last-night-bus.html"><span>Previous</span><b>The Last Night Bus</b></a>
+          <a href="the-loom-0xv01d.html"><span>Next</span><b>the loom</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

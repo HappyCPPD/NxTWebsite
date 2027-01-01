@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Misfiled Dispatch · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="The notes give before and after pairs plus exact gaps. Z3 finds one order and confirms there is no second." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/the-misfiled-dispatch.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The Misfiled Dispatch · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="The notes give before and after pairs plus exact gaps. Z3 finds one order and confirms there is no second.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/the-misfiled-dispatch.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>The Misfiled Dispatch</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>The Misfiled Dispatch</h1>
+        <p class="wu-deck">Put 72 trays back in order</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Misc</dd></div>
+          
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>A pneumatic mailroom lost the names of its trays. Its monitoring log preserved precedence rules and the distance between paired arrivals.</p>
+<p>Flag format: 0xV01D{...}</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>0xCicada</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>mail-player.zip</code></li></ul></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>The notes give before and after pairs plus exact gaps. Z3 finds one order and confirms there is no second.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>72 ids in trays.json, ~188 [a,b] = a before b, 46 [a,b,k] = pos[b] == pos[a]+k. if that fix one order -&gt; join with colon, sha256, first 32, sound easy.</p>
+<p>i try blocks first: union find on the spacings, offset each group, drop groups in the free order. it blow up on the gaps, gave up after like 40 min. then <button type="button" class="wu-gloss" data-def="An SMT solver: give it symbolic variables and constraints and it finds a satisfying assignment or proves none exists.">z3</button>.</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">p=[Int(f'p{i}') for i in range(72)]
+s.add(Distinct(p))
+s.add([And(p[i] &gt;= 0, p[i] &lt; 72) for i in range(72)])
+for a,b in edges: s.add(p[ia] &lt; p[ib])
+for a,b,k in span: s.add(p[ib] == p[ia] + k)</code></pre>
+      
+    </figure><p>^ the whole thing. sat in under a second. i ask for a second model to make sure, unsat. ok unique then.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">d2331e42b24c:ac8870344c70:22fb9f12a674:5d9ca83e4e1a:13ae746fcb34:a2220c6c601a:...</code></pre>
+      
+    </figure><p><code>0xV01D{…}</code></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>0xV01D{ff6295b2fe3eef9c6715a2697769044e}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">0xV01D{ff6295b2fe3eef9c6715a2697769044e}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="the-star-outside-the-crop.html"><span class="wt">the star outside the crop</span><span class="ws">Hubble first-light OSINT, two almost-identical collages</span><span class="wb">Pinning five fields off ESA/Hubble and NASA catalogue pages for Hubble's first-light frame, after a first submission picked the wrong of two near-identical comparison collages and was rejected.</span><span class="wm">Misc, RedReaper Qualification 2026</span></a></li>
+            <li><a href="dormant-signer.html"><span class="wt">Dormant Signer</span><span class="ws">ECDSA nonce reuse unmasks an escrow</span><span class="wb">Two authorizers' co-signatures share an r value, which leaks the signer's private key. Re-signing the liveness digest rebuilds the escrow mask, and XORing it off the masked secret in a replayed chain's storage gives the flag.</span><span class="wm">Misc, HICyberCon CTF 2026</span></a></li>
+            <li><a href="standing-order.html"><span class="wt">Standing Order</span><span class="ws">Reentrancy across two redemption paths</span><span class="wb">The same committee signature is valid on both voucher paths, and disburse() pays out before marking the voucher used. A contract that re-enters disburse() from receive() drains the reserve 1 ether at a time.</span><span class="wm">Misc, HICyberCon CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from 0xV01D CTF: The Final Exploit 2026">
+          <a href="the-loom-0xv01d-2.html"><span>Previous</span><b>the loom (2)</b></a>
+          <a href="the-silent-frequency.html"><span>Next</span><b>The Silent Frequency</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

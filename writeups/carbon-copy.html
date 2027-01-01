@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Carbon Copy · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Scattered capture blocks on the image record what the printer head was sent. Joined in order they redraw the slip, and the last trap is telling a 9 from a G." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/carbon-copy.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Carbon Copy · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Scattered capture blocks on the image record what the printer head was sent. Joined in order they redraw the slip, and the last trap is telling a 9 from a G.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/carbon-copy.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Carbon Copy</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Carbon Copy</h1>
+        <p class="wu-deck">Rebuild a printed slip from a raw disk image</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Forensics</dd></div>
+          
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>قبل انقطاع الكهرباء بدقائق، طبعت المحطة PRESS-09 إيصال إنتاج واحداً وسط اختبارات الصيانة. اختفت الورقة، وبعد إعادة التشغيل ظهر طابور الطباعة فارغاً. أخذ الفني نسخة قطاعية من وسيط التخزين ولم يُشغّل أداة إصلاح.</p>
+<p>استرجع السطر الذي خرج على ورقة الإنتاج. قدّم النص كما طُبع بصيغة 0xV01D{...}. داخل القوسين أحرف إنجليزية كبيرة وأرقام وشرطة سفلية فقط. لا توجد أحرف I أو O داخل القوسين.</p>
+<p>A production slip disappeared during a maintenance shift. After the outage, the print queue appeared empty. The technician acquired a raw sector image before running repairs. Recover the exact line printed on the production slip.</p>
+<p>The flag has the form 0xV01D{...}. The body contains uppercase ASCII letters, digits and underscores. The letters I and O do not occur in the body.</p>
+<p>Work offline on a copy of press09.img. The evidence is synthetic. No external service or proprietary software is required. Verify the image against SHA256SUMS before analysis.</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>0xV01D</dd></div><div class="chall-files"><dt>File</dt><dd><ul><li><code>carbon-copy.zip</code><span class="meta">323 KB</span></li></ul></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Scattered capture blocks on the image record what the printer head was sent. Joined in order they redraw the slip, and the last trap is telling a 9 from a G.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>press09.img 9MB. sha256sums is there, checked ok. one FAT16 partition, and DAQ2 blocks of 512 byte scattered around, 612 of them.</p>
+<p>i waste a lot of time on cand/ (20 copy of station.db) bc i think i have to match the db first, no, the answer is in the wal. the DAQ2 block: reel and seq at +4, crc32 at +8 over byte 32..512, payload after 32, crc check throw out the duplicate.</p>
+<p>the receipt rows in the wal are sqlite records: odd &gt;= 13 text of (t-13)//2 byte, even &gt;= 12 blob. the DAQ2 payload is strobe/bus sample pairs, join by reel and seq.</p>
+<p>then the slip. 40 cell of 24 dots, 3 blank at each end, text is cell 3..36. my first read is G3K7 because of cell 22:</p>
+<figure class="wu-code wu-code-output" data-lines="7">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">.###.
+#...#
+#...#
+.####
+....#
+....#
+.###.</code></pre>
+      
+    </figure><p>that not a G, no left stem on row 4-5, top loop and right stem and bottom bowl so 9. font is ST7066U with diagonals squared, 19 of 25 match.</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">$ python3 model.py
+#### V-731
+tiles [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] rows 36</code></pre>
+      
+    </figure><p><code>0xV01D{…}</code></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>0xV01D{P4P3R_TR41L_93K7_W6F2_C8X5}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">0xV01D{P4P3R_TR41L_93K7_W6F2_C8X5}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="gifted.html"><span class="wt">GIFTed</span><span class="ws">25 GIF frames tiled into a QR code</span><span class="wb">The tiny 82x82 GIF has 25 frames. Laying them out as a 5x5 grid builds a 410x410 QR code, which decodes to the flag.</span><span class="wm">Forensics, October 2026 SkillBit Flash CTF</span></a></li>
+            <li><a href="meridian-handoff.html"><span class="wt">Meridian Handoff</span><span class="ws">a 12-question E01 image, decoys beside every answer</span><span class="wb">Twelve forensic questions over an 11 GB Windows E01 image, each pairing a decoy source against the artifact that actually owns the fact - from a sysprep hostname versus an endpoint-agent record to hand-parsed LevelDB stores and an unsaved Notepad tab's CRC-verified edit log.</span><span class="wm">Forensics, RedReaper Qualification 2026</span></a></li>
+            <li><a href="phantom-15.html"><span class="wt">PHANTOM-15</span><span class="ws">802.15.4 CCM*, Reed-Solomon and CPA</span><span class="wb">Three radio monitors and lab measurements must be combined to recover a missed diagnostic record. Getting the CCM* nonce byte order right, RS erasure decoding and a jitter-aware CPA for the key each unlock one stage.</span><span class="wm">Forensics, CryoVault CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from 0xV01D CTF: The Final Exploit 2026">
+          <a href="canary-in-the-archive.html"><span>Previous</span><b>Canary in the Archive</b></a>
+          <a href="matryoshka-0xv01d.html"><span>Next</span><b>Matryoshka</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>

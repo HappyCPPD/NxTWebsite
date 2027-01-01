@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Mailroom · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs</title>
+<meta name="description" content="Fuzzing finds an internal manifest meant for one subnet. The normal X-Forwarded-For header is refused, but the same header spelled with underscores gets through." />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="../images/brand/logo-96.webp" type="image/webp" />
+<link rel="canonical" href="https://happycppd.github.io/NxTWebsite/writeups/mailroom.html">
+<meta property="og:site_name" content="NxT_CTFs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Mailroom · 0xV01D CTF: The Final Exploit 2026 writeup · NxT_CTFs">
+<meta property="og:description" content="Fuzzing finds an internal manifest meant for one subnet. The normal X-Forwarded-For header is refused, but the same header spelled with underscores gets through.">
+<meta property="og:url" content="https://happycppd.github.io/NxTWebsite/writeups/mailroom.html">
+<meta property="og:image" content="https://happycppd.github.io/NxTWebsite/images/brand/logo-v2.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="../fonts/atkinson-next-400-latin.woff2" as="font" type="font/woff2" crossorigin />
+<link rel="stylesheet" href="../css/fonts.css?v=aff0b62d" />
+<link rel="stylesheet" href="../css/base.css?v=5cd8b2cd" />
+<link rel="stylesheet" href="../css/components.css?v=9facc322" />
+<link rel="stylesheet" href="../css/pages.css?v=6cd80d54" />
+<script>document.documentElement.classList.add('js');</script>
+
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../index.html"><img src="../images/brand/logo-96.webp" alt="" width="34" height="34" />NxT_CTFs</a>
+    <nav aria-label="Main">
+      <ul>
+        <li><a href="../writeups.html" aria-current="page">Writeups</a></li>
+        <li><a href="../events/index.html">Events</a></li>
+        <li><a href="../index.html#team">Team</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main class="page-main" id="main">
+  <div class="wrap">
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="../writeups.html">Writeups</a><span aria-hidden="true">&nbsp;/&nbsp;</span><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a><span aria-hidden="true">&nbsp;/&nbsp;</span><span>Mailroom</span></nav>
+  <div class="wu" id="wu" data-level="hints" style="margin-top:20px">
+    <article class="wu-main">
+      <header class="wu-head">
+        <h1>Mailroom</h1>
+        <p class="wu-deck">An internal route guarded by a forwarded-for header</p>
+        <dl class="facts">
+          <div><dt>Event</dt><dd><a href="../events/0xv01d-final-exploit-2026.html">0xV01D CTF: The Final Exploit 2026</a></dd></div>
+          <div><dt>Category</dt><dd>Web</dd></div>
+          
+          
+        </dl>
+        <section class="chall" aria-labelledby="chall-h">
+          <h2 class="sech" id="chall-h">The challenge</h2>
+          <div class="chall-desc"><p>Substation 7 has a small mailroom node that the 0600 desk uses to track
+parcels. It has been up for years and nobody has looked at it in a while.</p>
+<p>The public tracker shows codes, senders and statuses. It does not show what is
+inside anything.</p>
+<p>Select Start Instance, then Open Instance URL. Submit the full flag from your team’s current instance. Resetting the instance invalidates its previous flag.
+Enjoy</p>
+</div>
+          <dl class="chall-facts"><div><dt>Author</dt><dd>Abo-Mhmd</dd></div><div><dt>Instance</dt><dd>Live instance<span class="meta">Offline since the event ended</span></dd></div></dl>
+        </section>
+      </header>
+
+      <section class="tldr" id="tldr" aria-labelledby="tldr-h" data-spoil="solution">
+        <h2 class="sech" id="tldr-h">TL;DR</h2>
+        <p>Fuzzing finds an internal manifest meant for one subnet. The normal X-Forwarded-For header is refused, but the same header spelled with underscores gets through.</p>
+      </section>
+
+      <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
+
+      
+
+      <div class="prose" id="wuBody" data-spoil="solution">
+<p>one url. page load, nothing on it. robots has /admin and /track. /track 200, /admin 403. ffuf common.txt over / found /internal (a dir), then ffuf inside it got manifest. i also try /flag /api /.env before all 403, whatever.</p>
+<p>at some point i try XFF because &quot;403 but maybe local only&quot; feeling. curl /admin with X-Forwarded-For: 127.0.0.1 and it not 403, up come staging console: &quot;substation 7 // mailroom&quot;, &quot;403 -- staging admin console&quot;, &quot;Flag on this box: &lt;code&gt;[redacted]&lt;/code&gt;&quot;, TODO say console not reach desk network. redacted. of course.</p>
+<p>go to /internal/manifest, 403, text say &quot;this route is meant for the 0600 desk on 10.7.0.0/24. You look like 127.0.0.1.&quot; so spoof 10.7.0.5. X-Forwarded-For with it still give 403 836. then i write the header with underscore, X_Forwarded_For: 10.7.0.5, and it open, tray table. grep td cells, there is row S7-9004-01, held at desk, with it:</p>
+<p><code>0xV01D{…}</code></p>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-mailroom-1.webp" alt="Mailroom, landing headers" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-mailroom-2.webp" alt="Mailroom, robots and admin 403" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-mailroom-3.webp" alt="Mailroom, ffuf dirs" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-mailroom-4.webp" alt="Mailroom, xff spoof 403" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-mailroom-5.webp" alt="Mailroom, ffuf internal" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-mailroom-6.webp" alt="Mailroom, manifest gate 403" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-mailroom-7.webp" alt="Mailroom, xff dashed still 403" width="1600" height="948" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-mailroom-8.webp" alt="Mailroom, manifest underscore bypass flag" width="1600" height="948" loading="lazy"></p>
+
+      </div>
+
+      <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
+        <h2 class="sech" id="flag-h">Flag</h2>
+        <p class="muted small">Hidden until you ask for it, so reading the writeup does not spoil the answer.</p>
+        <div class="flagrow">
+          <button class="btn btn-primary" type="button" id="reveal">Reveal flag</button>
+          <code class="flagval" id="flagval" hidden>0xV01D{db3335fbcbedd5b519ef3f3d3799a0634365f7316fea2e6e}</code>
+          <button class="btn btn-ghost" type="button" id="copy" hidden>Copy flag</button>
+        </div>
+        <details class="flag-fallback"><summary>Show the flag</summary><code class="flagval">0xV01D{db3335fbcbedd5b519ef3f3d3799a0634365f7316fea2e6e}</code></details>
+      </section>
+
+      <section class="related" aria-labelledby="rel-h">
+          <h2 class="sech" id="rel-h">Related writeups</h2>
+          <div class="frame"><ul class="wlist">
+            <li><a href="whisper.html"><span class="wt">Whisper</span><span class="ws">Blind regex exfil, then a forged HMAC</span><span class="wb">The token endpoint passes raw JSON into a MongoDB lookup, so a $regex on the client secret becomes a blind oracle that leaks report-signer's secret one character at a time. The export endpoint's own error spells out the string to sign, and an HMAC over it returns the report.</span><span class="wm">Web, HICyberCon CTF 2026</span></a></li>
+            <li><a href="stecademia.html"><span class="wt">Stecademia</span><span class="ws">OAuth open redirect, PKCE bypass</span><span class="wb">An open redirect in the OAuth state handling leaks the victim's authorization code. PKCE doesn't help when the attacker generated the challenge, so the stolen code redeems into a teacher session.</span><span class="wm">Web, SolarCTF 2026</span></a></li>
+            <li><a href="the-meridian.html"><span class="wt">The Meridian</span><span class="ws">prototype pollution to derived key</span><span class="wb">A static museum app hides a sealed vault behind a polluted shared-view link. Pollution through a unicode-escaped __proto__ key, plus the right pepper and a registrar audit, derives the AEAD key.</span><span class="wm">Web, CryoVault CTF 2026</span></a></li>
+          </ul></div>
+        </section>
+      <nav class="pn" aria-label="More from 0xV01D CTF: The Final Exploit 2026">
+          <a href="borrowed-handle.html"><span>Previous</span><b>BORROWED HANDLE</b></a>
+          <a href="th3-f0rg0tt3n-backup.html"><span>Next</span><b>th3 f0rg0tt3n backup</b></a>
+        </nav>
+    </article>
+
+    <aside class="rail" aria-label="Writeup tools">
+      <div class="rail-box spoil-box">
+        <fieldset class="spoil">
+          <legend>How much to show</legend>
+          <div class="seg">
+            <label><input type="radio" name="lvl" value="none">None</label>
+            <label><input type="radio" name="lvl" value="hints" checked>Hints</label>
+            <label><input type="radio" name="lvl" value="all">Everything</label>
+          </div>
+          <p class="meta" id="lvlHelp" aria-live="polite"></p>
+        </fieldset>
+      </div>
+      <nav class="rail-box tocbox" aria-labelledby="toc-h">
+        <h2 id="toc-h">On this page</h2>
+        <ul class="toc">
+            <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#flag-sec">Flag</a></li>
+          </ul>
+      </nav>
+    </aside>
+  </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div>
+      <a href="../index.html" class="foot-brand"><img src="../images/brand/logo-96.webp" alt="" width="28" height="28" />NxT_CTFs</a>
+      <p>A team built around curiosity, persistence, and the occasional 3am breakthrough.</p>
+    </div>
+    <div class="foot-links">
+      <a href="https://discord.gg/AnmfSNMvS" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://github.com/HappyCPPD/NxT-s-Team-Library" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="https://ctftime.org/team/442864" target="_blank" rel="noopener noreferrer">CTFtime</a>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 NxT_CTFs. Break things. Capture flags.</span>
+      
+    </div>
+  </div>
+</footer>
+
+<script src="../js/script.js?v=e6b95de2" defer></script>
+<script src="../js/writeup.js?v=6e543b59" defer></script>
+</body>
+</html>
