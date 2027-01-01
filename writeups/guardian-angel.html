@@ -74,25 +74,100 @@
       
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>family locator apk. ask sms/loc/audio/contacts/calllog, and SyncServce with BootReceiver. yeah.</p>
-<p>no jadx, so apktool + smali. in SyncServce.beacon() there is two hardcoded 16byte array, k1 = them xor. cfg.dat (160 byte, first 16 iv) AES-CBC with k1 -&gt; json. path /api/v1/sync, aid GA-7749, k2. hardcoded C2 in smali was 203.0.113.47:8080, i try it first and ofc nothing, it is just placeholder until instance.</p>
-<p>json even have &quot;auth&quot;:&quot;HMAC_SHA256(k1, aid) ...&quot;. ok so auth = hmac.new(k1, aid, sha256).hexdigest() in X-Agent-Auth, X-Agent-Id = aid. body: sms 3, loc &quot;0.0000,0.0000&quot;. responce base64 then AESGCM(k2), nonce 12 byte.</p>
-<p>got flag. to check auth really matter i send wrong token and no token: both 403 {&quot;status&quot;:&quot;unregistered device&quot;}.</p>
-<figure class="wu-code wu-code-output" data-lines="2">
+<p>A &quot;Family Locator&quot; app that asks for every permission under the sun and keeps phoning home. The handout is a single <code>GuardianAngel.apk</code>, and the challenge spins up a personal C2 endpoint (<code>http://HOST:PORT</code>) when you press Start Instance. The job: figure out how the app talks to its C2, make the request the way the app makes it, and read whatever the server hands back.</p>
+<h2 id="reading-the-app"><a class="wu-anchor" href="#reading-the-app" aria-hidden="true">#</a>Reading the app</h2>
+<p>No jadx on this box, so I used apktool and read the smali. The manifest already tells the story: <code>READ_SMS</code>, <code>RECEIVE_SMS</code>, <code>ACCESS_FINE_LOCATION</code>, <code>ACCESS_BACKGROUND_LOCATION</code>, <code>RECORD_AUDIO</code>, <code>READ_CONTACTS</code>, <code>READ_CALL_LOG</code>, plus a <code>SyncService</code> and a <code>BootReceiver</code> that restarts it on boot. Stalkerware pretending to be a guardian.</p>
+<p>The APK ships two assets: <code>assets/cfg.dat</code> (160 bytes of ciphertext) and <code>assets/sample_sms.json</code> (three fake messages). The real logic is in <code>SyncService.beacon()</code>.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-guardian-angel-1.webp" alt="Guardian Angel, apk recon" width="1600" height="948" loading="lazy">
+<em>The handout: cfg.dat is a 160-byte blob, sample_sms.json is filler.</em></p>
+<p><code>SyncService</code> has a hardcoded C2 of <code>http://203.0.113.47:8080</code>, which is a documentation-range address (TEST-NET-3), so that is just a placeholder the live instance replaces. The interesting part is how it builds the request:</p>
+<ul>
+<li>Two hardcoded 16-byte arrays <code>P1</code> and <code>P2</code>. <code>k1()</code> XORs them byte by byte to get a 16-byte AES key.</li>
+<li>It reads <code>cfg.dat</code> and AES-CBC-decrypts it with <code>k1</code> (IV is the first 16 bytes). That gives a small JSON config with <code>path</code>, <code>aid</code>, and <code>k2</code>.</li>
+<li>The auth header is <code>HMAC-SHA256(k1, aid)</code> as hex, sent as <code>X-Agent-Auth</code>, with <code>aid</code> in <code>X-Agent-Id</code>.</li>
+<li>It POSTs a JSON beacon to <code>BASE + path</code>. On a 200 it base64-decodes the body and AES-GCM-decrypts it with <code>k2</code> (12-byte nonce prefix, 128-bit tag). That plaintext is the loot.</li>
+</ul>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-guardian-angel-2.webp" alt="Guardian Angel, c2 logic" width="1600" height="948" loading="lazy">
+<em>C2_BASE, the cfg fields, the AES-CBC/GCM + HMAC primitives, and the k1 XOR loop.</em></p>
+<p>So every secret I need is in the APK. Deriving <code>k1</code> from the XOR, decrypting <code>cfg.dat</code> gave me the config straight away:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">k1=7508513ff681191d1d8eb7f30bb6d9ca  aid=GA-7749
-0xV01D{…}</code></pre>
+      <pre id="code-1"><code class="language-text">{&quot;path&quot;:&quot;/api/v1/sync&quot;,&quot;aid&quot;:&quot;GA-7749&quot;,&quot;k2&quot;:&quot;d088e829069838a8f690a8b7a4bf10bc&quot;,&quot;auth&quot;:&quot;HMAC_SHA256(k1, aid) hex, sent as X-Agent-Auth&quot;}</code></pre>
       
-    </figure><p>there is INSTANCE_KEY_SUFFIX _9e341d69 on the page and personal format say append it. but c2 plaintext already have full 0xV01D{...} so i submit that. still dont know if i was suppose to append.</p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-guardian-angel-1.webp" alt="Guardian Angel, apk recon" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-guardian-angel-2.webp" alt="Guardian Angel, c2 logic" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-guardian-angel-3.webp" alt="Guardian Angel, solve flag" width="1600" height="948" loading="lazy"></p>
-
+    </figure><p>The author even left an <code>auth</code> note in the config spelling out the header. The beacon body the app sends is <code>{&quot;aid&quot;:..., &quot;sms&quot;: &lt;count&gt;, &quot;loc&quot;: &quot;0.0000,0.0000&quot;, &quot;ts&quot;: &lt;millis&gt;}</code>, where the SMS count comes from <code>sample_sms.json</code> (3) and the location is a stub.</p>
+<h2 id="pulling-the-loot"><a class="wu-anchor" href="#pulling-the-loot" aria-hidden="true">#</a>Pulling the loot</h2>
+<p>One script that starts from the APK, derives the keys, talks to the instance, and decrypts the response:</p>
+<figure class="wu-code" data-lines="25">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> sys, json, time, base64, hmac, hashlib, zipfile, urllib.request</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">from</span> cryptography.hazmat.primitives.ciphers <span class="hljs-keyword">import</span> Cipher, algorithms, modes</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">from</span> cryptography.hazmat.primitives.ciphers.aead <span class="hljs-keyword">import</span> AESGCM</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">APK, BASE = sys.argv[<span class="hljs-number">1</span>], sys.argv[<span class="hljs-number">2</span>].rstrip(<span class="hljs-string">&quot;/&quot;</span>)</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">P1 = [<span class="hljs-number">0x1b</span>,-<span class="hljs-number">0x47</span>,-<span class="hljs-number">0x1f</span>,<span class="hljs-number">0x7e</span>,<span class="hljs-number">0x4c</span>,<span class="hljs-number">0x6a</span>,<span class="hljs-number">0x6f</span>,<span class="hljs-number">0x27</span>,-<span class="hljs-number">0x45</span>,<span class="hljs-number">0x42</span>,<span class="hljs-number">0x3a</span>,<span class="hljs-number">0x0a</span>,<span class="hljs-number">0x70</span>,-<span class="hljs-number">0x1f</span>,<span class="hljs-number">0x19</span>,<span class="hljs-number">0x0e</span>]</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">P2 = [<span class="hljs-number">0x6e</span>,-<span class="hljs-number">0x4f</span>,-<span class="hljs-number">0x50</span>,<span class="hljs-number">0x41</span>,-<span class="hljs-number">0x46</span>,-<span class="hljs-number">0x15</span>,<span class="hljs-number">0x76</span>,<span class="hljs-number">0x3a</span>,-<span class="hljs-number">0x5a</span>,-<span class="hljs-number">0x34</span>,-<span class="hljs-number">0x73</span>,-<span class="hljs-number">0x07</span>,<span class="hljs-number">0x7b</span>,<span class="hljs-number">0x57</span>,-<span class="hljs-number">0x40</span>,-<span class="hljs-number">0x3c</span>]</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">k1 = <span class="hljs-built_in">bytes</span>((a &amp; <span class="hljs-number">0xff</span>) ^ (b &amp; <span class="hljs-number">0xff</span>) <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(P1, P2))</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">blob = zipfile.ZipFile(APK).read(<span class="hljs-string">&quot;assets/cfg.dat&quot;</span>)</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">iv, ct = blob[:<span class="hljs-number">16</span>], blob[<span class="hljs-number">16</span>:]</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">d = Cipher(algorithms.AES(k1), modes.CBC(iv)).decryptor()</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">pt = d.update(ct) + d.finalize()</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">cfg = json.loads(pt[:-pt[-<span class="hljs-number">1</span>]])</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">path, aid, k2 = cfg[<span class="hljs-string">&quot;path&quot;</span>], cfg[<span class="hljs-string">&quot;aid&quot;</span>], <span class="hljs-built_in">bytes</span>.fromhex(cfg[<span class="hljs-string">&quot;k2&quot;</span>])</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">auth = hmac.new(k1, aid.encode(), hashlib.sha256).hexdigest()</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">body = json.dumps({<span class="hljs-string">&quot;aid&quot;</span>: aid, <span class="hljs-string">&quot;sms&quot;</span>: <span class="hljs-number">3</span>, <span class="hljs-string">&quot;loc&quot;</span>: <span class="hljs-string">&quot;0.0000,0.0000&quot;</span>,</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">                   <span class="hljs-string">&quot;ts&quot;</span>: <span class="hljs-built_in">int</span>(time.time()*<span class="hljs-number">1000</span>)}).encode()</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">req = urllib.request.Request(BASE + path, data=body, method=<span class="hljs-string">&quot;POST&quot;</span>, headers={</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    <span class="hljs-string">&quot;Content-Type&quot;</span>: <span class="hljs-string">&quot;application/json&quot;</span>, <span class="hljs-string">&quot;X-Agent-Id&quot;</span>: aid,</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">    <span class="hljs-string">&quot;X-Agent-Auth&quot;</span>: auth, <span class="hljs-string">&quot;User-Agent&quot;</span>: <span class="hljs-string">&quot;GuardianAngel/1.0&quot;</span>})</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">raw = base64.b64decode(urllib.request.urlopen(req, timeout=<span class="hljs-number">15</span>).read())</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc"><span class="hljs-built_in">print</span>(AESGCM(k2).decrypt(raw[:<span class="hljs-number">12</span>], raw[<span class="hljs-number">12</span>:], <span class="hljs-literal">None</span>).decode())</span></span></code></pre>
+      
+    </figure><p>Run it against the instance:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">$ python3 -I solve.py extracted/GuardianAngel.apk http://5.63.19.105:31159
+k1=7508513ff681191d1d8eb7f30bb6d9ca  aid=GA-7749  path=/api/v1/sync
+auth=d6a462264361560c2db50035fd2d476e14d3d500378add3d6e01167205f2a488
+flag: 0xV01D{…}</code></pre>
+      
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-guardian-angel-3.webp" alt="Guardian Angel, solve flag" width="1600" height="948" loading="lazy">
+<em>The full chain: k1 from XOR, cfg decrypted, HMAC auth, GCM response decrypted to the flag.</em></p>
+<p>The flag is authenticated plaintext, since the GCM tag over the response verified. To confirm the server actually gates on the derived HMAC and I was not just reading something it hands anyone, I replayed the same beacon with a wrong auth token and with no token at all. Both get bounced:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">WRONG auth:    HTTP 403 body=b'{&quot;status&quot;:&quot;unregistered device&quot;}'
+NO auth header: HTTP 403 body=b'{&quot;status&quot;:&quot;unregistered device&quot;}'</code></pre>
+      
+    </figure><p><em>Only the correct HMAC(k1, aid) unlocks the loot. Everything else is &quot;unregistered device&quot;.</em></p>
+<p>One thing to watch at submit time: the platform showed a per-team note (<code>INSTANCE_KEY_SUFFIX: _9e341d69</code>, <code>PERSONAL_SUBMIT_FORMAT: 0xV01D{&lt;recovered_key&gt;_9e341d69}</code>). The C2 handed back a complete <code>0xV01D{...}</code> already, so try that as-is first, and if it bounces, submit <code>0xV01D{&lt;recovered_key&gt;_9e341d69}</code>.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">0xV01D{…}</code></pre>
+      
+    </figure>
       </div>
 
       <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
@@ -136,7 +211,8 @@
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#reading-the-app">Reading the app</a></li>
+            <li><a href="#pulling-the-loot">Pulling the loot</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

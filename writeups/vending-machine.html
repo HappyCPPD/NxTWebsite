@@ -89,26 +89,140 @@ format is <code>0xV01D{...}</code>.</p>
       
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>kobra-12, 12 drum positon and 4 button, every button a perm, print symbol depend on button and position. receipt 66 symbol and final position 5, nobody write where the drum start. that the whole problem.</p>
-<p>triple is 16*d1+4*d2+d3 into a 64 char table. 22 of the 64 is #. first i do greedy from start 0 and it die at press 5, nothing print m at position 5, i sit there thinking why no m then relise it just greedy not the solution. so i do all 12 starts with backtrack and drop the triple that hit #. only one sequence left and it start at 0 too, so my greedy was only unluky, i dont know why it die so early</p>
-<figure class="wu-code wu-code-output" data-lines="6">
+<p>A KOBRA-12 vending machine has a 12-position drum and four buttons. <code>spec.md</code> gives the drum transitions, the symbol each button prints at each position, and the rule that turns the button sequence into text. <code>session.log</code> is mostly drum-check noise, but one intact receipt block survived: 66 printed symbols and the final drum position, 5. The start position was never written down, and the button sequence is the message.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-vending-machine-1.webp" alt="Vending Machine, handout" width="1600" height="948" loading="lazy"></p>
+<p>The manual describes a small finite-state machine. Every button is a permutation of the 12 positions, and the printed symbol depends on both the button and where the drum was standing when it was pressed. The digit rule groups presses in threes: A=0, B=1, C=2, D=3, each triple is <code>16*d1 + 4*d2 + d3</code>, and the value indexes a 64-character table. Only 42 of those entries are real characters; the other 22 are <code>#</code>.</p>
+<p>The receipt block itself:</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-vending-machine-2.webp" alt="Vending Machine, receipt" width="1600" height="948" loading="lazy"></p>
+<h2 id="first-attempt"><a class="wu-anchor" href="#first-attempt" aria-hidden="true">#</a>First attempt</h2>
+<p>With the start unknown, my first reflex was to take start 0 and walk forward greedily, picking the first button that prints the next symbol. That dies almost immediately:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">symbols: 66 presses, final drum position 5
+      <pre id="code-1"><code class="language-text">symbols: 66 final position: 5
+stuck at press 5 drum at 5 - nothing prints m here</code></pre>
+      
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-vending-machine-3.webp" alt="Vending Machine, stuck" width="1600" height="948" loading="lazy"></p>
+<p>The symbol at each position usually matches more than one button, so a local choice is not forced. Guessing one branch and hoping is not enough; the sequence has to satisfy the recorded final position too.</p>
+<h2 id="searching-the-branches"><a class="wu-anchor" href="#searching-the-branches" aria-hidden="true">#</a>Searching the branches</h2>
+<p>The state is just the drum position, so the whole problem is a 12-state automaton driven by 66 symbols. I tried all 12 possible starts and backtracked, keeping only presses that print the current symbol. Two filters cut the search down:</p>
+<ul>
+<li>at the end, the drum has to be at 5;</li>
+<li>at every third press, the triple value has to land on a real character rather than <code>#</code>.</li>
+</ul>
+<figure class="wu-code is-collapsible" data-lines="85">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;Vending Machine: recover the button sequence from the receipt symbols and final drum position.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">import</span> pathlib, re</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">HERE = pathlib.Path(__file__).resolve().parent</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">spec = (HERE / <span class="hljs-string">&quot;spec.md&quot;</span>).read_text()</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">log = (HERE / <span class="hljs-string">&quot;session.log&quot;</span>).read_text()</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-comment"># Turns: BUTTON A: 2 11 3 ...</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">turns = {}</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"><span class="hljs-keyword">for</span> name, nums <span class="hljs-keyword">in</span> re.findall(<span class="hljs-string">r&quot;^BUTTON ([ABCD]): ([\d ]+)$&quot;</span>, spec, re.M):</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    turns[name] = [<span class="hljs-built_in">int</span>(x) <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> nums.split()]</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"><span class="hljs-comment"># PRINT s: symbol for (A, B, C, D) at drum position s</span></span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">pr = {}</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc"><span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> spec.splitlines():</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">    m = re.<span class="hljs-keyword">match</span>(<span class="hljs-string">r&quot;PRINT (\d+): (?:(\S) ){3}(\S)$&quot;</span>, line)</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">    <span class="hljs-keyword">if</span> m:</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">        pr[<span class="hljs-built_in">int</span>(m.group(<span class="hljs-number">1</span>))] = <span class="hljs-string">&quot;&quot;</span>.join(line.split(<span class="hljs-string">&quot;: &quot;</span>, <span class="hljs-number">1</span>)[<span class="hljs-number">1</span>].split())</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc"><span class="hljs-comment"># Digit rule table</span></span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">table = re.search(<span class="hljs-string">r&quot;^TABLE: (.+)$&quot;</span>, spec, re.M).group(<span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc"><span class="hljs-keyword">assert</span> <span class="hljs-built_in">len</span>(table) == <span class="hljs-number">64</span>, <span class="hljs-built_in">len</span>(table)</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc"><span class="hljs-comment"># Receipt block from the night log</span></span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">symbols = re.search(<span class="hljs-string">r&quot;symbols: (\S+)&quot;</span>, log).group(<span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">final = <span class="hljs-built_in">int</span>(re.search(<span class="hljs-string">r&quot;final drum position: (\d+)&quot;</span>, log).group(<span class="hljs-number">1</span>))</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">BTNS = <span class="hljs-string">&quot;ABCD&quot;</span></span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc"><span class="hljs-comment"># Each symbol is one press. At drum position p, only buttons that print the</span></span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc"><span class="hljs-comment"># current symbol are legal, and each button moves the drum by turns[b][p].</span></span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc"><span class="hljs-comment"># The start position is unknown, so try every start and backtrack; the text</span></span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc"><span class="hljs-comment"># rule (every triple must be a real TABLE character, not &#x27;#&#x27;) prunes it.</span></span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">solutions = []</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">walk_from</span>(<span class="hljs-params">start</span>):</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">    out = []</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">rec</span>(<span class="hljs-params">i, pos, seq</span>):</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">        <span class="hljs-keyword">if</span> i == <span class="hljs-built_in">len</span>(symbols):</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">            <span class="hljs-keyword">if</span> pos == final:</span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">                out.append((start, <span class="hljs-built_in">tuple</span>(seq)))</span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">            <span class="hljs-keyword">return</span></span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc">        <span class="hljs-keyword">for</span> b, name <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(BTNS):</span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc">            <span class="hljs-keyword">if</span> pr[pos][b] != symbols[i]:</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">                <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">            <span class="hljs-keyword">if</span> i % <span class="hljs-number">3</span> == <span class="hljs-number">2</span>:</span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">                v = seq[-<span class="hljs-number">2</span>] * <span class="hljs-number">16</span> + seq[-<span class="hljs-number">1</span>] * <span class="hljs-number">4</span> + b</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">                <span class="hljs-keyword">if</span> table[v] == <span class="hljs-string">&quot;#&quot;</span>:</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">                    <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">            rec(i + <span class="hljs-number">1</span>, turns[name][pos], seq + [b])</span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">    rec(<span class="hljs-number">0</span>, start, [])</span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc">    <span class="hljs-keyword">return</span> out</span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc"><span class="hljs-keyword">for</span> start <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">12</span>):</span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc">    solutions += walk_from(start)</span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;symbols: <span class="hljs-subst">{<span class="hljs-built_in">len</span>(symbols)}</span> presses, final drum position <span class="hljs-subst">{final}</span>&quot;</span>)</span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;solutions: <span class="hljs-subst">{<span class="hljs-built_in">len</span>(solutions)}</span>&quot;</span>)</span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc"><span class="hljs-keyword">assert</span> <span class="hljs-built_in">len</span>(solutions) == <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc">start, seq = solutions[<span class="hljs-number">0</span>]</span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;start drum position: <span class="hljs-subst">{start}</span>&quot;</span>)</span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc"><span class="hljs-comment"># Replay the sequence from the recovered start to confirm it reproduces the</span></span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc"><span class="hljs-comment"># whole receipt and lands on the recorded final position.</span></span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc">pos = start</span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc"><span class="hljs-keyword">for</span> i, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(seq):</span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> pr[pos][b] == symbols[i], (i, pos, b)</span></span>
+<span class="wu-line" data-line="70"><span class="wu-ln">70</span><span class="wu-lc">    pos = turns[BTNS[b]][pos]</span></span>
+<span class="wu-line" data-line="71"><span class="wu-ln">71</span><span class="wu-lc"><span class="hljs-keyword">assert</span> pos == final</span></span>
+<span class="wu-line" data-line="72"><span class="wu-ln">72</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">f&quot;replay ok: <span class="hljs-subst">{<span class="hljs-built_in">len</span>(seq)}</span> presses, final drum position <span class="hljs-subst">{pos}</span>&quot;</span>)</span></span>
+<span class="wu-line" data-line="73"><span class="wu-ln">73</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="74"><span class="wu-ln">74</span><span class="wu-lc">presses = <span class="hljs-string">&quot;&quot;</span>.join(BTNS[b] <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> seq)</span></span>
+<span class="wu-line" data-line="75"><span class="wu-ln">75</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;button sequence:&quot;</span>, presses)</span></span>
+<span class="wu-line" data-line="76"><span class="wu-ln">76</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="77"><span class="wu-ln">77</span><span class="wu-lc">chars = []</span></span>
+<span class="wu-line" data-line="78"><span class="wu-ln">78</span><span class="wu-lc"><span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(seq), <span class="hljs-number">3</span>):</span></span>
+<span class="wu-line" data-line="79"><span class="wu-ln">79</span><span class="wu-lc">    v = seq[i] * <span class="hljs-number">16</span> + seq[i + <span class="hljs-number">1</span>] * <span class="hljs-number">4</span> + seq[i + <span class="hljs-number">2</span>]</span></span>
+<span class="wu-line" data-line="80"><span class="wu-ln">80</span><span class="wu-lc">    chars.append(table[v])</span></span>
+<span class="wu-line" data-line="81"><span class="wu-ln">81</span><span class="wu-lc">text = <span class="hljs-string">&quot;&quot;</span>.join(chars)</span></span>
+<span class="wu-line" data-line="82"><span class="wu-ln">82</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;decoded:&quot;</span>, text)</span></span>
+<span class="wu-line" data-line="83"><span class="wu-ln">83</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="84"><span class="wu-ln">84</span><span class="wu-lc">flag = re.search(<span class="hljs-string">r&quot;0xV01D\{[^}]+\}&quot;</span>, text).group(<span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="85"><span class="wu-ln">85</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;flag:&quot;</span>, flag)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+73 lines" data-less="show less">+73 lines</button>
+    </figure><p>Running it:</p>
+<figure class="wu-code wu-code-output" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">$ python3 solve.py
+symbols: 66 presses, final drum position 5
 solutions: 1
 start drum position: 0
 replay ok: 66 presses, final drum position 5
 button sequence: AAACABCBAAAAAABCBBCBDADBBCDBDCBBCCBCBDBABABCBADCCBCABDBDAABBBBACCA
-decoded: 0xV01D{…}</code></pre>
+decoded: 0xV01D{…}
+flag: 0xV01D{…}</code></pre>
       
-    </figure><h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-vending-machine-1.webp" alt="Vending Machine, handout" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-vending-machine-2.webp" alt="Vending Machine, receipt" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-vending-machine-3.webp" alt="Vending Machine, stuck" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-vending-machine-4.webp" alt="Vending Machine, solve" width="1600" height="948" loading="lazy"></p>
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-vending-machine-4.webp" alt="Vending Machine, solve" width="1600" height="948" loading="lazy"></p>
+<p>Exactly one sequence survives across all 12 start positions, and it starts at position 0. Replaying it prints the 66 receipt symbols in order and lands the drum on 5, so both halves of the receipt line up before the text rule is applied at all. Grouped in threes, the presses spell the flag.</p>
 
       </div>
 
@@ -153,7 +267,8 @@ decoded: 0xV01D{…}</code></pre>
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#first-attempt">First attempt</a></li>
+            <li><a href="#searching-the-branches">Searching the branches</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

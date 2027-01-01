@@ -6,16 +6,13 @@
 
 ---
 
-same Quiet Lateral.evidence container. drop dir. key derivation is part 1, i allready have it from that.
+Part 2 of the Quiet Lateral set: the question is the drop directory the sample writes its payload to. Same `Quiet Lateral.evidence` container as part 1, so the writeup there covers the container layout and the key.
 
-CFG blob in dropper.img. xor give noise, rc4 alone give noise, then rc4 then xor with the key from the C2 string open it - typed field table, count then type/length/value, crc32 on the tail. type 3 is drop dir.
+The value comes out of the `CFG` blob in `dropper.img`. That blob is RC4 followed by XOR, both with the key derived from the C2 string, and after the two layers it parses as a small typed field table with a CRC32 at the end. Field type 3 is the drop directory. The decoy blob `DCY` has a plausible looking path in the same slot (`C:\Users\Public\Intel`), but it only opens under the decoy key, so it is not the answer.
 
-i try DCY first becuase C:\\Users\\Public\\Intel is sitting in that slot and look right. but that blob only open under the decoy key, so of course. no.
+`solve.py` here is a copy of the part 1 script and prints all four parts; the line you want is `part 2`.
 
-```
-stage 2   b'V01D-STAGE2\x00C:\\ProgramData\\V01D\\update\x00SLEEPMASK=1\x00'
-part 2  0xV01D{C:\ProgramData\V01D\update}
-```
+`0xV01D{C:\ProgramData\V01D\update}`
 
 ## Screenshots
 

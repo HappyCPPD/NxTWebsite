@@ -70,31 +70,130 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#finding-the-handler" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Finding the handler</span></a></li>
+          <li><a class="stop" href="#the-registration-code" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The registration code</span></a></li>
+          <li><a class="stop" href="#solve" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Solve</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>the attach is apk. two drop, organizers say the first one broken so i take com.vaultline.authenticator.apk (same signing key). i open it in ghidra, dex is only a shim, real code in lib/x86_64/libshell.so and it loads assets/vl/core.bin.</p>
-<p>i spend a long time on the vm fcn.00002090 becuase i think the bug is there. no. bug is importBlob. it calloc 240 byte recrod, func pointer at 0x48 default 0x2820. for kind=1 it copy a length from bundle into offset 0x8 with no check, so when length past 64 byte it overwrite the pointer and then call it. so point to fcn.000024b0.</p>
-<p>fcn.000024b0 need enrolled guard (0x244c0) set. then it copy 44 byte cipher from .rodata 0x1200 and xor with two sha256 counter stream, outer seed is vm bytecode at 0xe90, inner is enrolment code. vmCheck only take VL7KQ3M9ZX2TB4NP. i try AAAA and a 15 char, both verdict 0 so ok.</p>
-<figure class="wu-code wu-code-output" data-lines="2">
+<p>An &quot;enterprise 2FA&quot; APK where the visible DEX is a shim that loads <code>assets/vl/core.bin</code>
+into memory. The description promises anti-analysis, a custom-opcode VM that guards a
+registration code, and a recovery-bundle importer with a heap overflow that overwrites a
+function pointer. The flag is &quot;double-wrapped&quot; inside <code>libshell.so</code> and its inner key is the
+registration code, which is not stored anywhere and has to be solved. The handout is the APK.</p>
+<p>One thing to get right first: the challenge shipped twice. The first APK
+(<code>Vaultline Authenticator.apk</code>) was the build the organisers later said was unsolvable. The
+fixed one is <code>com.vaultline.authenticator.apk</code>, same signing key. The native library grew by
+about 1200 bytes between them, and that is where the real payload path lives. All work here is
+on the fixed APK&#39;s <code>lib/x86_64/libshell.so</code>. It is not stripped, which helps a lot. In the
+file, <code>.rodata</code> and <code>.text</code> are mapped at vaddr == file offset.</p>
+<h2 id="finding-the-handler"><a class="wu-anchor" href="#finding-the-handler" aria-hidden="true">#</a>Finding the handler</h2>
+<p><code>libshell.so</code> exports four JNI methods: <code>unwrapBundle</code>, <code>burn</code>, <code>vmCheck</code>, <code>importBlob</code>. The
+strings that are new in the fixed build point straight at the goal:
+<code>recovery payload issued: %s</code> and <code>no accepted enrolment code; payload stays sealed</code>.</p>
+<p><code>importBlob</code> (0x2850) is the recovery importer. It <code>calloc</code>s a 240-byte record whose field at
+offset 0x48 is a function pointer defaulting to a harmless logger at 0x2820, parses a header
+(<code>VLRB</code> magic, version 5, kind 1/2), and for a kind=1 record copies an attacker-controlled
+length from the bundle into the record at offset 0x8. 0x48 - 0x8 = 64, so a record longer than
+64 bytes runs past the pointer and overwrites it, and the function then calls through it. The
+intended target of that overwrite is <code>fcn.000024b0</code>, the one function that references the
+&quot;recovery payload issued&quot; string. On a device you drive the overflow to land there; offline I
+just called it directly.</p>
+<p><code>fcn.000024b0</code> is the double-unwrap. It checks the enrolled guard at 0x244c0 and a non-empty
+enrolment code at 0x244d0, copies 44 bytes of ciphertext from <code>.rodata</code> 0x1200 onto the stack,
+then XORs two counter-mode SHA-256 keystreams over it:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">ciphertext @0x1200:
-66237bd7c970072eed9a18acf9f65fd9d3d34850a5e15a6f4b56925116877d7d9eaf1a1d5b8891388531962c</code></pre>
+      <pre id="code-1"><code class="language-text">outer state = SHA256( policy-VM bytecode at 0xe90, length 0x367 )   (via fcn.00002340)
+inner state = SHA256( enrolment code )
+keystream block i = SHA256( state[0:32] || single byte i ),  i = 0, 1, 2, ...</code></pre>
       
-    </figure><figure class="wu-code wu-code-output" data-lines="1">
+    </figure><p>SHA-256 is hand-rolled inline (<code>fcn.00002cf0</code> transform, <code>fcn.00002ee0</code> finalize, standard IV
+at 0xd40/0xd50), and <code>fcn.00003080(data, len, out)</code> is the one-shot wrapper. So both layers are
+plain SHA-256; nothing exotic.</p>
+<h2 id="the-registration-code"><a class="wu-anchor" href="#the-registration-code" aria-hidden="true">#</a>The registration code</h2>
+<p>The inner key is whatever string makes the policy VM accept. <code>vmCheck</code> (0x2360) runs the VM
+<code>fcn.00002090</code> on the input and, on verdict 1, stashes the input at 0x244d0 as the enrolment
+code. The VM program (0x367 bytes at 0xe90) is byte-for-byte the same as in the first build
+(sha256 <code>0b4980dc...e59f</code>), so the accepting input did not change. The VM is four independent
+lanes of <code>r = ((r ^ code[i]) * K[i]) mod 2^32</code> over the base32 alphabet <code>23456789A-HJ-NP-Z</code>,
+which <code>solve_regcode.py</code> inverts to:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-2"><code class="language-text">recovery payload issued: 0xVO1D{…}</code></pre>
+      <pre id="code-2"><code class="language-text">VL7KQ3M9ZX2TB4NP</code></pre>
       
-    </figure><p>byte 3 is 0x4f = O not zero. brand is V01D but binary store the letter O, i submit the O form and it accepted. odd</p>
-
+    </figure><p>I confirmed it against the new evaluator by emulating <code>fcn.00002090</code> in Unicorn
+(<code>verify_vm.py</code>): the code returns 1, flipping the last char to Q returns 0, all-A returns 0,
+and a 15-char string returns 0.</p>
+<h2 id="solve"><a class="wu-anchor" href="#solve" aria-hidden="true">#</a>Solve</h2>
+<p><code>solve.py</code> reads the two byte regions straight out of the APK and reproduces the algorithm:</p>
+<figure class="wu-code" data-lines="13">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> zipfile, hashlib</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">lib = zipfile.ZipFile(<span class="hljs-string">&quot;com.vaultline.authenticator.apk&quot;</span>).read(<span class="hljs-string">&quot;lib/x86_64/libshell.so&quot;</span>)</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">bytecode = lib[<span class="hljs-number">0xe90</span>:<span class="hljs-number">0xe90</span> + <span class="hljs-number">0x367</span>]</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">ct       = lib[<span class="hljs-number">0x1200</span>:<span class="hljs-number">0x1200</span> + <span class="hljs-number">0x2c</span>]</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">ks</span>(<span class="hljs-params">state, n</span>):</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    o = <span class="hljs-string">b&quot;&quot;</span>; i = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    <span class="hljs-keyword">while</span> <span class="hljs-built_in">len</span>(o) &lt; n:</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">        o += hashlib.sha256(state + <span class="hljs-built_in">bytes</span>([i &amp; <span class="hljs-number">0xff</span>])).digest(); i += <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    <span class="hljs-keyword">return</span> o[:n]</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">outer = hashlib.sha256(bytecode).digest()</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">inner = hashlib.sha256(<span class="hljs-string">b&quot;VL7KQ3M9ZX2TB4NP&quot;</span>).digest()</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">pt = <span class="hljs-built_in">bytes</span>(c ^ a ^ b <span class="hljs-keyword">for</span> c, a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(ct, ks(outer, <span class="hljs-built_in">len</span>(ct)), ks(inner, <span class="hljs-built_in">len</span>(ct))))</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"><span class="hljs-built_in">print</span>(pt.decode())</span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">$ python3 solve.py com.vaultline.authenticator.apk
+0xVO1D{…}</code></pre>
+      
+    </figure><p>To be sure the XOR bookkeeping matched the binary and I had not guessed the block layout, I
+also ran <code>fcn.000024b0</code> itself under Unicorn with only libc and the SHA helper shimmed, so the
+decrypt loop and control flow execute as compiled (<code>verify_handler.py</code>). It logs the same
+string:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">'recovery payload issued: %s' -&gt; '0xVO1D{…}'</code></pre>
+      
+    </figure><p>Wrong-input control: the last char P -&gt; Q is rejected by the VM, and if you force that key
+through the same decrypt the 44 bytes come out as random non-printable bytes, no <code>0xVO1D</code>.</p>
+<p>One submission note: byte 3 of the plaintext is <code>0x4f</code>, the letter <code>O</code>, so the flag really is
+<code>0xVO1D{...}</code> (leet VOID with 1 = I), not the &quot;0xV01D&quot; zero styling of the event brand. Confirmed
+accepted as the letter-O form.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">0xVO1D{…}</code></pre>
+      
+    </figure>
       </div>
 
       <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
@@ -138,7 +237,9 @@
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            
+            <li><a href="#finding-the-handler">Finding the handler</a></li>
+            <li><a href="#the-registration-code">The registration code</a></li>
+            <li><a href="#solve">Solve</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

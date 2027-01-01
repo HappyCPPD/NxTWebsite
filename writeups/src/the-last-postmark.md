@@ -6,20 +6,29 @@
 
 ---
 
-390 packets, keys.json by epoch. payload hex, last 16 = gcm tag, ok. aad: i feed the json text, 0 open. try the nonce, 0. try str(epoch), 0. i start to think the keys are wrong
+A satellite modem buffer from an expedition, 390 packets in `packets.json`, and keys in `keys.json` indexed by epoch. The receiver kept packets from several key rotations, so the first job is just to pick the key for the right epoch and try to open each one.
 
-then it is the packed header: struct.pack("&gt;HIH", epoch, serial, fragment). all 3 are right there in the packet dict, big endian. 235 open out of 390.
+## Authenticating
+
+The payload in the JSON is hex, with the 16-byte GCM tag included at the end. The nonce is also hex. The part that matters is the AAD: it is not the JSON any more, it is the packed wire header
 
 ```
-packets: 390 key epochs: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-authenticated packets: 235
-receipt fragments: 40 ambiguous: []
-payload bytes: 480 0d7cbdd171ad5d47ae09313df42014d1 ...
+struct.pack(">HIH", epoch, serial, fragment)
 ```
 
-155 no. wrong epoch and flipped bytes, maybe repairable but no. plaintext is json, only receipt rows count, modem repeat them so dict by fragment. 40 fragments 0-39 and no conflict. concat, sha256 first 32 hex.
+big-endian throughout. Feeding the JSON text as AAD opens nothing. With the packed header, 235 of the 390 packets authenticate. The other 155 are noise (wrong epoch, flipped bytes), and one thing to be careful about is not to "helpfully" repair them.
+
+## Picking receipt fragments
+
+Not every authenticated packet is useful. The plaintext is JSON with a `message` field and only `receipt` rows count. The modem repeats them, so multiple packets decrypt to the same (fragment, data) pair across different keys and serials.
+
+I collect receipt data into a dict keyed by fragment number, as a set, which both dedupes and lets me check for conflicts. There are 40 fragments (0 through 39) and none of them disagree, so the ambiguity list is empty. Concatenate the decoded bytes in fragment order, which comes to 480 bytes and starts `0d7cbdd171ad5d47ae09313df42014d1`.
+
+SHA-256 over those bytes, first 32 lowercase hex digits:
 
 `0xV01D{368de096fa3a7f65bc73a980e220fa48}`
+
+The solver is `solve.py`.
 
 ## Screenshots
 

@@ -6,13 +6,11 @@
 
 ---
 
-archive.img 32M, FAT16 at 2048. a deleted WEB/CACHE/\_LAGVIEW.BMP, the first char of the name is gone.
+The image is 32M, FAT16 starting at sector 2048, and inside it there is a deleted WEB/CACHE/_LAGVIEW.BMP whose first name character has been wiped the way a deleted FAT entry always is.
 
-first i pull 0XV01D{4RCH1V3\_1NT3GR1TY\_C0NF1RM3D} out of the 404 meta tag and i was happy, then CASE.TXT say that one does not count. the html comment is a decoy too.
+The archive is full of bait. The 404 page carries 0XV01D{4RCH1V3_1NT3GR1TY_C0NF1RM3D} in a meta tag, and there is an HTML comment to match, but CASE.TXT says outright that neither one counts. What CASE.TXT does hand over is the recipe: blue, quiet bit, 8, high first, native raster order, stop at NUL. So I read the blue channel LSB, 8 bits per character, MSB first, rows bottom up in native raster order, stopping at the first NUL. The deleted file is still contiguous on disk, so there is nothing to carve, I just read the clusters where they sit.
 
-the scrap in CASE.TXT say: blue / quiet bit / 8 / high first / native raster order / stop at NUL. so blue lsb, 8 bit a char, msb first, bmp rows bottom up. deleted file still contiguous so nothing to carve
-
-`0XV01D{C4RV3_TH3_FR4M3}`
+0XV01D{C4RV3_TH3_FR4M3}
 
 ## Screenshots
 

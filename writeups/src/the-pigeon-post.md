@@ -6,8 +6,8 @@
 
 ---
 
-24 slips, ten birds. score = pairs in the opposite order from the finish, one secret vip pair counts 3 instead of 1 when reversed, 3 printed scores off by 2.
+Only one answer fits. The finish is JDBCIAHGEF, the VIP pair is EF and the bad slips are 3, 4 and 23, which gives 0xV01D{262942754a2eed96f26af05c11c0c6160310}.
 
-bug first: pair index table still zero while reading slips, every mask wrong, best fit 6/24. fixed, brute all 10! finishes, 45 bit inversion mask per slip, popcount for base, +2 if vip pair flips.
+I got there by brute force. There are 24 slips, each ranking the same ten birds, and a slip's score is the number of pairs it has in the opposite order from the finish. One secret VIP pair counts 3 instead of 1 when it's reversed. 3 of the printed scores are also off by 2.
 
-one hit: JDBCIAHGEF, vip EF, bad slips 3 4 23. `0xV01D{262942754a2eed96f26af05c11c0c6160310}`
+Ten birds means 10! finishes, small enough to try them all. I gave each of the 45 pairs its own bit and turned every slip into a 45-bit inversion mask. The base score is then just a popcount, plus 2 if the VIP pair flips. The one thing to watch is order. The pair index table has to be built before the slips are read, otherwise every mask is wrong.

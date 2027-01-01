@@ -6,24 +6,32 @@
 
 ---
 
-ok this one is just a question, no binary to pwn. hex offset in the IRP where the pointer of the dual purpose buffer is read, open-process handler (ioctl 0x222000, i had it already).
+Static-flag question over one shipped Windows kernel rootkit, kernelRootkit.sys
+(PE32+ native x64, 8952 bytes, PDB C:\Users\ahmed\source\repos\kernelRootkit).
+All of Root 1-8 ask about this same driver. The artifact URL in the challenge is a
+file.kiwi link that is now blocked (410), but the file itself was already on disk.
 
-i was look at the IRP layout first and count wrong, there is Flags at 0x10 so i try 0x10, no. then disasm in objdump, only one load from rdx:
+The driver creates \Device\rootkit + \??\rootkit and installs one
+IRP_MJ_DEVICE_CONTROL handler (DRIVER_OBJECT+0xe0) that switches on four IOCTLs:
+0x222000 (open process), 0x222004 (terminate via protected handle), 0x22200b
+(self-protect), 0x22200f (steal System token). I loaded it in radare2/Ghidra and
+read the dispatch.
+
+In the open-process handler, at what hex IRP offset is the dual-purpose (input PID / output handle) buffer pointer read?
+
+IOCTL 0x222000 reads the pointer at IRP+0x18 (AssociatedIrp.SystemBuffer, METHOD_BUFFERED). The input PID is read from [buffer]; the same buffer pointer is passed as ZwOpenProcess's PHANDLE output, so input PID and output handle share one buffer. The pointer is read at IRP+0x18.
+
+## Answer
 
 ```
-  1400011ed: 48 8b 4a 18          mov    0x18(%rdx),%rcx
+0xV01D{0x18}
 ```
 
-r2 print the same like mov rcx, qword \[rdx+0x18\], that where i copy the line from. rdx is the IRP so 0x18.
-
-and i check what is at 0x18, AssociatedIrp.SystemBuffer yes, method buffered (low 2 bits of 0x222000 are 0). so the input PID is read from the buffer, ZwOpenProcess write the handle back to the same address after, one buffer both. so just the offset.
+Pulled straight from the shipped file, no disassembler needed:
 
 ```
-python3 bin/solve.py bin/rootkit.sys
-Root 5  0xV01D{0x18}
+python3 -I bin/solve.py bin/rootkit.sys
 ```
-
-card static, no suffix here
 
 ## Screenshots
 

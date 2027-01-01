@@ -6,16 +6,13 @@
 
 ---
 
-campaign id, and it turn up in 2 place, which is anoying.
+Part 4 of Quiet Lateral asks for the campaign ID. Full container and key derivation notes are in the Quiet Lateral writeup.
 
-CFG field type 5 have one. that blob pass the V01D magic and the trailing crc32 under the key off 0xV01D.ddns.net:5552 so that is the real one.
+The campaign ID shows up twice. First as field type 5 of the `CFG` blob, which is the authoritative copy because that blob passes both the `V01D` magic check and the trailing CRC32 under the key derived from `0xV01D.ddns.net:5552`. Second it is in the beacon stream: the pcap segments for port 5552 are out of order, so they have to be sorted by TCP sequence number, and then the first base64 blob XORs with the derived key to give the same campaign ID. The second blob in that stream needs the key made from `decoy.ddns.net:8443` and yields `DECOY-CAMP-0000-0x00`.
 
-other one from the beacon, port 5552 in the pcap. the segment is out of order in the capture, my first read come out garbage, then i sort by tcp seq and xor the first base64 blob with the derived key and it give V01D-CAMP-2026-0x9F, same as CFG. second blob need the decoy.ddns.net:8443 key and say DECOY-CAMP-0000-0x00.
+`solve.py` prints `part 4`.
 
-```
-beacon id V01D-CAMP-2026-0x9F
-part 4  0xV01D{V01D-CAMP-2026-0x9F}
-```
+`0xV01D{V01D-CAMP-2026-0x9F}`
 
 ## Screenshots
 

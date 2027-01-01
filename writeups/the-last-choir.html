@@ -94,21 +94,85 @@ Both x86-64 builds check the same answer. Choose one.</p>
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:5">
+          <li><a class="stop" href="#what-the-checker-does" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">What the checker does</span></a></li>
+          <li><a class="stop" href="#why-the-naive-search-fails" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Why the naive search fails</span></a></li>
+          <li><a class="stop" href="#the-invariant-that-makes-it-tractable" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">The invariant that makes it tractable</span></a></li>
+          <li><a class="stop" href="#result" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Result</span></a></li>
+          <li><a class="stop" href="#screenshots" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Screenshots</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>choir ELF x64 and choir.exe, same checker, read one line on stdin, Accepted or Rejected. 79 char inside the braces.</p>
-<p>rodata: alphabet J7pQ3nWt at 0x2021 then a table of 79*2048 = 161792 byte at 0x2040, around 11% nonzero. char -&gt; code 0..7, then 79 seating step on a stack of node record.</p>
-<p>a step pick the seat at index (id*11 + step*7) mod (79-step) in the shrinking array, take the code, t = (code + 0xa0 - id - step) mod 8. t &lt; 4 = leaf with cue b=t, else internal b=t-4 and push 2 child, idL = (3*id + 5*b + step + depth) % 8, idR = (3*b + id + c + row + n1) % 8. every node do one lookup T[hi][h] (hi = lo+n-1) with h = (step*73 + depth*91 + id*357 + b*491 + c*27 + y*41 + c*y*6) mod 2048, voice = T[hi][h]. zero lookup set a fail flag. accept need no fail, rows 79, steps 79 and root voice 0x13.</p>
-<p>naive top-down search for the target just die, table 89% zero so a random tree hit ~69 zero lookup out of 79. my first memo solver run millions of state and never finish.</p>
-<p>trick: step a = lo + depth for every node (rows go post-order, step pre-order, both +1 per node). so the state is only (lo, n, depth, id), and instead of a target i compute a bitmask of all the voices that subtree can emit. n=1 try the 4 cue, bigger: 4 cue b, odd split n1+n2 = n-1, c in the left mask, y in right mask, lookup, keep only nonzero. ~200k state and done in a second, root mask only bit 19.</p>
-<p>reconstruct walk the same way, each node -&gt; code (t + id + step) mod 8 at index (id*11 + step*7) mod (79-step), map back through J7pQ3nWt.</p>
-<p><code>0xV01D{…}</code></p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p>The handout ships the same checker as an x86-64 ELF (<code>choir</code>) and a PE (<code>choir.exe</code>). It reads one line on stdin and prints <code>Accepted</code> or <code>Rejected</code>. The task text says the flag is <code>0xV01D{...}</code> with exactly 79 case-sensitive characters inside, and both builds check the same answer.</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-last-choir-1.webp" alt="The Last Choir, handout" width="1600" height="948" loading="lazy"></p>
+<h2 id="what-the-checker-does"><a class="wu-anchor" href="#what-the-checker-does" aria-hidden="true">#</a>What the checker does</h2>
+<p><code>strings -t x</code> and a hexdump of <code>.rodata</code> show the 8-byte alphabet <code>J7pQ3nWt</code> at <code>0x2021</code>, and right after it a table of <code>79 * 2048 = 161792</code> bytes at <code>0x2040</code>, of which about 11% are nonzero. The PE carries a byte-identical copy of that table, so the Linux build is enough.</p>
+<p>The program maps each of the 79 characters through <code>strchr</code> on the alphabet, giving a code <code>0..7</code> per seat. It then runs a 79-step process on a stack of node records:</p>
+<ul>
+<li><p>A step picks a seat by index <code>(id * 11 + step * 7) mod (79 - step)</code> in the shrinking array, takes its code, and computes <code>t = (code + 0xa0 - id - step) mod 8</code>.</p>
+</li>
+<li><p>If <code>t &lt; 4</code> the node is a leaf with cue <code>b = t</code>. If <code>t &gt;= 4</code> the node is internal with <code>b = t - 4</code>, and it pushes two children: the first with <code>idL = (3*id + 5*b + step + depth) % 8</code>, the second (after the first child returns) with <code>idR = (3*b + id + c + row + n1) % 8</code>, where <code>c</code> is the first child&#39;s voice and <code>row + n1</code> is the seat row where the second subtree starts.</p>
+</li>
+<li><p>Every node ends with one lookup into row <code>lo</code> of the table. The hash index is</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">h = (step*73 + depth*91 + id*357 + b*491
+     + c*27 + y*41 + c*y*6) mod 2048</code></pre>
+      
+    </figure><p>where <code>c</code>, <code>y</code> are the two child voices and are zero for a leaf. <code>voice = T[lo][h]</code>. A zero lookup sets a failure flag and the run ends <code>Rejected</code>. A leaf must fit in depth 12.</p>
+</li>
+</ul>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-last-choir-2.webp" alt="The Last Choir, alphabet table" width="1600" height="948" loading="lazy"></p>
+<p>The accept branch at the end requires the failure flag clear, <code>rows == 79</code>, <code>steps == 79</code> and the root voice <code>== 0x13</code> (19). So the accepted input is a 79-node binary tree whose 79 table lookups are all nonzero and whose root voice is 19.</p>
+<h2 id="why-the-naive-search-fails"><a class="wu-anchor" href="#why-the-naive-search-fails" aria-hidden="true">#</a>Why the naive search fails</h2>
+<p>The tree is not given: the leaf/internal bit and <code>b</code> come from the input, so the input is exactly the tree description. Backtracking over the tree with the table as an <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> dies immediately. The table is 89% zeros, so a random valid tree has a 0.89^79 chance of never hitting a zero: a random walk over actual trees hits about 69 zero lookups out of 79. A first memoized solver that tried targets top-down against <code>(row, tree size, depth, step, id, target)</code> ran through millions of states without finishing, because the target must match exactly at every node.</p>
+<h2 id="the-invariant-that-makes-it-tractable"><a class="wu-anchor" href="#the-invariant-that-makes-it-tractable" aria-hidden="true">#</a>The invariant that makes it tractable</h2>
+<p>The node&#39;s pre-order step <code>a</code> is not free. Rows are allocated in post-order and steps in pre-order, and each node adds one to both, so for every node</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">a = lo + depth</code></pre>
+      
+    </figure><p>(verified against the gdb trace: at row 1, depth 2, step 3). That collapses the state from <code>(step, row, depth, ...)</code> to <code>(lo, n, depth, id)</code>.</p>
+<p>Instead of asking &quot;can this subtree produce target <code>t</code>&quot;, the solver computes the whole set at once:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">mask(lo, n, d, id) = bitmask of voices a subtree over rows [lo, lo+n-1] can emit</code></pre>
+      
+    </figure><p>For <code>n = 1</code> it checks the four leaf cues. For larger <code>n</code> it tries the four cues <code>b</code>, every odd split <code>n1 + n2 = n - 1</code>, every left voice <code>c</code> in the left mask, every right voice <code>y</code> in the right mask (the right id depends on <code>c</code>), looks up <code>T[hi][h]</code> and records the nonzero result. The whole DP is about 200k states and finishes in a second. The root mask has exactly one bit set, voice 19, which is also a strong sign the model matches the binary.</p>
+<p>Reconstruction walks the same choices to build the tree, then a pre-order pass turns each node into its seat code <code>(t + id + step) mod 8</code> at index <code>(id*11 + step*7) mod (79 - step)</code> in the shrinking seat array. Mapping the codes back through <code>J7pQ3nWt</code> gives the flag body.</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-last-choir-3.webp" alt="The Last Choir, hash formula" width="1600" height="948" loading="lazy"></p>
+<h2 id="result"><a class="wu-anchor" href="#result" aria-hidden="true">#</a>Result</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">0xV01D{…}</code></pre>
+      
+    </figure><p><code>./choir &lt; flag.txt</code> prints <code>Accepted</code>; changing one character prints <code>Rejected</code>.</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-last-choir-4.webp" alt="The Last Choir, first reject" width="1600" height="948" loading="lazy"></p>
+<h2 id="files"><a class="wu-anchor" href="#files" aria-hidden="true">#</a>Files</h2>
+<ul>
+<li><code>solve.py</code>: parses the alphabet and table out of <code>choir</code> (or <code>choir.exe</code>), runs the mask DP, reconstructs the tree and prints the flag.</li>
+<li><code>flag.txt</code>: the accepted line.</li>
+</ul>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-last-choir-5.webp" alt="The Last Choir, solver" width="1600" height="948" loading="lazy"></p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-last-choir-6.webp" alt="The Last Choir, accepted" width="1600" height="948" loading="lazy"></p>
 
@@ -155,6 +219,11 @@ Both x86-64 builds check the same answer. Choose one.</p>
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#what-the-checker-does">What the checker does</a></li>
+            <li><a href="#why-the-naive-search-fails">Why the naive search fails</a></li>
+            <li><a href="#the-invariant-that-makes-it-tractable">The invariant that makes it tractable</a></li>
+            <li><a href="#result">Result</a></li>
+            <li><a href="#files">Files</a></li>
             <li><a href="#screenshots">Screenshots</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>

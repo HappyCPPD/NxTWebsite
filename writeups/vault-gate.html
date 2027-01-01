@@ -68,34 +68,97 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:4">
+          <li><a class="stop" href="#first-look" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">First look</span></a></li>
+          <li><a class="stop" href="#running-it-tells-me-nothing" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Running it tells me nothing</span></a></li>
+          <li><a class="stop" href="#emulate-it-and-watch-the-stack" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Emulate it and watch the stack</span></a></li>
+          <li><a class="stop" href="#open-the-gate" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Open the gate</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>Vault Gate_checker 6.1MB, i386 stripped. 31400 mov and nothing else = movfuscator. reading that is a waste of a evening.</p>
-<p>first idea: count SIGILL under strace, one per loop pass, maybe the count leak how many digts matched. no, it mix /dev/urandom + getpid + gettimeofday + clock into delay loops, same input 2 times give different count. so no side chanel</p>
-<p>unicorn then. map the 3 LOAD seg, stub libc, pin entropy+pid+clock so it rerun identical.</p>
-<p>compare loop compare 8 constants one at a time and stop at first mismatch, decoded expected digit is written to stack by the mov at 0x80550b5 right before. so each run leak one more digit than i have.</p>
-<figure class="wu-code wu-code-output" data-lines="8">
+<p>The description says to find the PIN, open the gate: a checker binary guards an 8 digit PIN, and once you recover it you type it into your team&#39;s remote gate over <code>nc</code> to get a per-team flag. The gate rate limits attempts. The handout is a single file, <code>Vault Gate_checker</code>.</p>
+<h2 id="first-look"><a class="wu-anchor" href="#first-look" aria-hidden="true">#</a>First look</h2>
+<p><code>file</code> says 32 bit i386, dynamically linked, stripped, and the thing is 6.1 MB. That size for a PIN check is the tell. An instruction histogram settles it: about 31,400 <code>mov</code> and almost nothing else.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-vault-gate-1.webp" alt="Vault Gate, recon" width="1500" height="1000" loading="lazy"></p>
+<p>That is <a href="https://github.com/Battelle/movfuscator">movfuscator</a>: the whole program compiled down to <code>mov</code>, with a single <code>SIGILL</code>/<code>SIGSEGV</code> handler driving the loop. Reading it as assembly is pointless, and so is static Ghidra. The readable strings confirm the shape of it:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">9
+      <pre id="code-1"><code class="language-text">vault-gate&gt; PIN:
+vault-gate&gt; seal holds.
+vault-gate&gt; seal released. relay this PIN to the remote gate.
+/dev/urandom</code></pre>
+      
+    </figure><p>So it reads <code>/dev/urandom</code>, prints a prompt, reads my PIN, and prints one of two lines.</p>
+<h2 id="running-it-tells-me-nothing"><a class="wu-anchor" href="#running-it-tells-me-nothing" aria-hidden="true">#</a>Running it tells me nothing</h2>
+<p>Every PIN returns <code>seal holds.</code> in a few milliseconds. I counted <code>SIGILL</code>s under <code>strace</code> (one per loop pass) hoping the iteration count would leak how many digits matched, but the count jumps around run to run. The binary pulls 8 bytes from <code>/dev/urandom</code>, plus <code>getpid</code>, <code>gettimeofday</code> and <code>clock</code>, and feeds them into junk delay loops, so timing and instruction counts are poisoned on purpose. No side channel from the outside.</p>
+<h2 id="emulate-it-and-watch-the-stack"><a class="wu-anchor" href="#emulate-it-and-watch-the-stack" aria-hidden="true">#</a>Emulate it and watch the stack</h2>
+<p>The clean way through movfuscator is to run it and watch memory, since all the real state lives in data. I wrote a small Unicorn harness that maps the three <code>LOAD</code> segments, stubs the ten libc calls (<code>read</code> feeds my PIN on fd 0 and fixed bytes on the <code>/dev/urandom</code> fd), and steps the loop by catching the <code>SIGILL</code> at <code>0x8073811</code> and the fault handler at <code>0x80490b0</code>. With the entropy, pid and clock pinned it reproduces the native run exactly.</p>
+<p>Watching writes into the small stack frame after the prompt, the comparison loop is plain: eight 4 byte constants at <code>0x8075030</code> each decode to one expected digit, the loop compares them against my input one at a time, and it stops at the first mismatch. The decoded expected digit is written to the stack at eip <code>0x80550b5</code> right before the compare. So each run leaks exactly as many digits as I already have right, plus the next one. Feed back what I learn and the PIN falls out in 8 runs instead of 10^8 guesses.</p>
+<figure class="wu-code" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">from</span> emu <span class="hljs-keyword">import</span> *            <span class="hljs-comment"># Unicorn harness, see solve.py</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">pin = <span class="hljs-string">&#x27;&#x27;</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">while</span> <span class="hljs-built_in">len</span>(pin) &lt; <span class="hljs-number">8</span>:</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">    e = Emu(pin=(pin.ljust(<span class="hljs-number">8</span>, <span class="hljs-string">&#x27;0&#x27;</span>) + <span class="hljs-string">&#x27;\n&#x27;</span>).encode())</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc">    e.watch(<span class="hljs-number">0x861e150</span>, <span class="hljs-number">0x861e154</span>, UC_HOOK_MEM_WRITE, only_after=<span class="hljs-literal">True</span>)</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">    e.run()</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">    d = [x[<span class="hljs-number">5</span>] <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> e.log <span class="hljs-keyword">if</span> x[<span class="hljs-number">1</span>] == <span class="hljs-number">0x80550b5</span>]   <span class="hljs-comment"># expected digit at the compare</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">    pin = <span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-built_in">map</span>(<span class="hljs-built_in">str</span>, d))</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(pin)</span></span></code></pre>
+      
+    </figure><figure class="wu-code wu-code-output" data-lines="10">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">9
 93
 935
 9358
 93588
 935884
 9358849
-93588491 vault-gate&gt; PIN: vault-gate&gt; seal released. relay this PIN to the remote gate.</code></pre>
+93588491
+93588491 vault-gate&gt; seal released. relay this PIN to the remote gate.
+93588492 vault-gate&gt; seal holds.</code></pre>
       
-    </figure><p>8 runs, pin 93588491, typed in nc once, first try.</p>
-<p><code>0xV01D{…}</code></p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-vault-gate-1.webp" alt="Vault Gate, recon" width="1500" height="1000" loading="lazy"></p>
+    </figure><p>The last two lines are the <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button>: the recovered PIN run back through the unmodified binary prints <code>seal released</code>, and the off by one control prints <code>seal holds</code>.</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-vault-gate-2.webp" alt="Vault Gate, solver" width="1500" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-vault-gate-3.webp" alt="Vault Gate, gate flag" width="1500" height="1000" loading="lazy"></p>
+<p>PIN: <strong>93588491</strong>.</p>
+<h2 id="open-the-gate"><a class="wu-anchor" href="#open-the-gate" aria-hidden="true">#</a>Open the gate</h2>
+<p>Connect to the team instance and type the PIN once. It is accepted on the first try and the gate hands back the flag.</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">$ (sleep 1; printf '93588491\n'; sleep 3) | nc 5.63.19.105 40832
+== vault remote gate ==
+PIN: 0xV01D{…}</code></pre>
+      
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-vault-gate-3.webp" alt="Vault Gate, gate flag" width="1500" height="1000" loading="lazy"></p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">0xV01D{…}</code></pre>
+      
+    </figure><p>The flag is per team, so this one is tied to my instance. <code>solve.py</code> in this folder is self contained: it reads the shipped <code>Vault Gate_checker</code>, recovers the PIN, and runs the off by one control, in about 40 seconds.</p>
 
       </div>
 
@@ -140,7 +203,10 @@
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#first-look">First look</a></li>
+            <li><a href="#running-it-tells-me-nothing">Running it tells me nothing</a></li>
+            <li><a href="#emulate-it-and-watch-the-stack">Emulate it and watch the stack</a></li>
+            <li><a href="#open-the-gate">Open the gate</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

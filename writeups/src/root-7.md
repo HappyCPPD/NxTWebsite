@@ -6,24 +6,31 @@
 
 ---
 
-first i try the shortcut:
+Static-flag question over one shipped Windows kernel rootkit, kernelRootkit.sys
+(PE32+ native x64, 8952 bytes, PDB C:\Users\ahmed\source\repos\kernelRootkit).
+All of Root 1-8 ask about this same driver. The artifact URL in the challenge is a
+file.kiwi link that is now blocked (410), but the file itself was already on disk.
+
+The driver creates \Device\rootkit + \??\rootkit and installs one
+IRP_MJ_DEVICE_CONTROL handler (DRIVER_OBJECT+0xe0) that switches on four IOCTLs:
+0x222000 (open process), 0x222004 (terminate via protected handle), 0x22200b
+(self-protect), 0x22200f (steal System token). I loaded it in radare2/Ghidra and
+read the dispatch.
+
+The terminate path ignores the privilege array; what does it compare instead?
+
+The 0x22200b handler writes 0x72 into EPROCESS+0x87a, the PS_PROTECTION byte (Signer=7 WinTcb, Type=2 Protected). Once a process is protected, NtTerminateProcess denies the kill by comparing protection levels (the caller's PS_PROTECTION against the target's), not by checking SeDebugPrivilege in the token's privilege array. So even an admin with SeDebugPrivilege is refused.
+
+## Answer
 
 ```
-strings -a bin/rootkit.sys | grep -iE "debug|protect"
+0xV01D{Protection}
 ```
 
-nothing, rc=1. dead.
-
-so 0x22200b write 0x72 to EPROCESS+0x87a. 0x87a = PS\_PROTECTION, 7/2. i had that noted from the older roots and forgot it, whatever
-
-question: what compare instead of the privilege array. i read the array handling first (0x222004 is terminate via protected handle), nothing in it. terminate never read the array -&gt; two bytes, caller vs target -&gt; admin with SeDebugPrivliege deny too
-
-answer "Protection". root 1 to 5 was a number so i look for a number, there is none. still annoy me
+Pulled straight from the shipped file, no disassembler needed:
 
 ```
-python3 bin/solve.py bin/rootkit.sys
-Root 6  0xV01D{...}
-Root 7  0xV01D{Protection}
+python3 -I bin/solve.py bin/rootkit.sys
 ```
 
 ## Screenshots

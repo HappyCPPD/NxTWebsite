@@ -72,30 +72,87 @@
       
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>first i go lyrics. genius nothing anghami nothing lrclib nothing i try galbi guelbi galby also and Galbi Taaba have Ana guelbi t3ab / Chkoun li fikom 7ab so no and Velo have ana 9albi and fikom ay but two lines apart and i sit there matching the two lines for too long and after that i still think maybe it is Velo but no the line dont match so. line is Ana 9albi fikom ay ay btw, format song_name, 5 solves when i opened. II elgrandetoto III baby gang so samara, 9albi is galbi with 9 for qaf.</p>
-<p>thenirelised she have songs with no lyrics anywhere only the apple preview is there so audio. tracklist:</p>
-<figure class="wu-code wu-code-output" data-lines="9">
+<p>One lyric again, &quot;Ana 9albi fikom ay ay&quot;, and the format <code>0xV01D{song_name}</code>. No handout.</p>
+<p>Part II was an ElGrandeToto song and Part III was Baby Gang, so from the three artists in Part I that left Samara, the Tunisian rapper. In Arabic script the line is انا قلبي فيكم, &quot;my heart is with you all&quot;, where the 9 stands for ق.</p>
+<p>Searching the line did not work this time. Genius, Anghami and LRCLIB had nothing with &quot;9albi&quot; and &quot;fikom&quot; together, and the near misses I sent were rejected. Galbi Taaba has &quot;Ana guelbi t3ab / Chkoun li fikom 7ab&quot;, and Vélo has &quot;ana 9albi&quot; and &quot;fikom ay&quot; two lines apart. A lot of Samara&#39;s songs have no written lyrics on those sites, so the answer could be sitting in one of them.</p>
+<p>What those songs do have is a 30 second preview on Apple Music. I ran the previews through Whisper and looked for قلبي فيكم in the output. It turned up in Mani Kifhom (Demo), about 14 seconds in, and the Deezer preview, which is a different cut of the song, has the same line.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-0x4sh-part-4-1.webp" alt="0x4sh - Part IV, apple mani kifhom" width="1280" height="800" loading="lazy">
+<em>The single on Apple Music, with the preview the line comes from.</em></p>
+<p>I never found a page with the lyrics written out, so if the intended path was a lyrics site, this is not it. The flag leaves out the &quot;(Demo)&quot; from the title.</p>
+<p>The script goes through Samara&#39;s songs newest first and stops at the first preview with the line:</p>
+<figure class="wu-code is-collapsible" data-lines="39">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;0x4sh - Part IV: transcribe Samara&#x27;s previews, newest first, until one has the line.</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-string"></span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-string">needs ffmpeg and: pip install faster-whisper</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-keyword">import</span> json</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-keyword">import</span> re</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-keyword">import</span> subprocess</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-keyword">import</span> urllib.request</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-keyword">from</span> faster_whisper <span class="hljs-keyword">import</span> WhisperModel</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">LINE = <span class="hljs-string">&quot;قلبي فيكم&quot;</span>      <span class="hljs-comment"># &quot;9albi fikom&quot; from the clue</span></span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">SAMARA = <span class="hljs-number">1323201345</span>     <span class="hljs-comment"># Apple Music artist id</span></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">get</span>(<span class="hljs-params">url</span>):</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">    req = urllib.request.Request(url, headers={<span class="hljs-string">&quot;User-Agent&quot;</span>: <span class="hljs-string">&quot;Mozilla/5.0&quot;</span>})</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">    <span class="hljs-keyword">return</span> urllib.request.urlopen(req, timeout=<span class="hljs-number">30</span>).read()</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">url = <span class="hljs-string">f&quot;https://itunes.apple.com/lookup?id=<span class="hljs-subst">{SAMARA}</span>&amp;entity=song&amp;sort=recent&amp;limit=60&quot;</span></span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">songs = [s <span class="hljs-keyword">for</span> s <span class="hljs-keyword">in</span> json.loads(get(url))[<span class="hljs-string">&quot;results&quot;</span>] <span class="hljs-keyword">if</span> s.get(<span class="hljs-string">&quot;previewUrl&quot;</span>)]</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">model = WhisperModel(<span class="hljs-string">&quot;large-v3-turbo&quot;</span>, device=<span class="hljs-string">&quot;cpu&quot;</span>, compute_type=<span class="hljs-string">&quot;int8&quot;</span>, cpu_threads=<span class="hljs-number">5</span>)</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc"><span class="hljs-keyword">for</span> s <span class="hljs-keyword">in</span> songs:</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">    pcm = subprocess.run([<span class="hljs-string">&quot;ffmpeg&quot;</span>, <span class="hljs-string">&quot;-v&quot;</span>, <span class="hljs-string">&quot;error&quot;</span>, <span class="hljs-string">&quot;-i&quot;</span>, <span class="hljs-string">&quot;-&quot;</span>, <span class="hljs-string">&quot;-ac&quot;</span>, <span class="hljs-string">&quot;1&quot;</span>, <span class="hljs-string">&quot;-ar&quot;</span>, <span class="hljs-string">&quot;16000&quot;</span>, <span class="hljs-string">&quot;-f&quot;</span>, <span class="hljs-string">&quot;f32le&quot;</span>, <span class="hljs-string">&quot;-&quot;</span>],</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">                         <span class="hljs-built_in">input</span>=get(s[<span class="hljs-string">&quot;previewUrl&quot;</span>]), capture_output=<span class="hljs-literal">True</span>, check=<span class="hljs-literal">True</span>).stdout</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">    segs, _ = model.transcribe(np.frombuffer(pcm, np.float32), language=<span class="hljs-string">&quot;ar&quot;</span>, beam_size=<span class="hljs-number">5</span>, no_speech_threshold=<span class="hljs-literal">None</span>,</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">                               condition_on_previous_text=<span class="hljs-literal">False</span>, temperature=[<span class="hljs-number">0</span>, <span class="hljs-number">0.2</span>, <span class="hljs-number">0.4</span>])</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">    text = <span class="hljs-string">&quot; &quot;</span>.join(x.text.strip() <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> segs)</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">    hit = re.search(<span class="hljs-string">rf&quot;\S+ <span class="hljs-subst">{LINE}</span> \S+&quot;</span>, text)</span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;HIT &quot;</span> <span class="hljs-keyword">if</span> hit <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;no  &quot;</span>, s[<span class="hljs-string">&quot;artistName&quot;</span>], <span class="hljs-string">&quot;-&quot;</span>, s[<span class="hljs-string">&quot;trackName&quot;</span>], flush=<span class="hljs-literal">True</span>)</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">    <span class="hljs-keyword">if</span> hit:</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">        <span class="hljs-built_in">print</span>(hit.group())</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">        name = re.sub(<span class="hljs-string">r&quot;\s*\(.*?\)&quot;</span>, <span class="hljs-string">&quot;&quot;</span>, s[<span class="hljs-string">&quot;trackName&quot;</span>])</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">        <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;0xV01D{&quot;</span> + name.lower().replace(<span class="hljs-string">&quot; &quot;</span>, <span class="hljs-string">&quot;_&quot;</span>) + <span class="hljs-string">&quot;}&quot;</span>)</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">        <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc"><span class="hljs-keyword">else</span>:</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">    <span class="hljs-keyword">raise</span> SystemExit(<span class="hljs-string">&quot;no preview has that line&quot;</span>)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+27 lines" data-less="show less">+27 lines</button>
+    </figure><figure class="wu-code wu-code-output" data-lines="11">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">$ curl -s &quot;https://itunes.apple.com/lookup?id=1323201345&amp;entity=song&amp;sort=recent&amp;limit=60&quot; | jq -r '.results[] | select(.previewUrl) | .trackName'
-no m3lich
-Ghyabek
-Ya Hbiba
-La Camorra
-4 You
-Maktoub (Demo)
-Lili Wala Sbe7 (Demo)
-Mani Kifhom (Demo)</code></pre>
+      <pre id="code-2"><code class="language-text">$ python3 solve.py
+no   NVST &amp; Samara - no m3lich
+no   Samara - Ghyabek
+no   Blingos &amp; Samara - Ya Hbiba
+no   Melly &amp; Samara - La Camorra
+no   Samara - 4 You
+no   Samara - Maktoub (Demo)
+no   Samara - Lili Wala Sbe7 (Demo)
+HIT  Samara - Mani Kifhom (Demo)
+انا قلبي فيكم اياي
+0xV01D{…}</code></pre>
       
-    </figure><p>each preview ffmpeg 16k mono then whsper large-v3-turbo cpu language ar and grep the transcript for galbi fikom and it crawl and then it print HIT Mani Kifhom (Demo) at about second 14.</p>
-<p>i send mani_kifhom_demo first. no. then mani_kifhom and it take.</p>
-<p><code>0xV01D{…}</code></p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-0x4sh-part-4-1.webp" alt="0x4sh - Part IV, apple mani kifhom" width="1280" height="800" loading="lazy"></p>
-
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">0xV01D{…}</code></pre>
+      
+    </figure>
       </div>
 
       <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
@@ -139,7 +196,7 @@ Mani Kifhom (Demo)</code></pre>
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

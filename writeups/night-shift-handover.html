@@ -80,34 +80,81 @@ challenge; there is nothing else to download.</p>
       
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>text file with table. 00-25 a-z, 26-35 0-9, 36-41 {}_.!-. ack is 2 or 4 digit.</p>
-<p>i write script over every line with regex, read all ack -&gt; gibberishh. i think i read table wrong. read the top of note again, it say the UPDATES block at bottom is last word and only OPEN or PENDING count. ohh.</p>
-<figure class="wu-code wu-code-output" data-lines="2">
+<p>A night-shift handover note from Substation 7, opened on the desktop first: a
+plain text file with its own decoding table. Every logged item carries an ack
+code of two or four digits. Pair the digits, 00 to 25 is a to z, 26 to 35 is
+0 to 9, and 36 to 41 are <code>{}_.!-</code>.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-night-shift-handover-1.webp" alt="Night Shift Handover, editor" width="1500" height="1000" loading="lazy"></p>
+<p>The note spends a paragraph on how to read it: an item is only worth reading
+while it is still live, live meaning OPEN or PENDING at the end of the note, and
+the updates block at the bottom has the last word on any ack or status. So the
+first pass is exactly that. Apply the updates, keep the live rows, read their
+acks top to bottom.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-night-shift-handover-2.webp" alt="Night Shift Handover, ls" width="1600" height="948" loading="lazy"></p>
+<p>Three acks get corrected at 0510 (<code>#0403</code>, <code>#0421</code>, <code>#0433</code>) and <code>#0434</code> gets
+closed, so it drops out even though the log line says PENDING. Sixteen rows are
+still live at the end. Their acks concatenate to 62 digits, which is 31
+characters:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">live: 0402 0403 0407 0408 0411 0412 0416 0419 0420 0421 0422 0429 0430 0431 0432 0433
-stream: 26232114080336170400033819070438141504133800021018381413112437</code></pre>
-      
-    </figure><figure class="wu-code wu-code-output" data-lines="2">
-      <figcaption>
-        
-        <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
-      </figcaption>
-      <pre id="code-2"><code class="language-text">$ python3 solve.py
+      <pre id="code-1"><code class="language-text">$ python3 solve.py
+live: 0402 0403 0407 0408 0411 0412 0416 0419 0420 0421 0422 0429 0430 0431 0432 0433
+stream: 26232114080336170400033819070438141504133800021018381413112437
 0xvoid{…}</code></pre>
       
-    </figure><p>update: #0403 #0421 #0433 ack corrected at 0510, #0434 -&gt; CLOSED so drop even it say PENDNG in log. 16 left, 62 digit = 31 char.</p>
-<p>closed row also decode to 0xvoid{shift_handover_complete}. i think for a min this is it because &quot;complete&quot;, but the note say live. i dont submit.</p>
-<p>problem: table lower case so 0xvoid. i try 0xV01D{...} first because chall-info say that, board reject. lowercase work.</p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-night-shift-handover-1.webp" alt="Night Shift Handover, editor" width="1500" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-night-shift-handover-2.webp" alt="Night Shift Handover, ls" width="1600" height="948" loading="lazy"></p>
+    </figure><p>The all-acks reading, ignoring status, is the trap that proves filtering
+matters. It interleaves the live and closed rows and produces gibberish:</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-night-shift-handover-3.webp" alt="Night Shift Handover, table" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-night-shift-handover-4.webp" alt="Night Shift Handover, all acks" width="1600" height="948" loading="lazy"></p>
+<p>The postscript is a red herring. The day desk asking for the whole log does not
+change what the writer says the note is for, and the closed rows happen to
+decode to a second plausible-looking string, <code>0xvoid{shift_handover_complete}</code>.
+Only the live one is the flag.</p>
+<p>The table is lowercase only, so the decoded text reads <code>0xvoid</code>, and that
+lowercase string is the flag as set on the board. The card advertises
+<code>0xV01D{...}</code>, but this platform takes the author&#39;s literal string, and it
+rejected the capitalised version.</p>
+<figure class="wu-code is-collapsible" data-lines="29">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> re</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc">TABLE = <span class="hljs-string">&quot;abcdefghijklmnopqrstuvwxyz0123456789{}_.!-&quot;</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc">lines = <span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;Night Shift Handover.txt&quot;</span>).read().splitlines()</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">log = <span class="hljs-built_in">next</span>(i <span class="hljs-keyword">for</span> i, l <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(lines) <span class="hljs-keyword">if</span> l.strip() == <span class="hljs-string">&quot;LOG&quot;</span>)</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">upd = <span class="hljs-built_in">next</span>(i <span class="hljs-keyword">for</span> i, l <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(lines) <span class="hljs-keyword">if</span> l.startswith(<span class="hljs-string">&quot;UPDATES&quot;</span>))</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc">rows, status, ack = {}, {}, {}</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> lines[log + <span class="hljs-number">1</span>:upd]:</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    m = re.<span class="hljs-keyword">match</span>(<span class="hljs-string">r&quot;\[#(\d+)\]\s+(\S+)\s+.*?ack\s+(\S+)&quot;</span>, line)</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    <span class="hljs-keyword">if</span> m:</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">        rows[m.group(<span class="hljs-number">1</span>)] = <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">        status[m.group(<span class="hljs-number">1</span>)] = m.group(<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">        ack[m.group(<span class="hljs-number">1</span>)] = m.group(<span class="hljs-number">3</span>)</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"><span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> lines[upd + <span class="hljs-number">1</span>:]:</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">    m = re.<span class="hljs-keyword">match</span>(<span class="hljs-string">r&quot;\[#(\d+)\]\s+ack corrected to (\S+)&quot;</span>, line)</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">    <span class="hljs-keyword">if</span> m:</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">        ack[m.group(<span class="hljs-number">1</span>)] = m.group(<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">    m = re.<span class="hljs-keyword">match</span>(<span class="hljs-string">r&quot;\[#(\d+)\]\s+-&gt;\s+(\S+)&quot;</span>, line)</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    <span class="hljs-keyword">if</span> m:</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">        status[m.group(<span class="hljs-number">1</span>)] = m.group(<span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">stream = <span class="hljs-string">&quot;&quot;</span>.join(</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">    ack[n] <span class="hljs-keyword">for</span> n <span class="hljs-keyword">in</span> rows</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">    <span class="hljs-keyword">if</span> ack[n] != <span class="hljs-string">&quot;-&quot;</span> <span class="hljs-keyword">and</span> status[n] <span class="hljs-keyword">in</span> (<span class="hljs-string">&quot;OPEN&quot;</span>, <span class="hljs-string">&quot;PENDING&quot;</span>)</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">)</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;&quot;</span>.join(TABLE[<span class="hljs-built_in">int</span>(stream[i:i + <span class="hljs-number">2</span>])] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(stream), <span class="hljs-number">2</span>)))</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+17 lines" data-less="show less">+17 lines</button>
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-night-shift-handover-4.webp" alt="Night Shift Handover, all acks" width="1600" height="948" loading="lazy"></p>
+<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-night-shift-handover-5.webp" alt="Night Shift Handover, solve" width="1600" height="948" loading="lazy"></p>
 
       </div>

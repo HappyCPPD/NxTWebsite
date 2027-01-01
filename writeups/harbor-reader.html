@@ -69,26 +69,118 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#reading-the-app" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Reading the app</span></a></li>
+          <li><a class="stop" href="#getting-the-subscriber-id" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Getting the subscriber ID</span></a></li>
+          <li><a class="stop" href="#what-the-native-side-computes" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">What the native side computes</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>rss reader app. the UI show the subscriber as ...CORAL so the id is mask. ArticleActivity is export, it take a url from extra or harbor://open?url= and it turn javascript on, file access on, universal access from file url on, then addJavascriptInterface(new HarborBridge(this), &quot;Harbor&quot;) before loadUrl. so the bridge is for any page.</p>
-<p>Harbor.getConfig give cacheRoot. readCached do new File(new File(getCacheDir(), &quot;articles&quot;), name) and base64 it, no check. so i try readCached(&quot;../../databases/reader.db&quot;) from a http page, result is 0 base64 char, empty string. i confuse for a while. cache/articles not exist and linux need every component before it resolve the .. so the .. do nothing. stupid.</p>
-<p>then i look again the webview setting, allowUniversalAccessFromFileURLs is true. push exploit.html to /data/local/tmp and open harbor://open?url=file:///data/local/tmp/exploit.html. now the page xhr file:///data/user/0/com.harborlabs.reader/databases/reader.db, get 36864 bytes start with &quot;SQLite format 3&quot;, account table have HL-7731-CORAL. call Harbor.redeem(&quot;reader-plus&quot;, &quot;HL-7731-CORAL&quot;) and get the flag direct.</p>
-<figure class="wu-code wu-code-output" data-lines="1">
+<p>Harbor Reader is an RSS reader APK. The account has a Reader+ subscription and
+the UI shows the subscriber ID masked as <code>•••CORAL</code>. The description says the
+article WebView registers a JavaScript bridge before it knows which page will
+load, so any page opened in it gets the bridge. I need the unmasked subscriber
+ID, and then whatever the Reader+ entitlement returns for it.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-harbor-reader-1.webp" alt="Harbor Reader, feed masked" width="1080" height="1920" loading="lazy"></p>
+<h2 id="reading-the-app"><a class="wu-anchor" href="#reading-the-app" aria-hidden="true">#</a>Reading the app</h2>
+<p><code>ArticleActivity</code> is exported and takes a URL three ways: an <code>url</code> string extra,
+<code>harbor://open?url=...</code> via an <code>intent-filter</code>, or an <code>ACTION_SEND</code> text extra.
+It then enables JavaScript, <code>setAllowFileAccess(true)</code>,
+<code>setAllowFileAccessFromFileURLs(true)</code> and
+<code>setAllowUniversalAccessFromFileURLs(true)</code>, and calls
+<code>addJavascriptInterface(new HarborBridge(this), &quot;Harbor&quot;)</code> before <code>loadUrl</code>.</p>
+<p>The bridge has four methods. <code>getConfig(&quot;subscriber&quot;)</code> returns the same masked
+<code>•••CORAL</code> label as the feed, plus <code>cacheRoot</code> and <code>bridgeVersion</code>. <code>readCached</code>
+reads <code>new File(new File(getCacheDir(), &quot;articles&quot;), name)</code>, base64-encodes it
+and returns it, with no path check. <code>redeem(name, arg)</code> calls the native
+<code>ReaderNative.openSeal(name, arg)</code>. <code>report</code> just logs.</p>
+<p>So the shape is: any page in this WebView can call <code>Harbor</code>, and the subscriber
+ID lives in <code>reader.db</code>, which <code>readCached</code> can reach by walking out of the
+cache directory.</p>
+<h2 id="getting-the-subscriber-id"><a class="wu-anchor" href="#getting-the-subscriber-id" aria-hidden="true">#</a>Getting the subscriber ID</h2>
+<p>I first opened a page served from the host at <code>http://10.0.2.2:8000</code> with
+<code>harbor://open?url=...</code>. The bridge was there and
+<code>Harbor.readCached(&quot;../../databases/reader.db&quot;)</code> ran, but returned 0 base64
+chars: <code>/data/user/0/com.harborlabs.reader/cache/articles</code> does not exist, and
+Linux needs every directory in the path to exist before it resolves <code>..</code>. So
+the traversal failed on the missing <code>articles</code> directory.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-harbor-reader-2.webp" alt="Harbor Reader, bridge readcached empty" width="1080" height="1920" loading="lazy"></p>
+<p>The WebView&#39;s file access settings give the page another way to the same file.
+I pushed the page to <code>/data/local/tmp/exploit.html</code>, opened it with
+<code>harbor://open?url=file:///data/local/tmp/exploit.html</code>, and had it XHR
+<code>file:///data/user/0/com.harborlabs.reader/databases/reader.db</code>. Under the
+<code>file://</code> origin with universal access enabled the <code>arraybuffer</code> came back,
+36864 bytes starting with <code>SQLite format 3</code>, and the <code>account</code> table string
+<code>HL-7731-CORAL</code> was in it. The page then called
+<code>Harbor.redeem(&quot;reader-plus&quot;, &quot;HL-7731-CORAL&quot;)</code>, which returned the flag
+directly.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-harbor-reader-3.webp" alt="Harbor Reader, exploit page" width="1080" height="1920" loading="lazy"></p>
+<p>The page is saved as <code>exploit.html</code>. The reproduction on the emulator was:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">adb shell am start -a android.intent.action.VIEW -d &quot;harbor://open?url=file:///data/local/tmp/exploit.html&quot;</code></pre>
+      <pre id="code-1"><code class="language-text">adb install -r &quot;Harbor Reader.apk&quot;
+adb push exploit.html /data/local/tmp/exploit.html
+adb shell chmod 644 /data/local/tmp/exploit.html
+adb shell am start -a android.intent.action.VIEW \
+    -d &quot;harbor://open?url=file:///data/local/tmp/exploit.html&quot;</code></pre>
       
-    </figure><p><code>0xVO1D{…}</code></p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-harbor-reader-1.webp" alt="Harbor Reader, feed masked" width="1080" height="1920" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-harbor-reader-2.webp" alt="Harbor Reader, bridge readcached empty" width="1080" height="1920" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-harbor-reader-3.webp" alt="Harbor Reader, exploit page" width="1080" height="1920" loading="lazy"></p>
-
+    </figure><p>and logcat confirms the native call:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">I harbor.article: loading article file:///data/local/tmp/exploit.html
+D harbor.bridge: redeem reader-plus
+D harbor.seal: entitlement reader-plus opened for subscriber HL-...</code></pre>
+      
+    </figure><h2 id="what-the-native-side-computes"><a class="wu-anchor" href="#what-the-native-side-computes" aria-hidden="true">#</a>What the native side computes</h2>
+<p><code>openSeal</code> is small. It requires the entitlement name to be <code>reader-plus</code>
+(<code>strcmp</code> against the string at <code>.rodata</code> offset 0x637), then builds
+<code>subscriber + &quot;:harbor-entitlement-v4&quot;</code>, SHA-256s it, and generates a 37-byte
+result by XORing the constant at 0x6b0 with <code>SHA256(digest || counter)</code> blocks.
+It does not base64 the result; it returns those bytes as a UTF-8 string.</p>
+<p><code>solve.py</code> runs the shipped <code>lib/x86_64/libreader.so</code> from the APK unmodified
+under Unicorn, with stubs only for the JNI env and <code>__android_log_print</code>, and
+prints what <code>openSeal</code> returns:</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">$ python3 solve.py
+[harbor.seal] entitlement %s opened for subscriber %.3s...
+0xVO1D{…}</code></pre>
+      
+    </figure><p>The control with a different entitlement name is rejected by the same code:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">$ python3 solve.py reader-minus HL-7731-CORAL
+[harbor.seal] no sealed payload for entitlement %s</code></pre>
+      
+    </figure><p>Flag:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">0xVO1D{…}</code></pre>
+      
+    </figure>
       </div>
 
       <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
@@ -132,7 +224,9 @@
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#reading-the-app">Reading the app</a></li>
+            <li><a href="#getting-the-subscriber-id">Getting the subscriber ID</a></li>
+            <li><a href="#what-the-native-side-computes">What the native side computes</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

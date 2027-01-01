@@ -68,29 +68,516 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#reconstructing-the-pieces" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Reconstructing the pieces</span></a></li>
+          <li><a class="stop" href="#the-cameras" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The cameras</span></a></li>
+          <li><a class="stop" href="#solve" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Solve</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>pcap -&gt; HONK frames (magic, type, len2). rc4 is tweaked 2 place (+0x48, drop 0x300) so normal rc4 give garbage, ofc i try it first. key = const16+nonce+type. const16 come out &quot;untitled_goose_k&quot;. type4 = a goose joke.</p>
-<p>the 16 byte block is the file key half. vm: 561 byte bytecode, 8 reg, 256 buffer. i use ghidra on the dispatcher, rebuild 12 round fwd/inv, check with vm output. K0 = 8e56330b57a59947416eb403429b9141.</p>
-<p>here i lose 1 hour. feed the block back to vm, because i am sure vm is involution like xor. it print 47d597242d87cced3371d28c005802eb and recipe (786 byte) is:</p>
+<p>Crumb &amp; Sons lost its recipe files overnight. We get the sample from the till (<code>honk.exe</code>), the SPAN capture from the night (<code>pond_traffic.pcap</code>) and the four encrypted files in <code>pond/</code>. The README is explicit that the geese lie: the real flag is the sealed final step in the recipe, and anything else shaped like a flag is bait from the actor.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-honklocker-1.webp" alt="HonkLocker, recon" width="1600" height="948" loading="lazy"></p>
+<h2 id="reconstructing-the-pieces"><a class="wu-anchor" href="#reconstructing-the-pieces" aria-hidden="true">#</a>Reconstructing the pieces</h2>
+<p>The capture holds one short TCP conversation to <code>203.0.113.66:4665</code>. Its payloads are framed <code>HONK + type(1) + len(2 LE) + payload</code>, and the four types are the whole scheme: an 8-byte nonce, 561 bytes of bytecode, a 16-byte block, and a 73-byte reply.</p>
+<p>The encryption on top is RC4, but not the stock one. The S-box starts from a 256-byte seed in <code>.rdata</code> instead of the identity, the KSA step adds <code>0x48</code> on top of <code>S[i] + key[i % 25]</code>, and the first <code>0x300</code> keystream bytes are thrown away. The 25-byte key is <code>const16 + nonce + type</code>, where <code>const16</code> is assembled from two 16-byte tables in the binary (it comes out as <code>untitled_goose_k</code>). With that, type 4 decrypts to:</p>
 <figure class="wu-code wu-code-output" data-lines="1">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">b'\x01\xba\xab7\x00\x0b\x02k\xdd\x9a\x87\x06\xf7\xdclwtX\x846\xce,E\x0c_o\x80\xc9\xb8\xb8\x1aq\xa5-\xa1\x02\xb1-\xebQ\xda\x97*\xa47\xa4\xf1\x1e\xc8\xa0~...'</code></pre>
+      <pre id="code-1"><code class="language-text">[Mother Goose] Good goose. Egg received. Take the bread. Trust no farmer.</code></pre>
       
-    </figure><p>supposed to be english text of a recipe. no.</p>
-<p>then file cipher chacha-ish 7 double round, key K0||~rev(K0). 4 file decrypt. recipe say cam3 gary, diff frames, word W7XKM4HP. scrypt salt kevin (N 32768). xor 53 byte. flag.</p>
-<p><code>0xV01D{…}</code></p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-honklocker-1.webp" alt="HonkLocker, recon" width="1600" height="948" loading="lazy"></p>
+    </figure><p>The type 3 block is the interesting one. The bytecode in the type 2 frame is a VM program: 8 32-bit registers, a 256-byte buffer, and an encrypted byte stream where each byte is <code>raw[k] ^ (k * 0x1d + 0x48)</code> and each register operand index is <code>(raw[k] ^ (k * 5)) &amp; 7</code>. Ghidra&#39;s decompile of the dispatcher at <code>FUN_140001ff0</code> shows the same constants, which is what confirmed the decoder:</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-honklocker-2.webp" alt="HonkLocker, ghidra vm" width="1600" height="1150" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-honklocker-3.webp" alt="HonkLocker, stuck" width="1600" height="948" loading="lazy"></p>
+<p>Reading the loop shows the program computes a 12-round byte cipher on the 16-byte input: per byte an XOR with an LCG byte, an XOR with a rolling <code>b16</code> accumulator, an S-box lookup using 256 bytes lifted from the bytecode itself, a rotate whose direction flips on opcode <code>0x20</code>, in-place addition of the previous byte, and a shuffle <code>a[i] = old[(5*i + 3) &amp; 15]</code>. I rebuilt that as forward and inverse functions and checked them against the VM itself on a test vector, then ran the inverse on the type 3 block to get the file key half:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">type 3 block     : f367fe4cf2d0d27d57e99eb828f58a8a
+K0 = VM^-1(blk)  : 8e56330b57a59947416eb403429b9141</code></pre>
+      
+    </figure><p>The <code>.honk</code> files have their own container: <code>HONK + u32 plaintext_size + 12-byte nonce + ciphertext</code>. The stream is ChaCha-like, 7 double rounds over a 16-word state with <code>HONKhonkHONKhonk</code> as the constants, word 12 as the counter and words 13-15 as the nonce, with the initial state added back at the end. The key is 32 bytes: <code>K0</code> followed by the complement of <code>K0</code> reversed. That decrypts all four files.</p>
+<h2 id="the-cameras"><a class="wu-anchor" href="#the-cameras" aria-hidden="true">#</a>The cameras</h2>
+<p>My first move on the key block was to feed it back through the VM, assuming the program was its own inverse. It is not, and the recipe came out as noise:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">block in   : f367fe4cf2d0d27d57e99eb828f58a8a
+ran vm on it: 47d597242d87cced3371d28c005802eb
+recipe bytes: 786
+b'\x01\xba\xab7\x00\x0b\x02k\xdd\x9a\x87\x06\xf7\xdclwtX\x846\xce,E\x0c_o\x80\xc9\xb8\xb8\x1aq\xa5-\xa1\x02\xb1-\xebQ\xda\x97*\xa47\xa4\xf1\x1e\xc8\xa0~\xd8\x08\x9bX\xb9\x01Y\xaey\rC\xe4\xceP\x99\x9a...</code></pre>
+      
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-honklocker-3.webp" alt="HonkLocker, stuck" width="1600" height="948" loading="lazy"></p>
+<p>The recipe itself says the 8-character word for the sealed step is with Gary on camera 3, and that he only exists when he moves. The GIF is 120 frames of noise. Comparing consecutive frames shows the same noise field shifted exactly 5 pixels right each frame, plus a fixed set of pixels, 36225 of them, that differ at every transition. That difference mask is the goose: blurred, it is nine pixels short of a clean font but it reads as two rows of four glyphs.</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-honklocker-4.webp" alt="HonkLocker, solve" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-honklocker-5.webp" alt="HonkLocker, cam3 mask" width="1400" height="800" loading="lazy"></p>
+<p>Templating the eight cells against DejaVu Sans Bold gives <code>W7XK</code> over <code>M4HP</code> with no real contest, so the word is <code>W7XKM4HP</code>. The recipe gives the other half: <code>scrypt(word, salt=&quot;kevin&quot;, N=32768, r=8, p=1)</code> as a keystream over the 53-byte sealed blob. XOR gives the flag, and re-encrypting it with the same keystream returns the blob byte for byte.</p>
+<h2 id="solve"><a class="wu-anchor" href="#solve" aria-hidden="true">#</a>Solve</h2>
+<p><code>solve.py</code> does the whole chain from the shipped files: reads the PE tables, parses the pcap, runs and inverts the VM, decrypts <code>pond/</code>, builds the camera mask and matches the glyphs, then runs scrypt.</p>
+<figure class="wu-code is-collapsible" data-lines="400">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> glob</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">import</span> hashlib</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">import</span> os</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">import</span> struct</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">import</span> sys</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-keyword">import</span> pefile</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-keyword">from</span> PIL <span class="hljs-keyword">import</span> Image, ImageDraw, ImageFont</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-keyword">from</span> scipy <span class="hljs-keyword">import</span> ndimage</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">HERE = os.path.dirname(os.path.abspath(__file__))</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">SAMPLES = os.path.join(HERE, <span class="hljs-string">&quot;honk.exe&quot;</span>)</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">PCAP = os.path.join(HERE, <span class="hljs-string">&quot;pond_traffic.pcap&quot;</span>)</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">POND = os.path.join(HERE, <span class="hljs-string">&quot;pond&quot;</span>)</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">OUT = os.path.join(HERE, <span class="hljs-string">&quot;decrypted&quot;</span>)</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">MASK32 = <span class="hljs-number">0xFFFFFFFF</span></span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">pe_image</span>(<span class="hljs-params">path</span>):</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">    <span class="hljs-keyword">return</span> pefile.PE(path).get_memory_mapped_image()</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">transport_constants</span>(<span class="hljs-params">img</span>):</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    base = <span class="hljs-number">0x140000000</span></span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">    at = <span class="hljs-keyword">lambda</span> va, n: img[va - base:va - base + n]</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">    tab = at(<span class="hljs-number">0x140010380</span>, <span class="hljs-number">16</span>)</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">    xor = at(<span class="hljs-number">0x140010390</span>, <span class="hljs-number">16</span>)</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">    const16 = <span class="hljs-built_in">bytes</span>(((<span class="hljs-number">0xA5</span> + tab[i]) &amp; <span class="hljs-number">0xFF</span>) ^ xor[i] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>))</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">    s_init = at(<span class="hljs-number">0x1400103A0</span>, <span class="hljs-number">256</span>)</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">    <span class="hljs-keyword">return</span> const16, s_init</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">rc4_seeded</span>(<span class="hljs-params">payload, nonce8, mtype, const16, s_init</span>):</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">    S = <span class="hljs-built_in">list</span>(s_init)</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">    key = const16 + nonce8 + <span class="hljs-built_in">bytes</span>([mtype])</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> <span class="hljs-built_in">len</span>(key) == <span class="hljs-number">25</span></span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">    j = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">256</span>):</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">        c = S[i]</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">        j = (j + c + key[i % <span class="hljs-number">0x19</span>] + <span class="hljs-number">0x48</span>) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">        S[i], S[j] = S[j], c</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">    out = <span class="hljs-built_in">bytearray</span>()</span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">    j = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">    <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0x300</span> + <span class="hljs-built_in">len</span>(payload)):</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc">        i = (k + <span class="hljs-number">1</span>) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc">        c = S[i]</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">        j = (j + c) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">        S[i], S[j] = S[j], c</span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">        <span class="hljs-keyword">if</span> k &gt;= <span class="hljs-number">0x300</span>:</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">            out.append(payload[k - <span class="hljs-number">0x300</span>] ^ S[(c + S[i]) &amp; <span class="hljs-number">0xFF</span>])</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(out)</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">pcap_frames</span>(<span class="hljs-params">path</span>):</span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">    raw = <span class="hljs-built_in">open</span>(path, <span class="hljs-string">&quot;rb&quot;</span>).read()</span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc">    magic = struct.unpack(<span class="hljs-string">&quot;&lt;I&quot;</span>, raw[:<span class="hljs-number">4</span>])[<span class="hljs-number">0</span>]</span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> magic <span class="hljs-keyword">in</span> (<span class="hljs-number">0xA1B2C3D4</span>, <span class="hljs-number">0xD4C3B2A1</span>)</span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc">    endian = <span class="hljs-string">&quot;&lt;&quot;</span> <span class="hljs-keyword">if</span> magic == <span class="hljs-number">0xA1B2C3D4</span> <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;&gt;&quot;</span></span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc">    off = <span class="hljs-number">24</span></span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc">    frames = []</span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc">    <span class="hljs-keyword">while</span> off + <span class="hljs-number">16</span> &lt;= <span class="hljs-built_in">len</span>(raw):</span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc">        ts, tus, incl, orig = struct.unpack(endian + <span class="hljs-string">&quot;IIII&quot;</span>, raw[off:off + <span class="hljs-number">16</span>])</span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc">        off += <span class="hljs-number">16</span></span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc">        pkt = raw[off:off + incl]</span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc">        off += incl</span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(pkt) &lt; <span class="hljs-number">14</span> <span class="hljs-keyword">or</span> pkt[<span class="hljs-number">12</span>:<span class="hljs-number">14</span>] != <span class="hljs-string">b&quot;\x08\x00&quot;</span>:</span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc">            <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc">        ip = pkt[<span class="hljs-number">14</span>:]</span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(ip) &lt; <span class="hljs-number">20</span> <span class="hljs-keyword">or</span> ip[<span class="hljs-number">9</span>] != <span class="hljs-number">6</span>:</span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc">            <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc">        ihl = (ip[<span class="hljs-number">0</span>] &amp; <span class="hljs-number">0x0F</span>) * <span class="hljs-number">4</span></span></span>
+<span class="wu-line" data-line="70"><span class="wu-ln">70</span><span class="wu-lc">        tcp = ip[ihl:]</span></span>
+<span class="wu-line" data-line="71"><span class="wu-ln">71</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(tcp) &lt; <span class="hljs-number">20</span>:</span></span>
+<span class="wu-line" data-line="72"><span class="wu-ln">72</span><span class="wu-lc">            <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="73"><span class="wu-ln">73</span><span class="wu-lc">        doff = ((tcp[<span class="hljs-number">12</span>] &gt;&gt; <span class="hljs-number">4</span>) &amp; <span class="hljs-number">0x0F</span>) * <span class="hljs-number">4</span></span></span>
+<span class="wu-line" data-line="74"><span class="wu-ln">74</span><span class="wu-lc">        payload = tcp[doff:]</span></span>
+<span class="wu-line" data-line="75"><span class="wu-ln">75</span><span class="wu-lc">        i = payload.find(<span class="hljs-string">b&quot;HONK&quot;</span>)</span></span>
+<span class="wu-line" data-line="76"><span class="wu-ln">76</span><span class="wu-lc">        <span class="hljs-keyword">while</span> i != -<span class="hljs-number">1</span>:</span></span>
+<span class="wu-line" data-line="77"><span class="wu-ln">77</span><span class="wu-lc">            <span class="hljs-keyword">if</span> i + <span class="hljs-number">7</span> &lt;= <span class="hljs-built_in">len</span>(payload):</span></span>
+<span class="wu-line" data-line="78"><span class="wu-ln">78</span><span class="wu-lc">                mtype = payload[i + <span class="hljs-number">4</span>]</span></span>
+<span class="wu-line" data-line="79"><span class="wu-ln">79</span><span class="wu-lc">                ln = struct.unpack(<span class="hljs-string">&quot;&lt;H&quot;</span>, payload[i + <span class="hljs-number">5</span>:i + <span class="hljs-number">7</span>])[<span class="hljs-number">0</span>]</span></span>
+<span class="wu-line" data-line="80"><span class="wu-ln">80</span><span class="wu-lc">                <span class="hljs-keyword">if</span> i + <span class="hljs-number">7</span> + ln &lt;= <span class="hljs-built_in">len</span>(payload):</span></span>
+<span class="wu-line" data-line="81"><span class="wu-ln">81</span><span class="wu-lc">                    frames.append((mtype, payload[i + <span class="hljs-number">7</span>:i + <span class="hljs-number">7</span> + ln]))</span></span>
+<span class="wu-line" data-line="82"><span class="wu-ln">82</span><span class="wu-lc">            i = payload.find(<span class="hljs-string">b&quot;HONK&quot;</span>, i + <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="83"><span class="wu-ln">83</span><span class="wu-lc">    <span class="hljs-keyword">return</span> frames</span></span>
+<span class="wu-line" data-line="84"><span class="wu-ln">84</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="85"><span class="wu-ln">85</span><span class="wu-lc"><span class="hljs-keyword">class</span> <span class="hljs-title class_">HonkVM</span>:</span></span>
+<span class="wu-line" data-line="86"><span class="wu-ln">86</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, bc</span>):</span></span>
+<span class="wu-line" data-line="87"><span class="wu-ln">87</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.bc = bc</span></span>
+<span class="wu-line" data-line="88"><span class="wu-ln">88</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.n = <span class="hljs-built_in">len</span>(bc)</span></span>
+<span class="wu-line" data-line="89"><span class="wu-ln">89</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="90"><span class="wu-ln">90</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">dec</span>(<span class="hljs-params">self, k</span>):</span></span>
+<span class="wu-line" data-line="91"><span class="wu-ln">91</span><span class="wu-lc">        <span class="hljs-keyword">if</span> k &gt;= <span class="hljs-variable language_">self</span>.n:</span></span>
+<span class="wu-line" data-line="92"><span class="wu-ln">92</span><span class="wu-lc">            <span class="hljs-keyword">return</span> <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="93"><span class="wu-ln">93</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.bc[k] ^ ((k * <span class="hljs-number">0x1D</span> + <span class="hljs-number">0x48</span>) &amp; <span class="hljs-number">0xFF</span>)</span></span>
+<span class="wu-line" data-line="94"><span class="wu-ln">94</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="95"><span class="wu-ln">95</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">ridx</span>(<span class="hljs-params">self, k</span>):</span></span>
+<span class="wu-line" data-line="96"><span class="wu-ln">96</span><span class="wu-lc">        <span class="hljs-keyword">if</span> k &gt;= <span class="hljs-variable language_">self</span>.n:</span></span>
+<span class="wu-line" data-line="97"><span class="wu-ln">97</span><span class="wu-lc">            <span class="hljs-keyword">return</span> <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="98"><span class="wu-ln">98</span><span class="wu-lc">        <span class="hljs-keyword">return</span> (<span class="hljs-variable language_">self</span>.bc[k] ^ ((k * <span class="hljs-number">5</span>) &amp; <span class="hljs-number">0xFF</span>)) &amp; <span class="hljs-number">7</span></span></span>
+<span class="wu-line" data-line="99"><span class="wu-ln">99</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="100"><span class="wu-ln">100</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">dec16</span>(<span class="hljs-params">self, k</span>):</span></span>
+<span class="wu-line" data-line="101"><span class="wu-ln">101</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.dec(k) | (<span class="hljs-variable language_">self</span>.dec(k + <span class="hljs-number">1</span>) &lt;&lt; <span class="hljs-number">8</span>)</span></span>
+<span class="wu-line" data-line="102"><span class="wu-ln">102</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="103"><span class="wu-ln">103</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">run</span>(<span class="hljs-params">self, p1</span>):</span></span>
+<span class="wu-line" data-line="104"><span class="wu-ln">104</span><span class="wu-lc">        reg = [<span class="hljs-number">0</span>] * <span class="hljs-number">8</span></span></span>
+<span class="wu-line" data-line="105"><span class="wu-ln">105</span><span class="wu-lc">        b16 = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="106"><span class="wu-ln">106</span><span class="wu-lc">        flag = <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="107"><span class="wu-ln">107</span><span class="wu-lc">        b3 = <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="108"><span class="wu-ln">108</span><span class="wu-lc">        p = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="109"><span class="wu-ln">109</span><span class="wu-lc">        events = []</span></span>
+<span class="wu-line" data-line="110"><span class="wu-ln">110</span><span class="wu-lc">        <span class="hljs-keyword">while</span> <span class="hljs-literal">True</span>:</span></span>
+<span class="wu-line" data-line="111"><span class="wu-ln">111</span><span class="wu-lc">            op = <span class="hljs-variable language_">self</span>.dec(p)</span></span>
+<span class="wu-line" data-line="112"><span class="wu-ln">112</span><span class="wu-lc">            <span class="hljs-keyword">if</span> op == <span class="hljs-number">0x16</span>:</span></span>
+<span class="wu-line" data-line="113"><span class="wu-ln">113</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] = p1[reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">2</span>)] &amp; <span class="hljs-number">0xFF</span>]</span></span>
+<span class="wu-line" data-line="114"><span class="wu-ln">114</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="115"><span class="wu-ln">115</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x20</span>:</span></span>
+<span class="wu-line" data-line="116"><span class="wu-ln">116</span><span class="wu-lc">                b3 = <span class="hljs-keyword">not</span> b3</span></span>
+<span class="wu-line" data-line="117"><span class="wu-ln">117</span><span class="wu-lc">                np_ = p + <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="118"><span class="wu-ln">118</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x2A</span>:</span></span>
+<span class="wu-line" data-line="119"><span class="wu-ln">119</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] = (reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] * reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">2</span>)]) &amp; MASK32</span></span>
+<span class="wu-line" data-line="120"><span class="wu-ln">120</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="121"><span class="wu-ln">121</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x43</span>:</span></span>
+<span class="wu-line" data-line="122"><span class="wu-ln">122</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] = <span class="hljs-variable language_">self</span>.dec(p + <span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="123"><span class="wu-ln">123</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="124"><span class="wu-ln">124</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x49</span>:</span></span>
+<span class="wu-line" data-line="125"><span class="wu-ln">125</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] = <span class="hljs-variable language_">self</span>.dec(p + <span class="hljs-number">2</span>) | <span class="hljs-variable language_">self</span>.dec(p + <span class="hljs-number">3</span>) &lt;&lt; <span class="hljs-number">8</span> | \</span></span>
+<span class="wu-line" data-line="126"><span class="wu-ln">126</span><span class="wu-lc">                    <span class="hljs-variable language_">self</span>.dec(p + <span class="hljs-number">4</span>) &lt;&lt; <span class="hljs-number">16</span> | <span class="hljs-variable language_">self</span>.dec(p + <span class="hljs-number">5</span>) &lt;&lt; <span class="hljs-number">24</span></span></span>
+<span class="wu-line" data-line="127"><span class="wu-ln">127</span><span class="wu-lc">                np_ = p + <span class="hljs-number">6</span></span></span>
+<span class="wu-line" data-line="128"><span class="wu-ln">128</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x51</span>:</span></span>
+<span class="wu-line" data-line="129"><span class="wu-ln">129</span><span class="wu-lc">                flag = (reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] == <span class="hljs-variable language_">self</span>.dec(p + <span class="hljs-number">2</span>))</span></span>
+<span class="wu-line" data-line="130"><span class="wu-ln">130</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="131"><span class="wu-ln">131</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x57</span>:</span></span>
+<span class="wu-line" data-line="132"><span class="wu-ln">132</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span> <span class="hljs-keyword">if</span> flag <span class="hljs-keyword">else</span> <span class="hljs-variable language_">self</span>.dec16(p + <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="133"><span class="wu-ln">133</span><span class="wu-lc">                flag = <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="134"><span class="wu-ln">134</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x5D</span>:</span></span>
+<span class="wu-line" data-line="135"><span class="wu-ln">135</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] &amp;= <span class="hljs-variable language_">self</span>.dec(p + <span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="136"><span class="wu-ln">136</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="137"><span class="wu-ln">137</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x78</span>:</span></span>
+<span class="wu-line" data-line="138"><span class="wu-ln">138</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] = (reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] + reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">2</span>)]) &amp; MASK32</span></span>
+<span class="wu-line" data-line="139"><span class="wu-ln">139</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="140"><span class="wu-ln">140</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x7E</span>:</span></span>
+<span class="wu-line" data-line="141"><span class="wu-ln">141</span><span class="wu-lc">                i = reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">2</span>)]</span></span>
+<span class="wu-line" data-line="142"><span class="wu-ln">142</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] = <span class="hljs-variable language_">self</span>.dec(i) <span class="hljs-keyword">if</span> i &lt; <span class="hljs-variable language_">self</span>.n <span class="hljs-keyword">else</span> <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="143"><span class="wu-ln">143</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="144"><span class="wu-ln">144</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x85</span>:</span></span>
+<span class="wu-line" data-line="145"><span class="wu-ln">145</span><span class="wu-lc">                cnt = (<span class="hljs-number">8</span> - reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">2</span>)]) <span class="hljs-keyword">if</span> b3 <span class="hljs-keyword">else</span> reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">2</span>)]</span></span>
+<span class="wu-line" data-line="146"><span class="wu-ln">146</span><span class="wu-lc">                r = reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="147"><span class="wu-ln">147</span><span class="wu-lc">                c = cnt &amp; <span class="hljs-number">7</span></span></span>
+<span class="wu-line" data-line="148"><span class="wu-ln">148</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] = ((r &lt;&lt; c) | (r &gt;&gt; ((<span class="hljs-number">8</span> - c) &amp; <span class="hljs-number">0x1F</span>))) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="149"><span class="wu-ln">149</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="150"><span class="wu-ln">150</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x8A</span>:</span></span>
+<span class="wu-line" data-line="151"><span class="wu-ln">151</span><span class="wu-lc">                events.append(<span class="hljs-built_in">dict</span>(i=reg[<span class="hljs-number">0</span>], r4=reg[<span class="hljs-number">4</span>], b3=b3,</span></span>
+<span class="wu-line" data-line="152"><span class="wu-ln">152</span><span class="wu-lc">                                   k=reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">2</span>)], b16=b16, p=p))</span></span>
+<span class="wu-line" data-line="153"><span class="wu-ln">153</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] ^= reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">2</span>)] ^ b16</span></span>
+<span class="wu-line" data-line="154"><span class="wu-ln">154</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="155"><span class="wu-ln">155</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0xCB</span>:</span></span>
+<span class="wu-line" data-line="156"><span class="wu-ln">156</span><span class="wu-lc">                np_ = <span class="hljs-variable language_">self</span>.dec16(p + <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="157"><span class="wu-ln">157</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0xCD</span>:</span></span>
+<span class="wu-line" data-line="158"><span class="wu-ln">158</span><span class="wu-lc">                p1[reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] &amp; <span class="hljs-number">0xFF</span>] = reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">2</span>)] &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="159"><span class="wu-ln">159</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="160"><span class="wu-ln">160</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0xD1</span>:</span></span>
+<span class="wu-line" data-line="161"><span class="wu-ln">161</span><span class="wu-lc">                b16 = (b16 * <span class="hljs-number">3</span> + <span class="hljs-variable language_">self</span>.dec(p + <span class="hljs-number">1</span>)) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="162"><span class="wu-ln">162</span><span class="wu-lc">                np_ = p + <span class="hljs-number">2</span> + <span class="hljs-variable language_">self</span>.dec(p + <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="163"><span class="wu-ln">163</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0xDC</span>:</span></span>
+<span class="wu-line" data-line="164"><span class="wu-ln">164</span><span class="wu-lc">                <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(p1[:<span class="hljs-number">16</span>]), events</span></span>
+<span class="wu-line" data-line="165"><span class="wu-ln">165</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0xDE</span>:</span></span>
+<span class="wu-line" data-line="166"><span class="wu-ln">166</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] &gt;&gt;= (<span class="hljs-variable language_">self</span>.dec(p + <span class="hljs-number">2</span>) &amp; <span class="hljs-number">0x1F</span>)</span></span>
+<span class="wu-line" data-line="167"><span class="wu-ln">167</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="168"><span class="wu-ln">168</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0xF2</span>:</span></span>
+<span class="wu-line" data-line="169"><span class="wu-ln">169</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] = reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">2</span>)]</span></span>
+<span class="wu-line" data-line="170"><span class="wu-ln">170</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="171"><span class="wu-ln">171</span><span class="wu-lc">            <span class="hljs-keyword">elif</span> op == <span class="hljs-number">0x9C</span>:</span></span>
+<span class="wu-line" data-line="172"><span class="wu-ln">172</span><span class="wu-lc">                reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] = (reg[<span class="hljs-variable language_">self</span>.ridx(p + <span class="hljs-number">1</span>)] + <span class="hljs-variable language_">self</span>.dec(p + <span class="hljs-number">2</span>)) &amp; MASK32</span></span>
+<span class="wu-line" data-line="173"><span class="wu-ln">173</span><span class="wu-lc">                np_ = p + <span class="hljs-number">3</span></span></span>
+<span class="wu-line" data-line="174"><span class="wu-ln">174</span><span class="wu-lc">            <span class="hljs-keyword">else</span>:</span></span>
+<span class="wu-line" data-line="175"><span class="wu-ln">175</span><span class="wu-lc">                <span class="hljs-keyword">raise</span> ValueError(<span class="hljs-string">&quot;bad op at %d: %#x&quot;</span> % (p, op))</span></span>
+<span class="wu-line" data-line="176"><span class="wu-ln">176</span><span class="wu-lc">            p = np_</span></span>
+<span class="wu-line" data-line="177"><span class="wu-ln">177</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="178"><span class="wu-ln">178</span><span class="wu-lc"><span class="hljs-keyword">class</span> <span class="hljs-title class_">HonkCipher</span>:</span></span>
+<span class="wu-line" data-line="179"><span class="wu-ln">179</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, vm</span>):</span></span>
+<span class="wu-line" data-line="180"><span class="wu-ln">180</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.sbox = [vm.dec(<span class="hljs-number">0x130</span> + x) <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">256</span>)]</span></span>
+<span class="wu-line" data-line="181"><span class="wu-ln">181</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.inv_sbox = [<span class="hljs-number">0</span>] * <span class="hljs-number">256</span></span></span>
+<span class="wu-line" data-line="182"><span class="wu-ln">182</span><span class="wu-lc">        <span class="hljs-keyword">for</span> i, v <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(<span class="hljs-variable language_">self</span>.sbox):</span></span>
+<span class="wu-line" data-line="183"><span class="wu-ln">183</span><span class="wu-lc">            <span class="hljs-variable language_">self</span>.inv_sbox[v] = i</span></span>
+<span class="wu-line" data-line="184"><span class="wu-ln">184</span><span class="wu-lc">        probe = <span class="hljs-built_in">bytearray</span>(<span class="hljs-number">256</span>)</span></span>
+<span class="wu-line" data-line="185"><span class="wu-ln">185</span><span class="wu-lc">        probe[:<span class="hljs-number">16</span>] = <span class="hljs-built_in">bytes</span>(<span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>))</span></span>
+<span class="wu-line" data-line="186"><span class="wu-ln">186</span><span class="wu-lc">        _, ev = vm.run(probe)</span></span>
+<span class="wu-line" data-line="187"><span class="wu-ln">187</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.ev = {(e[<span class="hljs-string">&quot;r4&quot;</span>], e[<span class="hljs-string">&quot;i&quot;</span>]): <span class="hljs-built_in">dict</span>(x=e[<span class="hljs-string">&quot;k&quot;</span>] ^ e[<span class="hljs-string">&quot;b16&quot;</span>], b3=e[<span class="hljs-string">&quot;b3&quot;</span>]) <span class="hljs-keyword">for</span> e <span class="hljs-keyword">in</span> ev}</span></span>
+<span class="wu-line" data-line="188"><span class="wu-ln">188</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.rounds = <span class="hljs-number">12</span></span></span>
+<span class="wu-line" data-line="189"><span class="wu-ln">189</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="190"><span class="wu-ln">190</span><span class="wu-lc"><span class="hljs-meta">    @staticmethod</span></span></span>
+<span class="wu-line" data-line="191"><span class="wu-ln">191</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">rol</span>(<span class="hljs-params">v, c</span>):</span></span>
+<span class="wu-line" data-line="192"><span class="wu-ln">192</span><span class="wu-lc">        c &amp;= <span class="hljs-number">7</span></span></span>
+<span class="wu-line" data-line="193"><span class="wu-ln">193</span><span class="wu-lc">        <span class="hljs-keyword">return</span> ((v &lt;&lt; c) | (v &gt;&gt; ((<span class="hljs-number">8</span> - c) &amp; <span class="hljs-number">7</span>))) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="194"><span class="wu-ln">194</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="195"><span class="wu-ln">195</span><span class="wu-lc"><span class="hljs-meta">    @staticmethod</span></span></span>
+<span class="wu-line" data-line="196"><span class="wu-ln">196</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">ror</span>(<span class="hljs-params">v, c</span>):</span></span>
+<span class="wu-line" data-line="197"><span class="wu-ln">197</span><span class="wu-lc">        c &amp;= <span class="hljs-number">7</span></span></span>
+<span class="wu-line" data-line="198"><span class="wu-ln">198</span><span class="wu-lc">        <span class="hljs-keyword">return</span> ((v &gt;&gt; c) | (v &lt;&lt; ((<span class="hljs-number">8</span> - c) &amp; <span class="hljs-number">7</span>))) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="199"><span class="wu-ln">199</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="200"><span class="wu-ln">200</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">fwd</span>(<span class="hljs-params">self, inp</span>):</span></span>
+<span class="wu-line" data-line="201"><span class="wu-ln">201</span><span class="wu-lc">        a = <span class="hljs-built_in">list</span>(inp)</span></span>
+<span class="wu-line" data-line="202"><span class="wu-ln">202</span><span class="wu-lc">        <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-variable language_">self</span>.rounds):</span></span>
+<span class="wu-line" data-line="203"><span class="wu-ln">203</span><span class="wu-lc">            b3 = <span class="hljs-variable language_">self</span>.ev[(r, <span class="hljs-number">0</span>)][<span class="hljs-string">&quot;b3&quot;</span>]</span></span>
+<span class="wu-line" data-line="204"><span class="wu-ln">204</span><span class="wu-lc">            <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>):</span></span>
+<span class="wu-line" data-line="205"><span class="wu-ln">205</span><span class="wu-lc">                x = a[i] ^ <span class="hljs-variable language_">self</span>.ev[(r, i)][<span class="hljs-string">&quot;x&quot;</span>]</span></span>
+<span class="wu-line" data-line="206"><span class="wu-ln">206</span><span class="wu-lc">                s = <span class="hljs-variable language_">self</span>.sbox[x]</span></span>
+<span class="wu-line" data-line="207"><span class="wu-ln">207</span><span class="wu-lc">                c = (i + r) &amp; <span class="hljs-number">7</span></span></span>
+<span class="wu-line" data-line="208"><span class="wu-ln">208</span><span class="wu-lc">                t = <span class="hljs-variable language_">self</span>.ror(s, c) <span class="hljs-keyword">if</span> b3 <span class="hljs-keyword">else</span> <span class="hljs-variable language_">self</span>.rol(s, c)</span></span>
+<span class="wu-line" data-line="209"><span class="wu-ln">209</span><span class="wu-lc">                a[i] = (t + a[(i + <span class="hljs-number">15</span>) &amp; <span class="hljs-number">15</span>]) &amp; <span class="hljs-number">0xFF</span></span></span>
+<span class="wu-line" data-line="210"><span class="wu-ln">210</span><span class="wu-lc">            a = [a[(<span class="hljs-number">5</span> * i + <span class="hljs-number">3</span>) &amp; <span class="hljs-number">15</span>] <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>)]</span></span>
+<span class="wu-line" data-line="211"><span class="wu-ln">211</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(a)</span></span>
+<span class="wu-line" data-line="212"><span class="wu-ln">212</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="213"><span class="wu-ln">213</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">inv</span>(<span class="hljs-params">self, out</span>):</span></span>
+<span class="wu-line" data-line="214"><span class="wu-ln">214</span><span class="wu-lc">        a = <span class="hljs-built_in">list</span>(out)</span></span>
+<span class="wu-line" data-line="215"><span class="wu-ln">215</span><span class="wu-lc">        <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-variable language_">self</span>.rounds - <span class="hljs-number">1</span>, -<span class="hljs-number">1</span>, -<span class="hljs-number">1</span>):</span></span>
+<span class="wu-line" data-line="216"><span class="wu-ln">216</span><span class="wu-lc">            old = [<span class="hljs-number">0</span>] * <span class="hljs-number">16</span></span></span>
+<span class="wu-line" data-line="217"><span class="wu-ln">217</span><span class="wu-lc">            <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>):</span></span>
+<span class="wu-line" data-line="218"><span class="wu-ln">218</span><span class="wu-lc">                old[(<span class="hljs-number">5</span> * i + <span class="hljs-number">3</span>) &amp; <span class="hljs-number">15</span>] = a[i]</span></span>
+<span class="wu-line" data-line="219"><span class="wu-ln">219</span><span class="wu-lc">            a = old</span></span>
+<span class="wu-line" data-line="220"><span class="wu-ln">220</span><span class="wu-lc">            b3 = <span class="hljs-variable language_">self</span>.ev[(r, <span class="hljs-number">0</span>)][<span class="hljs-string">&quot;b3&quot;</span>]</span></span>
+<span class="wu-line" data-line="221"><span class="wu-ln">221</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="222"><span class="wu-ln">222</span><span class="wu-lc">            <span class="hljs-keyword">def</span> <span class="hljs-title function_">unrot</span>(<span class="hljs-params">n, i</span>):</span></span>
+<span class="wu-line" data-line="223"><span class="wu-ln">223</span><span class="wu-lc">                c = (i + r) &amp; <span class="hljs-number">7</span></span></span>
+<span class="wu-line" data-line="224"><span class="wu-ln">224</span><span class="wu-lc">                <span class="hljs-keyword">return</span> <span class="hljs-variable language_">self</span>.rol(n, c) <span class="hljs-keyword">if</span> b3 <span class="hljs-keyword">else</span> <span class="hljs-variable language_">self</span>.ror(n, c)</span></span>
+<span class="wu-line" data-line="225"><span class="wu-ln">225</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="226"><span class="wu-ln">226</span><span class="wu-lc">            res = [<span class="hljs-number">0</span>] * <span class="hljs-number">16</span></span></span>
+<span class="wu-line" data-line="227"><span class="wu-ln">227</span><span class="wu-lc">            res[<span class="hljs-number">15</span>] = <span class="hljs-variable language_">self</span>.inv_sbox[unrot((a[<span class="hljs-number">15</span>] - a[<span class="hljs-number">14</span>]) &amp; <span class="hljs-number">0xFF</span>, <span class="hljs-number">15</span>)] ^ <span class="hljs-variable language_">self</span>.ev[(r, <span class="hljs-number">15</span>)][<span class="hljs-string">&quot;x&quot;</span>]</span></span>
+<span class="wu-line" data-line="228"><span class="wu-ln">228</span><span class="wu-lc">            res[<span class="hljs-number">0</span>] = <span class="hljs-variable language_">self</span>.inv_sbox[unrot((a[<span class="hljs-number">0</span>] - res[<span class="hljs-number">15</span>]) &amp; <span class="hljs-number">0xFF</span>, <span class="hljs-number">0</span>)] ^ <span class="hljs-variable language_">self</span>.ev[(r, <span class="hljs-number">0</span>)][<span class="hljs-string">&quot;x&quot;</span>]</span></span>
+<span class="wu-line" data-line="229"><span class="wu-ln">229</span><span class="wu-lc">            <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">1</span>, <span class="hljs-number">15</span>):</span></span>
+<span class="wu-line" data-line="230"><span class="wu-ln">230</span><span class="wu-lc">                res[i] = <span class="hljs-variable language_">self</span>.inv_sbox[unrot((a[i] - a[i - <span class="hljs-number">1</span>]) &amp; <span class="hljs-number">0xFF</span>, i)] ^ <span class="hljs-variable language_">self</span>.ev[(r, i)][<span class="hljs-string">&quot;x&quot;</span>]</span></span>
+<span class="wu-line" data-line="231"><span class="wu-ln">231</span><span class="wu-lc">            a = res</span></span>
+<span class="wu-line" data-line="232"><span class="wu-ln">232</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(a)</span></span>
+<span class="wu-line" data-line="233"><span class="wu-ln">233</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="234"><span class="wu-ln">234</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">rotl32</span>(<span class="hljs-params">x, n</span>):</span></span>
+<span class="wu-line" data-line="235"><span class="wu-ln">235</span><span class="wu-lc">    <span class="hljs-keyword">return</span> ((x &lt;&lt; n) | (x &gt;&gt; (<span class="hljs-number">32</span> - n))) &amp; MASK32</span></span>
+<span class="wu-line" data-line="236"><span class="wu-ln">236</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="237"><span class="wu-ln">237</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">quarter</span>(<span class="hljs-params">x, a, b, c, d</span>):</span></span>
+<span class="wu-line" data-line="238"><span class="wu-ln">238</span><span class="wu-lc">    x[a] = (x[a] + x[b]) &amp; MASK32</span></span>
+<span class="wu-line" data-line="239"><span class="wu-ln">239</span><span class="wu-lc">    x[d] ^= x[a]</span></span>
+<span class="wu-line" data-line="240"><span class="wu-ln">240</span><span class="wu-lc">    x[d] = rotl32(x[d], <span class="hljs-number">16</span>)</span></span>
+<span class="wu-line" data-line="241"><span class="wu-ln">241</span><span class="wu-lc">    x[c] = (x[c] + x[d]) &amp; MASK32</span></span>
+<span class="wu-line" data-line="242"><span class="wu-ln">242</span><span class="wu-lc">    x[b] ^= x[c]</span></span>
+<span class="wu-line" data-line="243"><span class="wu-ln">243</span><span class="wu-lc">    x[b] = rotl32(x[b], <span class="hljs-number">11</span>)</span></span>
+<span class="wu-line" data-line="244"><span class="wu-ln">244</span><span class="wu-lc">    x[a] = (x[a] + x[b]) &amp; MASK32</span></span>
+<span class="wu-line" data-line="245"><span class="wu-ln">245</span><span class="wu-lc">    x[d] ^= x[a]</span></span>
+<span class="wu-line" data-line="246"><span class="wu-ln">246</span><span class="wu-lc">    x[d] = rotl32(x[d], <span class="hljs-number">8</span>)</span></span>
+<span class="wu-line" data-line="247"><span class="wu-ln">247</span><span class="wu-lc">    x[c] = (x[c] + x[d]) &amp; MASK32</span></span>
+<span class="wu-line" data-line="248"><span class="wu-ln">248</span><span class="wu-lc">    x[b] ^= x[c]</span></span>
+<span class="wu-line" data-line="249"><span class="wu-ln">249</span><span class="wu-lc">    x[b] = rotl32(x[b], <span class="hljs-number">5</span>)</span></span>
+<span class="wu-line" data-line="250"><span class="wu-ln">250</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="251"><span class="wu-ln">251</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">stream_block</span>(<span class="hljs-params">key32, nonce12, ctr</span>):</span></span>
+<span class="wu-line" data-line="252"><span class="wu-ln">252</span><span class="wu-lc">    const = <span class="hljs-built_in">list</span>(struct.unpack(<span class="hljs-string">&quot;&lt;4I&quot;</span>, <span class="hljs-string">b&quot;HONKhonkHONKhonk&quot;</span>))</span></span>
+<span class="wu-line" data-line="253"><span class="wu-ln">253</span><span class="wu-lc">    ks = <span class="hljs-built_in">list</span>(struct.unpack(<span class="hljs-string">&quot;&lt;8I&quot;</span>, key32))</span></span>
+<span class="wu-line" data-line="254"><span class="wu-ln">254</span><span class="wu-lc">    n = <span class="hljs-built_in">list</span>(struct.unpack(<span class="hljs-string">&quot;&lt;3I&quot;</span>, nonce12))</span></span>
+<span class="wu-line" data-line="255"><span class="wu-ln">255</span><span class="wu-lc">    x = const + ks + [ctr &amp; MASK32] + n</span></span>
+<span class="wu-line" data-line="256"><span class="wu-ln">256</span><span class="wu-lc">    init = x[:]</span></span>
+<span class="wu-line" data-line="257"><span class="wu-ln">257</span><span class="wu-lc">    <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">7</span>):</span></span>
+<span class="wu-line" data-line="258"><span class="wu-ln">258</span><span class="wu-lc">        <span class="hljs-keyword">for</span> q <span class="hljs-keyword">in</span> ((<span class="hljs-number">0</span>, <span class="hljs-number">4</span>, <span class="hljs-number">8</span>, <span class="hljs-number">12</span>), (<span class="hljs-number">1</span>, <span class="hljs-number">5</span>, <span class="hljs-number">9</span>, <span class="hljs-number">13</span>), (<span class="hljs-number">2</span>, <span class="hljs-number">6</span>, <span class="hljs-number">10</span>, <span class="hljs-number">14</span>), (<span class="hljs-number">3</span>, <span class="hljs-number">7</span>, <span class="hljs-number">11</span>, <span class="hljs-number">15</span>)):</span></span>
+<span class="wu-line" data-line="259"><span class="wu-ln">259</span><span class="wu-lc">            quarter(x, *q)</span></span>
+<span class="wu-line" data-line="260"><span class="wu-ln">260</span><span class="wu-lc">        <span class="hljs-keyword">for</span> q <span class="hljs-keyword">in</span> ((<span class="hljs-number">0</span>, <span class="hljs-number">5</span>, <span class="hljs-number">10</span>, <span class="hljs-number">15</span>), (<span class="hljs-number">1</span>, <span class="hljs-number">6</span>, <span class="hljs-number">11</span>, <span class="hljs-number">12</span>), (<span class="hljs-number">2</span>, <span class="hljs-number">7</span>, <span class="hljs-number">8</span>, <span class="hljs-number">13</span>), (<span class="hljs-number">3</span>, <span class="hljs-number">4</span>, <span class="hljs-number">9</span>, <span class="hljs-number">14</span>)):</span></span>
+<span class="wu-line" data-line="261"><span class="wu-ln">261</span><span class="wu-lc">            quarter(x, *q)</span></span>
+<span class="wu-line" data-line="262"><span class="wu-ln">262</span><span class="wu-lc">    <span class="hljs-keyword">return</span> struct.pack(<span class="hljs-string">&quot;&lt;16I&quot;</span>, *[(x[i] + init[i]) &amp; MASK32 <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>)])</span></span>
+<span class="wu-line" data-line="263"><span class="wu-ln">263</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="264"><span class="wu-ln">264</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">keystream</span>(<span class="hljs-params">key32, nonce12, n</span>):</span></span>
+<span class="wu-line" data-line="265"><span class="wu-ln">265</span><span class="wu-lc">    out = <span class="hljs-built_in">bytearray</span>()</span></span>
+<span class="wu-line" data-line="266"><span class="wu-ln">266</span><span class="wu-lc">    ctr = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="267"><span class="wu-ln">267</span><span class="wu-lc">    <span class="hljs-keyword">while</span> <span class="hljs-built_in">len</span>(out) &lt; n:</span></span>
+<span class="wu-line" data-line="268"><span class="wu-ln">268</span><span class="wu-lc">        out += stream_block(key32, nonce12, ctr)</span></span>
+<span class="wu-line" data-line="269"><span class="wu-ln">269</span><span class="wu-lc">        ctr += <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="270"><span class="wu-ln">270</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(out[:n])</span></span>
+<span class="wu-line" data-line="271"><span class="wu-ln">271</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="272"><span class="wu-ln">272</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">decrypt_honk_file</span>(<span class="hljs-params">path, key32</span>):</span></span>
+<span class="wu-line" data-line="273"><span class="wu-ln">273</span><span class="wu-lc">    data = <span class="hljs-built_in">open</span>(path, <span class="hljs-string">&quot;rb&quot;</span>).read()</span></span>
+<span class="wu-line" data-line="274"><span class="wu-ln">274</span><span class="wu-lc">    magic, size = struct.unpack(<span class="hljs-string">&quot;&lt;4sI&quot;</span>, data[:<span class="hljs-number">8</span>])</span></span>
+<span class="wu-line" data-line="275"><span class="wu-ln">275</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> magic == <span class="hljs-string">b&quot;HONK&quot;</span>, magic</span></span>
+<span class="wu-line" data-line="276"><span class="wu-ln">276</span><span class="wu-lc">    nonce = data[<span class="hljs-number">8</span>:<span class="hljs-number">20</span>]</span></span>
+<span class="wu-line" data-line="277"><span class="wu-ln">277</span><span class="wu-lc">    ct = data[<span class="hljs-number">20</span>:]</span></span>
+<span class="wu-line" data-line="278"><span class="wu-ln">278</span><span class="wu-lc">    ks = keystream(key32, nonce, <span class="hljs-built_in">len</span>(ct))</span></span>
+<span class="wu-line" data-line="279"><span class="wu-ln">279</span><span class="wu-lc">    <span class="hljs-keyword">return</span> size, nonce, <span class="hljs-built_in">bytes</span>(a ^ b <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(ct, ks))</span></span>
+<span class="wu-line" data-line="280"><span class="wu-ln">280</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="281"><span class="wu-ln">281</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">read_camera_word</span>(<span class="hljs-params">gif_path, render_path</span>):</span></span>
+<span class="wu-line" data-line="282"><span class="wu-ln">282</span><span class="wu-lc">    im = Image.<span class="hljs-built_in">open</span>(gif_path)</span></span>
+<span class="wu-line" data-line="283"><span class="wu-ln">283</span><span class="wu-lc">    nframes = <span class="hljs-built_in">getattr</span>(im, <span class="hljs-string">&quot;n_frames&quot;</span>, <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="284"><span class="wu-ln">284</span><span class="wu-lc">    f0 = (np.array(im.convert(<span class="hljs-string">&quot;L&quot;</span>)) &gt; <span class="hljs-number">128</span>).astype(np.uint8)</span></span>
+<span class="wu-line" data-line="285"><span class="wu-ln">285</span><span class="wu-lc">    im.seek(<span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="286"><span class="wu-ln">286</span><span class="wu-lc">    f1 = (np.array(im.convert(<span class="hljs-string">&quot;L&quot;</span>)) &gt; <span class="hljs-number">128</span>).astype(np.uint8)</span></span>
+<span class="wu-line" data-line="287"><span class="wu-ln">287</span><span class="wu-lc">    best = <span class="hljs-built_in">max</span>(<span class="hljs-built_in">range</span>(-<span class="hljs-number">16</span>, <span class="hljs-number">17</span>), key=<span class="hljs-keyword">lambda</span> d: (f1 == np.roll(f0, d, axis=<span class="hljs-number">1</span>)).mean())</span></span>
+<span class="wu-line" data-line="288"><span class="wu-ln">288</span><span class="wu-lc">    mask = (f1 != np.roll(f0, best, axis=<span class="hljs-number">1</span>)).astype(np.uint8)</span></span>
+<span class="wu-line" data-line="289"><span class="wu-ln">289</span><span class="wu-lc">    sm = ndimage.gaussian_filter(mask.astype(<span class="hljs-built_in">float</span>), <span class="hljs-number">4</span>)</span></span>
+<span class="wu-line" data-line="290"><span class="wu-ln">290</span><span class="wu-lc">    th = (sm &gt; sm.<span class="hljs-built_in">max</span>() * <span class="hljs-number">0.42</span>).astype(np.uint8)</span></span>
+<span class="wu-line" data-line="291"><span class="wu-ln">291</span><span class="wu-lc">    Image.fromarray((<span class="hljs-number">1</span> - th) * <span class="hljs-number">255</span>).save(render_path)</span></span>
+<span class="wu-line" data-line="292"><span class="wu-ln">292</span><span class="wu-lc">    cands = <span class="hljs-string">&quot;ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789&quot;</span></span></span>
+<span class="wu-line" data-line="293"><span class="wu-ln">293</span><span class="wu-lc">    font = ImageFont.truetype(</span></span>
+<span class="wu-line" data-line="294"><span class="wu-ln">294</span><span class="wu-lc">        <span class="hljs-string">&quot;/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf&quot;</span>, <span class="hljs-number">200</span>)</span></span>
+<span class="wu-line" data-line="295"><span class="wu-ln">295</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="296"><span class="wu-ln">296</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">shape</span>(<span class="hljs-params">a, size=(<span class="hljs-params"><span class="hljs-number">48</span>, <span class="hljs-number">48</span></span>)</span>):</span></span>
+<span class="wu-line" data-line="297"><span class="wu-ln">297</span><span class="wu-lc">        img = Image.fromarray((a * <span class="hljs-number">255</span>).astype(<span class="hljs-string">&quot;uint8&quot;</span>))</span></span>
+<span class="wu-line" data-line="298"><span class="wu-ln">298</span><span class="wu-lc">        <span class="hljs-keyword">return</span> np.array(img.resize((size[<span class="hljs-number">1</span>], size[<span class="hljs-number">0</span>]), Image.BILINEAR)) &gt; <span class="hljs-number">127</span></span></span>
+<span class="wu-line" data-line="299"><span class="wu-ln">299</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="300"><span class="wu-ln">300</span><span class="wu-lc">    tmpl = {}</span></span>
+<span class="wu-line" data-line="301"><span class="wu-ln">301</span><span class="wu-lc">    <span class="hljs-keyword">for</span> ch <span class="hljs-keyword">in</span> cands:</span></span>
+<span class="wu-line" data-line="302"><span class="wu-ln">302</span><span class="wu-lc">        img = Image.new(<span class="hljs-string">&quot;L&quot;</span>, (<span class="hljs-number">300</span>, <span class="hljs-number">300</span>), <span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="303"><span class="wu-ln">303</span><span class="wu-lc">        ImageDraw.Draw(img).text((<span class="hljs-number">30</span>, <span class="hljs-number">30</span>), ch, fill=<span class="hljs-number">255</span>, font=font)</span></span>
+<span class="wu-line" data-line="304"><span class="wu-ln">304</span><span class="wu-lc">        a = np.array(img) &gt; <span class="hljs-number">128</span></span></span>
+<span class="wu-line" data-line="305"><span class="wu-ln">305</span><span class="wu-lc">        ys, xs = np.where(a)</span></span>
+<span class="wu-line" data-line="306"><span class="wu-ln">306</span><span class="wu-lc">        tmpl[ch] = shape(a[ys.<span class="hljs-built_in">min</span>():ys.<span class="hljs-built_in">max</span>() + <span class="hljs-number">1</span>, xs.<span class="hljs-built_in">min</span>():xs.<span class="hljs-built_in">max</span>() + <span class="hljs-number">1</span>])</span></span>
+<span class="wu-line" data-line="307"><span class="wu-ln">307</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="308"><span class="wu-ln">308</span><span class="wu-lc">    word = []</span></span>
+<span class="wu-line" data-line="309"><span class="wu-ln">309</span><span class="wu-lc">    <span class="hljs-keyword">for</span> row <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">2</span>):</span></span>
+<span class="wu-line" data-line="310"><span class="wu-ln">310</span><span class="wu-lc">        <span class="hljs-keyword">for</span> col <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">4</span>):</span></span>
+<span class="wu-line" data-line="311"><span class="wu-ln">311</span><span class="wu-lc">            cell = th[row * <span class="hljs-number">160</span>:(row + <span class="hljs-number">1</span>) * <span class="hljs-number">160</span>, col * <span class="hljs-number">150</span>:(col + <span class="hljs-number">1</span>) * <span class="hljs-number">150</span>]</span></span>
+<span class="wu-line" data-line="312"><span class="wu-ln">312</span><span class="wu-lc">            ys, xs = np.where(cell)</span></span>
+<span class="wu-line" data-line="313"><span class="wu-ln">313</span><span class="wu-lc">            gly = shape(cell[ys.<span class="hljs-built_in">min</span>():ys.<span class="hljs-built_in">max</span>() + <span class="hljs-number">1</span>, xs.<span class="hljs-built_in">min</span>():xs.<span class="hljs-built_in">max</span>() + <span class="hljs-number">1</span>])</span></span>
+<span class="wu-line" data-line="314"><span class="wu-ln">314</span><span class="wu-lc">            best_ch = <span class="hljs-built_in">max</span>(cands, key=<span class="hljs-keyword">lambda</span> c: (gly &amp; tmpl[c]).<span class="hljs-built_in">sum</span>() / (gly | tmpl[c]).<span class="hljs-built_in">sum</span>())</span></span>
+<span class="wu-line" data-line="315"><span class="wu-ln">315</span><span class="wu-lc">            word.append(best_ch)</span></span>
+<span class="wu-line" data-line="316"><span class="wu-ln">316</span><span class="wu-lc">    <span class="hljs-keyword">return</span> nframes, best, mask.<span class="hljs-built_in">sum</span>(), <span class="hljs-string">&quot;&quot;</span>.join(word)</span></span>
+<span class="wu-line" data-line="317"><span class="wu-ln">317</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="318"><span class="wu-ln">318</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">main</span>():</span></span>
+<span class="wu-line" data-line="319"><span class="wu-ln">319</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[1] honk.exe transport constants&quot;</span>)</span></span>
+<span class="wu-line" data-line="320"><span class="wu-ln">320</span><span class="wu-lc">    img = pe_image(SAMPLES)</span></span>
+<span class="wu-line" data-line="321"><span class="wu-ln">321</span><span class="wu-lc">    const16, s_init = transport_constants(img)</span></span>
+<span class="wu-line" data-line="322"><span class="wu-ln">322</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    const16          : %r&quot;</span> % const16.decode(<span class="hljs-string">&quot;ascii&quot;</span>, <span class="hljs-string">&quot;replace&quot;</span>))</span></span>
+<span class="wu-line" data-line="323"><span class="wu-ln">323</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    S-box seed first : %s&quot;</span> % s_init[:<span class="hljs-number">8</span>].<span class="hljs-built_in">hex</span>())</span></span>
+<span class="wu-line" data-line="324"><span class="wu-ln">324</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="325"><span class="wu-ln">325</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[2] pond_traffic.pcap  HONK frames&quot;</span>)</span></span>
+<span class="wu-line" data-line="326"><span class="wu-ln">326</span><span class="wu-lc">    frames = pcap_frames(PCAP)</span></span>
+<span class="wu-line" data-line="327"><span class="wu-ln">327</span><span class="wu-lc">    by_type = {}</span></span>
+<span class="wu-line" data-line="328"><span class="wu-ln">328</span><span class="wu-lc">    <span class="hljs-keyword">for</span> mtype, payload <span class="hljs-keyword">in</span> frames:</span></span>
+<span class="wu-line" data-line="329"><span class="wu-ln">329</span><span class="wu-lc">        by_type.setdefault(mtype, payload)</span></span>
+<span class="wu-line" data-line="330"><span class="wu-ln">330</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    frames           : %s&quot;</span> % <span class="hljs-string">&quot;, &quot;</span>.join(<span class="hljs-string">&quot;type %d len %d&quot;</span> % (t, <span class="hljs-built_in">len</span>(p))</span></span>
+<span class="wu-line" data-line="331"><span class="wu-ln">331</span><span class="wu-lc">                                                  <span class="hljs-keyword">for</span> t, p <span class="hljs-keyword">in</span> <span class="hljs-built_in">sorted</span>(by_type.items())))</span></span>
+<span class="wu-line" data-line="332"><span class="wu-ln">332</span><span class="wu-lc">    nonce = by_type[<span class="hljs-number">1</span>]</span></span>
+<span class="wu-line" data-line="333"><span class="wu-ln">333</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    nonce            : %s&quot;</span> % nonce.<span class="hljs-built_in">hex</span>())</span></span>
+<span class="wu-line" data-line="334"><span class="wu-ln">334</span><span class="wu-lc">    bc = rc4_seeded(by_type[<span class="hljs-number">2</span>], nonce, <span class="hljs-number">2</span>, const16, s_init)</span></span>
+<span class="wu-line" data-line="335"><span class="wu-ln">335</span><span class="wu-lc">    vm_out_blob = rc4_seeded(by_type[<span class="hljs-number">3</span>], nonce, <span class="hljs-number">3</span>, const16, s_init)</span></span>
+<span class="wu-line" data-line="336"><span class="wu-ln">336</span><span class="wu-lc">    msg4 = rc4_seeded(by_type[<span class="hljs-number">4</span>], nonce, <span class="hljs-number">4</span>, const16, s_init)</span></span>
+<span class="wu-line" data-line="337"><span class="wu-ln">337</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    bytecode         : %d bytes, decodes at pc0 to op %#x&quot;</span> % (<span class="hljs-built_in">len</span>(bc), bc[<span class="hljs-number">0</span>] ^ <span class="hljs-number">0x48</span>))</span></span>
+<span class="wu-line" data-line="338"><span class="wu-ln">338</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    goose message    : %s&quot;</span> % msg4.decode(<span class="hljs-string">&quot;ascii&quot;</span>, <span class="hljs-string">&quot;replace&quot;</span>))</span></span>
+<span class="wu-line" data-line="339"><span class="wu-ln">339</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="340"><span class="wu-ln">340</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[3] VM bytecode -&gt; 16-byte key block&quot;</span>)</span></span>
+<span class="wu-line" data-line="341"><span class="wu-ln">341</span><span class="wu-lc">    vm = HonkVM(bc)</span></span>
+<span class="wu-line" data-line="342"><span class="wu-ln">342</span><span class="wu-lc">    cipher = HonkCipher(vm)</span></span>
+<span class="wu-line" data-line="343"><span class="wu-ln">343</span><span class="wu-lc">    test = <span class="hljs-built_in">bytes</span>(<span class="hljs-built_in">range</span>(<span class="hljs-number">16</span>))</span></span>
+<span class="wu-line" data-line="344"><span class="wu-ln">344</span><span class="wu-lc">    buf = <span class="hljs-built_in">bytearray</span>(<span class="hljs-number">256</span>)</span></span>
+<span class="wu-line" data-line="345"><span class="wu-ln">345</span><span class="wu-lc">    buf[:<span class="hljs-number">16</span>] = test</span></span>
+<span class="wu-line" data-line="346"><span class="wu-ln">346</span><span class="wu-lc">    vm_test = vm.run(buf)[<span class="hljs-number">0</span>]</span></span>
+<span class="wu-line" data-line="347"><span class="wu-ln">347</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    VM(test)         : %s&quot;</span> % vm_test.<span class="hljs-built_in">hex</span>())</span></span>
+<span class="wu-line" data-line="348"><span class="wu-ln">348</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    model(test)      : %s&quot;</span> % cipher.fwd(test).<span class="hljs-built_in">hex</span>())</span></span>
+<span class="wu-line" data-line="349"><span class="wu-ln">349</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> cipher.fwd(test) == vm_test</span></span>
+<span class="wu-line" data-line="350"><span class="wu-ln">350</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> cipher.inv(cipher.fwd(test)) == test</span></span>
+<span class="wu-line" data-line="351"><span class="wu-ln">351</span><span class="wu-lc">    k0 = cipher.inv(vm_out_blob)</span></span>
+<span class="wu-line" data-line="352"><span class="wu-ln">352</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    type 3 block     : %s&quot;</span> % vm_out_blob.<span class="hljs-built_in">hex</span>())</span></span>
+<span class="wu-line" data-line="353"><span class="wu-ln">353</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    K0 = VM^-1(blk)  : %s&quot;</span> % k0.<span class="hljs-built_in">hex</span>())</span></span>
+<span class="wu-line" data-line="354"><span class="wu-ln">354</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="355"><span class="wu-ln">355</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[4] pond/*.honk  file cipher&quot;</span>)</span></span>
+<span class="wu-line" data-line="356"><span class="wu-ln">356</span><span class="wu-lc">    key32 = k0 + <span class="hljs-built_in">bytes</span>((~b) &amp; <span class="hljs-number">0xFF</span> <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">reversed</span>(k0))</span></span>
+<span class="wu-line" data-line="357"><span class="wu-ln">357</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    file key         : %s&quot;</span> % key32.<span class="hljs-built_in">hex</span>())</span></span>
+<span class="wu-line" data-line="358"><span class="wu-ln">358</span><span class="wu-lc">    os.makedirs(OUT, exist_ok=<span class="hljs-literal">True</span>)</span></span>
+<span class="wu-line" data-line="359"><span class="wu-ln">359</span><span class="wu-lc">    recipe_text = <span class="hljs-string">&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="360"><span class="wu-ln">360</span><span class="wu-lc">    <span class="hljs-keyword">for</span> path <span class="hljs-keyword">in</span> <span class="hljs-built_in">sorted</span>(glob.glob(os.path.join(POND, <span class="hljs-string">&quot;*.honk&quot;</span>))):</span></span>
+<span class="wu-line" data-line="361"><span class="wu-ln">361</span><span class="wu-lc">        size, fn_once, pt = decrypt_honk_file(path, key32)</span></span>
+<span class="wu-line" data-line="362"><span class="wu-ln">362</span><span class="wu-lc">        name = os.path.basename(path)[:-<span class="hljs-built_in">len</span>(<span class="hljs-string">&quot;.honk&quot;</span>)]</span></span>
+<span class="wu-line" data-line="363"><span class="wu-ln">363</span><span class="wu-lc">        <span class="hljs-keyword">assert</span> <span class="hljs-built_in">len</span>(pt) == size</span></span>
+<span class="wu-line" data-line="364"><span class="wu-ln">364</span><span class="wu-lc">        <span class="hljs-keyword">with</span> <span class="hljs-built_in">open</span>(os.path.join(OUT, name), <span class="hljs-string">&quot;wb&quot;</span>) <span class="hljs-keyword">as</span> f:</span></span>
+<span class="wu-line" data-line="365"><span class="wu-ln">365</span><span class="wu-lc">            f.write(pt)</span></span>
+<span class="wu-line" data-line="366"><span class="wu-ln">366</span><span class="wu-lc">        <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    %-44s %5d bytes  %s&quot;</span> % (name, size,</span></span>
+<span class="wu-line" data-line="367"><span class="wu-ln">367</span><span class="wu-lc">              pt[:<span class="hljs-number">30</span>].decode(<span class="hljs-string">&quot;ascii&quot;</span>, <span class="hljs-string">&quot;replace&quot;</span>).replace(<span class="hljs-string">&quot;\n&quot;</span>, <span class="hljs-string">&quot; &quot;</span>)))</span></span>
+<span class="wu-line" data-line="368"><span class="wu-ln">368</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;recipe&quot;</span> <span class="hljs-keyword">in</span> name:</span></span>
+<span class="wu-line" data-line="369"><span class="wu-ln">369</span><span class="wu-lc">            recipe_text = pt.decode(<span class="hljs-string">&quot;utf-8&quot;</span>, <span class="hljs-string">&quot;replace&quot;</span>)</span></span>
+<span class="wu-line" data-line="370"><span class="wu-ln">370</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="371"><span class="wu-ln">371</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[5] camera 3: mask of the pixels that flip every transition&quot;</span>)</span></span>
+<span class="wu-line" data-line="372"><span class="wu-ln">372</span><span class="wu-lc">    sealed_hex = <span class="hljs-string">&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="373"><span class="wu-ln">373</span><span class="wu-lc">    in_blob = <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="374"><span class="wu-ln">374</span><span class="wu-lc">    <span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> recipe_text.splitlines():</span></span>
+<span class="wu-line" data-line="375"><span class="wu-ln">375</span><span class="wu-lc">        s = line.strip()</span></span>
+<span class="wu-line" data-line="376"><span class="wu-ln">376</span><span class="wu-lc">        <span class="hljs-keyword">if</span> s.startswith(<span class="hljs-string">&quot;THE FINAL STEP&quot;</span>):</span></span>
+<span class="wu-line" data-line="377"><span class="wu-ln">377</span><span class="wu-lc">            in_blob = <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="378"><span class="wu-ln">378</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> in_blob <span class="hljs-keyword">and</span> <span class="hljs-built_in">len</span>(s) &gt;= <span class="hljs-number">32</span> <span class="hljs-keyword">and</span> <span class="hljs-built_in">all</span>(c <span class="hljs-keyword">in</span> <span class="hljs-string">&quot;0123456789abcdef&quot;</span> <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> s.lower()):</span></span>
+<span class="wu-line" data-line="379"><span class="wu-ln">379</span><span class="wu-lc">            sealed_hex = s</span></span>
+<span class="wu-line" data-line="380"><span class="wu-ln">380</span><span class="wu-lc">            in_blob = <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="381"><span class="wu-ln">381</span><span class="wu-lc">    sealed = <span class="hljs-built_in">bytes</span>.fromhex(sealed_hex)</span></span>
+<span class="wu-line" data-line="382"><span class="wu-ln">382</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    sealed blob      : %d bytes&quot;</span> % <span class="hljs-built_in">len</span>(sealed))</span></span>
+<span class="wu-line" data-line="383"><span class="wu-ln">383</span><span class="wu-lc">    gif = os.path.join(OUT, <span class="hljs-string">&quot;cctv_cam3.gif.bread&quot;</span>)</span></span>
+<span class="wu-line" data-line="384"><span class="wu-ln">384</span><span class="wu-lc">    nframes, shift, nmask, word = read_camera_word(gif, os.path.join(OUT, <span class="hljs-string">&quot;cam3_mask.png&quot;</span>))</span></span>
+<span class="wu-line" data-line="385"><span class="wu-ln">385</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    frames %d, pan +%d px/frame, mask %d px&quot;</span> % (nframes, shift, nmask))</span></span>
+<span class="wu-line" data-line="386"><span class="wu-ln">386</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    mask written     : %s&quot;</span> % os.path.join(OUT, <span class="hljs-string">&quot;cam3_mask.png&quot;</span>))</span></span>
+<span class="wu-line" data-line="387"><span class="wu-ln">387</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    word (2x4 grid)  : %s&quot;</span> % word)</span></span>
+<span class="wu-line" data-line="388"><span class="wu-ln">388</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="389"><span class="wu-ln">389</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[6] scrypt final step&quot;</span>)</span></span>
+<span class="wu-line" data-line="390"><span class="wu-ln">390</span><span class="wu-lc">    ks = hashlib.scrypt(word.encode(), salt=<span class="hljs-string">b&quot;kevin&quot;</span>, n=<span class="hljs-number">32768</span>, r=<span class="hljs-number">8</span>, p=<span class="hljs-number">1</span>,</span></span>
+<span class="wu-line" data-line="391"><span class="wu-ln">391</span><span class="wu-lc">                        dklen=<span class="hljs-built_in">len</span>(sealed), maxmem=<span class="hljs-number">64</span> * <span class="hljs-number">1024</span> * <span class="hljs-number">1024</span>)</span></span>
+<span class="wu-line" data-line="392"><span class="wu-ln">392</span><span class="wu-lc">    flag = <span class="hljs-built_in">bytes</span>(a ^ b <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(sealed, ks))</span></span>
+<span class="wu-line" data-line="393"><span class="wu-ln">393</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    sealed XOR ks    : %s&quot;</span> % flag.decode(<span class="hljs-string">&quot;ascii&quot;</span>, <span class="hljs-string">&quot;replace&quot;</span>))</span></span>
+<span class="wu-line" data-line="394"><span class="wu-ln">394</span><span class="wu-lc">    resealed = <span class="hljs-built_in">bytes</span>(a ^ b <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(flag, ks))</span></span>
+<span class="wu-line" data-line="395"><span class="wu-ln">395</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;    re-encrypt check : %s&quot;</span> % (<span class="hljs-string">&quot;MATCH&quot;</span> <span class="hljs-keyword">if</span> resealed == sealed <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;MISMATCH&quot;</span>))</span></span>
+<span class="wu-line" data-line="396"><span class="wu-ln">396</span><span class="wu-lc">    <span class="hljs-built_in">print</span>()</span></span>
+<span class="wu-line" data-line="397"><span class="wu-ln">397</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;FLAG: %s&quot;</span> % flag.decode())</span></span>
+<span class="wu-line" data-line="398"><span class="wu-ln">398</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="399"><span class="wu-ln">399</span><span class="wu-lc"><span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">&quot;__main__&quot;</span>:</span></span>
+<span class="wu-line" data-line="400"><span class="wu-ln">400</span><span class="wu-lc">    main()</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+388 lines" data-less="show less">+388 lines</button>
+    </figure><p>Output:</p>
+<figure class="wu-code wu-code-output is-collapsible" data-lines="29">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">[1] honk.exe transport constants
+    const16          : 'untitled_goose_k'
+    S-box seed first : 0001020304050607
+[2] pond_traffic.pcap  HONK frames
+    frames           : type 1 len 8, type 2 len 561, type 3 len 16, type 4 len 73
+    nonce            : 0d1dd9e0462764c5
+    bytecode         : 561 bytes, decodes at pc0 to op 0xd1
+    goose message    : [Mother Goose] Good goose. Egg received. Take the bread. Trust no farmer.
+[3] VM bytecode -&gt; 16-byte key block
+    VM(test)         : f43af4db7279d63c96e2666a9d3d6140
+    model(test)      : f43af4db7279d63c96e2666a9d3d6140
+    type 3 block     : f367fe4cf2d0d27d57e99eb828f58a8a
+    K0 = VM^-1(blk)  : 8e56330b57a59947416eb403429b9141
+[4] pond/*.honk  file cipher
+    file key         : 8e56330b57a59947416eb403429b9141be6e64bdfc4b91beb8665aa8f4cca971
+    cctv_cam3.gif.bread                          1500154 bytes  GIF89aX...
+    employee_of_the_month.txt.bread                210 bytes  EMPLOYEE OF THE MONTH    Janua
+    hr_complaints.txt.bread                        371 bytes  HR COMPLAINT LOG    #41  Gary
+    secret_sourdough_recipe.txt.bread              786 bytes  CRUMB &amp; SONS - SECRET SOURDOUG
+[5] camera 3: mask of the pixels that flip every transition
+    sealed blob      : 53 bytes
+    frames 120, pan +5 px/frame, mask 36225 px
+    mask written     : /home/ashton/Downloads/ctfs/0xV01D_CTF_2026/HonkLocker/decrypted/cam3_mask.png
+    word (2x4 grid)  : W7XKM4HP
+[6] scrypt final step
+    sealed XOR ks    : 0xV01D{…}
+    re-encrypt check : MATCH
+
+FLAG: 0xV01D{…}</code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+17 lines" data-less="show less">+17 lines</button>
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-honklocker-5.webp" alt="HonkLocker, cam3 mask" width="1400" height="800" loading="lazy"></p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-6" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-6"><code class="language-text">0xV01D{…}</code></pre>
+      
+    </figure><p>The two flag-shaped strings planted by the actor are not the flag, and the README warns about exactly that: the analyst note in the binary (<code>g00s3_l0ck3r_ch4ch4_r3v3rs3d</code>) describes a plainer cipher than what the VM actually does, and the HR complaint log signs off with <code>g4ry_d1d_n0th1ng_wr0ng</code> and then tells you Gary is not a reliable witness.</p>
 
       </div>
 
@@ -135,7 +622,9 @@
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#reconstructing-the-pieces">Reconstructing the pieces</a></li>
+            <li><a href="#the-cameras">The cameras</a></li>
+            <li><a href="#solve">Solve</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

@@ -69,23 +69,30 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#the-tree" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The tree</span></a></li>
+          <li><a class="stop" href="#choosing-rows" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Choosing rows</span></a></li>
+          <li><a class="stop" href="#screenshots" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Screenshots</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>768 records, leaf index + 8 siblings, root.txt. my first loop give 0 valid and i dont belive it, i check 5 by hand, no. the bug is one bit: bit i = 0 mean left child, i had it backwrds. flipped -&gt; 256 of 768 hash to root, other 512 die somewhere, mostly at an edited leaf.</p>
-<figure class="wu-code wu-code-output" data-lines="3">
-      <figcaption>
-        
-        <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
-      </figcaption>
-      <pre id="code-1"><code class="language-text">proofs: 768 root: d47d3a0ac341d75115dd1332ae79bac36019bf29d4737ee79bd7bbdf6be998d0
-valid proofs: 256 of 768
-accepted M-cases: 28</code></pre>
-      
-    </figure><p>leaf = sha256(0x00 || canonical json), node = sha256(0x01 || left || right), canonical = sorted keys compact separators. that bit cost me like 15 min and i was close to write a script to brute the two sides.</p>
-<p>of the 256 keep action accept + case start M -&gt; 28. indexes repeat so id not a key, sort by leaf index, join parcel ids with colon.</p>
+<p>The archive mirror hands us 768 accession records, each with a leaf index and an 8-element sibling path, plus a trusted <code>root.txt</code> from before the outage. Clearly most of these are copies forged by whoever broke the mirror. The task is to figure out which records actually hash up to the printed root.</p>
+<h2 id="the-tree"><a class="wu-anchor" href="#the-tree" aria-hidden="true">#</a>The tree</h2>
+<p>The hashing rules are given exactly, so there is no guessing:</p>
+<ul>
+<li>leaf = SHA-256(<code>0x00</code> || canonical JSON(record))</li>
+<li>internal = SHA-256(<code>0x01</code> || left || right)</li>
+<li>canonical JSON is sorted keys, compact separators, ASCII escapes</li>
+</ul>
+<p>The sibling path is bottom-up, and the leaf side at level <code>i</code> comes from bit <code>i</code> of the index: zero means the current node is the left child, one means it is the right child. Eight levels gives room for 256 leaves, which matches the index range (0 through 767 out of 768 entries, so there are repeats and the bogus ones sit anywhere).</p>
+<p>For each entry I walk the path, hash up, and compare the result with the printed root. 256 of the 768 proofs match. The other 512 fail somewhere along the way, usually at a leaf that has been edited.</p>
+<h2 id="choosing-rows"><a class="wu-anchor" href="#choosing-rows" aria-hidden="true">#</a>Choosing rows</h2>
+<p>From the 256 valid records, keep <code>action == &quot;accept&quot;</code> rows whose <code>case</code> starts with <code>M</code>. That leaves 28 records. Sorting them by leaf index and joining the parcel IDs with colons gives the canonical answer, which is long (28 ids, 16 hex each).</p>
 <p><code>0xV01D{…}</code></p>
+<p><code>solve.py</code> and the kitty run are in the folder; the <code>solution.txt</code> next to it is the raw answer string.</p>
 <h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-unreliable-archive-1.webp" alt="The Unreliable Archive, handout" width="1600" height="948" loading="lazy"></p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-unreliable-archive-2.webp" alt="The Unreliable Archive, evidence" width="1600" height="948" loading="lazy"></p>
@@ -134,6 +141,8 @@ accepted M-cases: 28</code></pre>
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#the-tree">The tree</a></li>
+            <li><a href="#choosing-rows">Choosing rows</a></li>
             <li><a href="#screenshots">Screenshots</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>

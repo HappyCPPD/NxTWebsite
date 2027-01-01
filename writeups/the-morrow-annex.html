@@ -69,31 +69,34 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#the-night-rules" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The night rules</span></a></li>
+          <li><a class="stop" href="#search" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Search</span></a></li>
+          <li><a class="stop" href="#screenshots" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Screenshots</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>same arcade page as ghost floor but night mode. state pos, minute, token, stamps. 3 stamps then E opens (engine check stamps == 7 but that is the bitmask). there is a D badge and D door on the map, i waste time on it, it do nothing for the goal.</p>
-<p>stamp 1 is on row 5 and the other 2 on row 7, all forced. so bfs over the real engine state. keys D L R U W. first run i use the order the engine list them (not ascii, W was last in my string) and got a diffrent answer, wrong one.</p>
-<p>node LpocsWriteups/solve_night.js from the challenge dir give</p>
+<p>Same arcade page as Ghost Floor and Overclock Circuit, this time with the <code>night</code> mode selected. The page takes a sequence of moves and replays it through <code>engine.js</code>; a valid replay shows the flag receipt at the end.</p>
+<h2 id="the-night-rules"><a class="wu-anchor" href="#the-night-rules" aria-hidden="true">#</a>The night rules</h2>
+<p>State here is <code>(pos, minute, token, stamps)</code> and the keys are <code>U D L R W</code>. Each key costs a minute, doors and badges gate parts of the map, and the exit tile <code>E</code> only opens when you have all 7 stamps. There is also a <code>D</code> badge and a <code>D</code> door pair that is a distraction: you do not need them to finish.</p>
+<p>Reading the map straight out of <code>case.js</code> and checking the transitions in <code>engine.js</code> gives everything. The three reachable stamps sit at row 5 (stamp 1) and row 7 (stamps 3 and 2), and all three are forced, so the only freedom is the order in which you pick them up and how you walk to the exit.</p>
+<h2 id="search"><a class="wu-anchor" href="#search" aria-hidden="true">#</a>Search</h2>
+<p>Breadth-first search over the full state with keys ordered <code>D, L, R, U, W</code> (plain ASCII, so <code>W</code> sorts last, even though the engine lists its key string in a different order) gives the first goal at depth 38:</p>
 <figure class="wu-code wu-code-output" data-lines="1">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">Error: ENOENT: no such file or directory, open '.../extracted/case.js'</code></pre>
+      <pre id="code-1"><code class="language-text">DDRRDDLLRRRRRRDDRRRRUUUURRDDDDUURUUUUR</code></pre>
       
-    </figure><p>they are one level up. running it from there:</p>
-<figure class="wu-code wu-code-output" data-lines="1">
-      <figcaption>
-        
-        <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
-      </figcaption>
-      <pre id="code-2"><code class="language-text">DDRRDDLLRRRRRRDDRRRRUUUURRDDDDUURUUUUR</code></pre>
-      
-    </figure><p>depth 38, then sha256 of the raw move string</p>
+    </figure><p>Replaying it through the shipped engine with <code>Arcade.replay(data, &quot;night&quot;, moves)</code> ends at <code>E</code> on (15, 1) at minute 38 with 7 stamps and no badge or door usage. I did not try to peel the lexicographic choice any further than BFS naturally does, since all three stamp pickups are forced and the order the BFS picks is already the smallest at each layer.</p>
+<p>SHA-256 of the move string (no whitespace), first 32 hex digits:</p>
 <p><code>0xV01D{…}</code></p>
+<p>Solver is <code>solve_night.js</code> (Node, loads the shipped <code>engine.js</code> and <code>case.js</code>).</p>
 <h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-morrow-annex-1.webp" alt="The Morrow Annex, game" width="1408" height="985" loading="lazy"></p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-morrow-annex-2.webp" alt="The Morrow Annex, replay" width="1408" height="985" loading="lazy"></p>
@@ -142,6 +145,8 @@
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#the-night-rules">The night rules</a></li>
+            <li><a href="#search">Search</a></li>
             <li><a href="#screenshots">Screenshots</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>

@@ -69,19 +69,100 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#how-answers-are-checked" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">How answers are checked</span></a></li>
+          <li><a class="stop" href="#working-the-case" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Working the case</span></a></li>
+          <li><a class="stop" href="#script" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Script</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>clocks.txt is local minus shelter so 07:20. loft-1 give 07:27-7=07:20 too but it DIRTY, hall-2 is the clean (07:16+4). i almost miss it, two clock land on same minute and i take the wrong one first.</p>
-<p>paws on hall-2: STAFF row is glove tray, ANIMAL one is :3 &lt;3 ^_ .: -&gt; moth. two moth route in dispatch, one cancelled, other go loft, steps, sink.</p>
-<p>blankets... first i read them in file order (timestamp) and get q4k, then relise it want route order so k4q. b17 is a return and on loft-1 land 07:28 so b84. b84 in rescued.txt = pipsqueak (buttons is WAITING).</p>
-<figure class="wu-code wu-code-output" data-lines="7">
+<p>The cat shelter&#39;s breakfast relay rang at the wrong time, and Kitten has six questions about it. The handout is a small offline web page with a fake terminal: eight evidence files to <code>cat</code>, and an <code>answer</code> command that takes the six answers in order.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-1.webp" alt="cats ;), terminal" width="1400" height="1000" loading="lazy">
+<em>Kitten&#39;s terminal, with the evidence files on the right.</em></p>
+<h2 id="how-answers-are-checked"><a class="wu-anchor" href="#how-answers-are-checked" aria-hidden="true">#</a>How answers are checked</h2>
+<p><code>ui.js</code> hashes <code>kitten-check:</code> plus every answer so far joined with <code>:</code>, and compares it to a SHA-256 list in <code>case.js</code>. The flag is the first 32 hex digits of SHA-256 over the six answers joined the same way, so it isn&#39;t stored anywhere in the files. All the evidence is in there in plain text though, so I just worked the case.</p>
+<h2 id="working-the-case"><a class="wu-anchor" href="#working-the-case" aria-hidden="true">#</a>Working the case</h2>
+<p>The event happened at shelter time 07:20. <code>clocks.txt</code> gives local minus shelter, so the offset has to be subtracted from each camera&#39;s local time:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">1. hall-2           ok
+      <pre id="code-1"><code class="language-text">loft-1    07:27 - 7  = 07:20  DIRTY
+hall-2    07:16 + 4  = 07:20  CLEAN
+pantry-3  07:24 - 2  = 07:22  CLEAN
+step-4    07:30 - 11 = 07:19  CLEAN</code></pre>
+      
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-2.webp" alt="cats ;), clocks cameras" width="1400" height="1000" loading="lazy">
+<em>The offsets and the camera records.</em></p>
+<p>Two cameras land on 07:20, but only <code>hall-2</code> is CLEAN. I tried <code>loft-1</code> as well to see that the checker really turns it down, and it does.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-3.webp" alt="cats ;), camera paws" width="1400" height="1000" loading="lazy">
+<em><code>loft-1</code> is refused, <code>hall-2</code> passes check 1. The paw records are below.</em></p>
+<p><code>hall-2</code> has two paw records. The STAFF one is the glove tray, so the ANIMAL one counts: <code>:3 &lt;3 ^_ .:</code> reads m, o, t, h. In <code>dispatch.txt</code> there are two <code>moth</code> rows and one is canceled, which leaves <code>loft -&gt; steps -&gt; sink</code>.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-4.webp" alt="cats ;), callsign dispatch" width="1400" height="1000" loading="lazy">
+<em><code>moth</code> passes check 2, and only one of its two routes is verified.</em></p>
+<p>The blankets are listed in timestamp order, not route order. Taking the <code>:match</code> labels as loft, steps, sink gives <code>k</code>, <code>4</code>, <code>q</code>, so the token is <code>k4q</code>. Reading them backwards gives <code>q4k</code>, which is sitting in <code>bowls.txt</code> as bait on <code>b91</code>.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-5.webp" alt="cats ;), route blankets" width="1400" height="1000" loading="lazy">
+<em>The route passes check 3. The three match labels hold q, 4 and k.</em></p>
+<p>Two bowls carry <code>k4q</code>. <code>b17</code> is a return, and its 07:28 on the loft-1 clock is 07:21 anyway. <code>b84</code> is checked, and 07:22 on pantry-3 is 07:20 shelter time.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-6.webp" alt="cats ;), token bowl" width="1400" height="1000" loading="lazy">
+<em><code>b84</code> passes check 5.</em></p>
+<p><code>rescued.txt</code> has <code>b84</code> twice: <code>buttons</code> is WAITING and <code>pipsqueak</code> is SAFE. <code>buttons</code> gets refused, <code>pipsqueak</code> closes the case and the page prints the flag.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-7.webp" alt="cats ;), flag" width="1400" height="1000" loading="lazy">
+<em>6/6 checks complete, flag under the terminal.</em></p>
+<h2 id="script"><a class="wu-anchor" href="#script" aria-hidden="true">#</a>Script</h2>
+<p>The same steps in Node, reading the evidence from <code>case.js</code> and using the challenge&#39;s own <code>engine.js</code> for the hashes. It expects the zip unpacked into <code>extracted/</code>.</p>
+<figure class="wu-code is-collapsible" data-lines="32">
+      <figcaption>
+        
+        <span class="wu-code-lang">js</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-js"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">// node solve.js  - derives the six answers from extracted/case.js and checks them with the shipped engine</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-keyword">const</span> path = <span class="hljs-built_in">require</span>(<span class="hljs-string">&quot;path&quot;</span>), fs = <span class="hljs-built_in">require</span>(<span class="hljs-string">&quot;fs&quot;</span>), dir = path.<span class="hljs-title function_">join</span>(__dirname, <span class="hljs-string">&quot;extracted&quot;</span>);</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-variable language_">global</span>.<span class="hljs-property">window</span> = {};</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-built_in">eval</span>(fs.<span class="hljs-title function_">readFileSync</span>(path.<span class="hljs-title function_">join</span>(dir, <span class="hljs-string">&quot;case.js&quot;</span>), <span class="hljs-string">&quot;utf8&quot;</span>));</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">const</span> <span class="hljs-title class_">Arcade</span> = <span class="hljs-built_in">require</span>(path.<span class="hljs-title function_">join</span>(dir, <span class="hljs-string">&quot;engine.js&quot;</span>));</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-keyword">const</span> { <span class="hljs-attr">data</span>: { <span class="hljs-attr">evidence</span>: ev }, checks } = <span class="hljs-variable language_">window</span>.<span class="hljs-property">CASE</span>;</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-keyword">const</span> <span class="hljs-title function_">lines</span> = f =&gt; ev[f].<span class="hljs-title function_">trim</span>().<span class="hljs-title function_">split</span>(<span class="hljs-string">&quot;\n&quot;</span>).<span class="hljs-title function_">map</span>(<span class="hljs-function"><span class="hljs-params">l</span> =&gt;</span> l.<span class="hljs-title function_">trim</span>().<span class="hljs-title function_">split</span>(<span class="hljs-regexp">/\s+/</span>));</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-keyword">const</span> <span class="hljs-title function_">rows</span> = f =&gt; <span class="hljs-title function_">lines</span>(f).<span class="hljs-title function_">slice</span>(<span class="hljs-number">1</span>); <span class="hljs-comment">// drop the header line</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-keyword">const</span> <span class="hljs-title function_">mins</span> = t =&gt; { <span class="hljs-keyword">const</span> [h, m] = t.<span class="hljs-title function_">split</span>(<span class="hljs-string">&quot;:&quot;</span>).<span class="hljs-title function_">map</span>(<span class="hljs-title class_">Number</span>); <span class="hljs-keyword">return</span> h * <span class="hljs-number">60</span> + m; };</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"><span class="hljs-keyword">const</span> offset = <span class="hljs-title class_">Object</span>.<span class="hljs-title function_">fromEntries</span>(<span class="hljs-title function_">rows</span>(<span class="hljs-string">&quot;clocks.txt&quot;</span>).<span class="hljs-title function_">map</span>(<span class="hljs-function">(<span class="hljs-params">[c, o]</span>) =&gt;</span> [c, <span class="hljs-title class_">Number</span>(o)]));</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-keyword">const</span> <span class="hljs-title function_">shelter</span> = (<span class="hljs-params">cam, local</span>) =&gt; <span class="hljs-title function_">mins</span>(local) - offset[cam];</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"><span class="hljs-keyword">const</span> T = <span class="hljs-title function_">mins</span>(<span class="hljs-string">&quot;07:20&quot;</span>);</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc"><span class="hljs-keyword">const</span> camera = <span class="hljs-title function_">rows</span>(<span class="hljs-string">&quot;cameras.txt&quot;</span>).<span class="hljs-title function_">find</span>(<span class="hljs-function">(<span class="hljs-params">[c, t, s]</span>) =&gt;</span> s === <span class="hljs-string">&quot;CLEAN&quot;</span> &amp;&amp; <span class="hljs-title function_">shelter</span>(c, t) === T)[<span class="hljs-number">0</span>];</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc"><span class="hljs-keyword">const</span> alpha = <span class="hljs-title class_">Object</span>.<span class="hljs-title function_">fromEntries</span>(<span class="hljs-title function_">rows</span>(<span class="hljs-string">&quot;alphabet.txt&quot;</span>).<span class="hljs-title function_">flat</span>().<span class="hljs-title function_">map</span>(<span class="hljs-function"><span class="hljs-params">p</span> =&gt;</span> [p.<span class="hljs-title function_">slice</span>(<span class="hljs-number">0</span>, -<span class="hljs-number">2</span>), p.<span class="hljs-title function_">slice</span>(-<span class="hljs-number">1</span>)]));</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"><span class="hljs-keyword">const</span> callsign = <span class="hljs-title function_">lines</span>(<span class="hljs-string">&quot;paws.txt&quot;</span>).<span class="hljs-title function_">find</span>(<span class="hljs-function">(<span class="hljs-params">[c, k]</span>) =&gt;</span> c === camera &amp;&amp; k === <span class="hljs-string">&quot;ANIMAL&quot;</span>).<span class="hljs-title function_">slice</span>(<span class="hljs-number">2</span>).<span class="hljs-title function_">map</span>(<span class="hljs-function"><span class="hljs-params">s</span> =&gt;</span> alpha[s]).<span class="hljs-title function_">join</span>(<span class="hljs-string">&quot;&quot;</span>);</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc"><span class="hljs-keyword">const</span> route = <span class="hljs-title function_">rows</span>(<span class="hljs-string">&quot;dispatch.txt&quot;</span>).<span class="hljs-title function_">find</span>(<span class="hljs-function">(<span class="hljs-params">[c, s]</span>) =&gt;</span> c === callsign &amp;&amp; s === <span class="hljs-string">&quot;verified&quot;</span>).<span class="hljs-title function_">slice</span>(<span class="hljs-number">2</span>).<span class="hljs-title function_">filter</span>(<span class="hljs-function"><span class="hljs-params">w</span> =&gt;</span> w !== <span class="hljs-string">&quot;-&gt;&quot;</span>);</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc"><span class="hljs-keyword">const</span> token = route.<span class="hljs-title function_">map</span>(<span class="hljs-function"><span class="hljs-params">w</span> =&gt;</span> <span class="hljs-title function_">rows</span>(<span class="hljs-string">&quot;blankets.txt&quot;</span>).<span class="hljs-title function_">find</span>(<span class="hljs-function"><span class="hljs-params">r</span> =&gt;</span> r[<span class="hljs-number">0</span>] === w + <span class="hljs-string">&quot;:match&quot;</span>).<span class="hljs-title function_">pop</span>()[<span class="hljs-number">1</span>]).<span class="hljs-title function_">join</span>(<span class="hljs-string">&quot;&quot;</span>);</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc"><span class="hljs-keyword">const</span> bowl = <span class="hljs-title function_">rows</span>(<span class="hljs-string">&quot;bowls.txt&quot;</span>).<span class="hljs-title function_">find</span>(<span class="hljs-function">(<span class="hljs-params">[, c, t, k, n]</span>) =&gt;</span> k === token &amp;&amp; n === <span class="hljs-string">&quot;checked&quot;</span> &amp;&amp; <span class="hljs-title function_">shelter</span>(c, t) === T)[<span class="hljs-number">0</span>];</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc"><span class="hljs-keyword">const</span> kitten = <span class="hljs-title function_">rows</span>(<span class="hljs-string">&quot;rescued.txt&quot;</span>).<span class="hljs-title function_">find</span>(<span class="hljs-function">(<span class="hljs-params">[b, s]</span>) =&gt;</span> b === bowl &amp;&amp; s === <span class="hljs-string">&quot;SAFE&quot;</span>)[<span class="hljs-number">2</span>];</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc"><span class="hljs-keyword">const</span> answers = [camera, callsign, route.<span class="hljs-title function_">join</span>(<span class="hljs-string">&quot;-&quot;</span>), token, bowl, kitten];</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc"><span class="hljs-keyword">const</span> <span class="hljs-title function_">check</span> = <span class="hljs-keyword">async</span> (<span class="hljs-params">a, i</span>) =&gt; (<span class="hljs-keyword">await</span> <span class="hljs-title class_">Arcade</span>.<span class="hljs-title function_">proof</span>(<span class="hljs-string">&quot;kitten-check:&quot;</span> + a.<span class="hljs-title function_">slice</span>(<span class="hljs-number">0</span>, i + <span class="hljs-number">1</span>).<span class="hljs-title function_">join</span>(<span class="hljs-string">&quot;:&quot;</span>))) === checks[i];</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">(<span class="hljs-title function_">async</span> () =&gt; {</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">  <span class="hljs-keyword">for</span> (<span class="hljs-keyword">let</span> i = <span class="hljs-number">0</span>; i &lt; <span class="hljs-number">6</span>; i++) {</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">    <span class="hljs-keyword">const</span> ok = <span class="hljs-keyword">await</span> <span class="hljs-title function_">check</span>(answers, i);</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">    <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-string">`<span class="hljs-subst">${i + <span class="hljs-number">1</span>}</span>. <span class="hljs-subst">${answers[i].padEnd(<span class="hljs-number">16</span>)}</span> <span class="hljs-subst">${ok ? <span class="hljs-string">&quot;ok&quot;</span> : <span class="hljs-string">&quot;REJECTED&quot;</span>}</span>`</span>);</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">    <span class="hljs-keyword">if</span> (!ok) process.<span class="hljs-title function_">exit</span>(<span class="hljs-number">1</span>);</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">  }</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">  <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(<span class="hljs-keyword">await</span> <span class="hljs-title class_">Arcade</span>.<span class="hljs-title function_">flag</span>(answers.<span class="hljs-title function_">join</span>(<span class="hljs-string">&quot;:&quot;</span>)));</span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">})();</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+20 lines" data-less="show less">+20 lines</button>
+    </figure><figure class="wu-code wu-code-output" data-lines="8">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">$ node solve.js
+1. hall-2           ok
 2. moth             ok
 3. loft-steps-sink  ok
 4. k4q              ok
@@ -89,15 +170,15 @@
 6. pipsqueak        ok
 0xV01D{…}</code></pre>
       
-    </figure><h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-1.webp" alt="cats ;), terminal" width="1400" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-2.webp" alt="cats ;), clocks cameras" width="1400" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-3.webp" alt="cats ;), camera paws" width="1400" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-4.webp" alt="cats ;), callsign dispatch" width="1400" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-5.webp" alt="cats ;), route blankets" width="1400" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-6.webp" alt="cats ;), token bowl" width="1400" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-cats-0xv01d-7.webp" alt="cats ;), flag" width="1400" height="1000" loading="lazy"></p>
-
+    </figure><figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">0xV01D{…}</code></pre>
+      
+    </figure>
       </div>
 
       <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
@@ -141,7 +222,9 @@
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#how-answers-are-checked">How answers are checked</a></li>
+            <li><a href="#working-the-case">Working the case</a></li>
+            <li><a href="#script">Script</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

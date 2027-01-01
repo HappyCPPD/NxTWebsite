@@ -69,25 +69,43 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:4">
+          <li><a class="stop" href="#rules-baked-into-enginejs" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Rules baked into engine.js</span></a></li>
+          <li><a class="stop" href="#bfs" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">BFS</span></a></li>
+          <li><a class="stop" href="#checking-it-in-the-shipped-ui" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Checking it in the shipped UI</span></a></li>
+          <li><a class="stop" href="#screenshots" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Screenshots</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>the zip have index.html, case.js, engine.js, the ui files and a README. i open the page, it is a hovercraft thing, three lane.</p>
-<p>i read engine.js for the rally rules. state is (pos, speed, lane, heat, cells) and ticks. there is 16 stamp markers on 4,10,... 103. when i cross one the bit must already be set, so it not enough to pass, i must be on the P tile on that exact tick. heat is check after the key, so move that end at 7 is not allowed. S only ok at speed 2 or less.</p>
-<p>i write bfs. the engine list the keys as ALRBC, but between 2 route of same length it is the raw char order, not the list order. so i sort A,B,C,L,R and run</p>
-<figure class="wu-code wu-code-output" data-lines="5">
+<p>An arcade-ish racing puzzle that ships as a small web page: <code>index.html</code> plus <code>engine.js</code> and <code>case.js</code>. The page lets you drive a little hovercraft with six keys, and if the replay is valid it prints a candidate flag receipt. The flag is derived from the control sequence, so really this is a search problem once the rules are read out of the engine.</p>
+<h2 id="rules-baked-into-enginejs"><a class="wu-anchor" href="#rules-baked-into-enginejs" aria-hidden="true">#</a>Rules baked into engine.js</h2>
+<p>The state for the <code>rally</code> type is <code>(pos, speed, lane, heat, cells, ticks)</code>, starting at <code>pos=0, speed=0, lane=1, heat=0, cells=0</code>. Keys allowed are <code>A L R B C</code>, one tick per key press, a cap of 112 ticks and a heat ceiling of 6.</p>
+<ul>
+<li><code>A</code> accelerates: speed + 1 up to 4, heat + 2</li>
+<li><code>B</code> brakes: speed - 2, heat - 2</li>
+<li><code>C</code> coasts: heat - 2, no movement</li>
+<li><code>L</code>/<code>R</code> change lane by one, heat - 1, barrier outside lanes 0..2</li>
+</ul>
+<p>The important detail is the order: heat is checked after the key is applied, so a move ending at heat 7 is rejected outright. Then the craft sweeps every marker from <code>pos+1</code> to <code>min(pos+speed, 107)</code>. <code>X</code> in the current lane is a crash, <code>S</code> in the current lane is fine only if speed is 2 or less. <code>P</code> tiles set one bit each in <code>cells</code>, and the 16 stamp markers (at positions 4, 10, ..., 103) each need their bit already set at the moment they are crossed. That forces you to be on the <code>P</code> tile on exactly the tick you pass it, which is where most of the ordering constraints come from.</p>
+<p>You win when <code>pos == 107</code> and all 16 bits are set, and the win check runs before each further key, so the route has to stop the moment it reaches the end.</p>
+<h2 id="bfs"><a class="wu-anchor" href="#bfs" aria-hidden="true">#</a>BFS</h2>
+<p>Since the state is small I did a plain breadth-first search over <code>(pos, speed, lane, heat, cells)</code>, expanding keys in sorted order <code>A &lt; B &lt; C &lt; L &lt; R</code>. That is the same order the challenge uses for tie-breaking (the engine lists its keys as <code>ALRBC</code>, but the tie-break is over the raw characters), so the first goal reached is the shortest route and also the lexicographically smallest. Depth came out at 51 ticks with several thousand states per layer, so it is nothing heavy. A second independent Python BFS over the raw JSON agrees on depth, route and hash.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">depth 49 states 3346
-depth 50 states 3405
-FOUND depth=51
-moves=AARLLCRCRLAABLRCRCLLRLAABRLCRCLRLCRRABLLRACRCLLRALA
-flag=0xV01D{…}</code></pre>
+      <pre id="code-1"><code class="language-text">AARLLCRCRLAABLRCRCLLRLAABRLCRCLRLCRRABLLRACRCLLRALA</code></pre>
       
-    </figure><p>51 tick from 112. i paste in the replay box and get 16/16 stamp.</p>
+    </figure><h2 id="checking-it-in-the-shipped-ui"><a class="wu-anchor" href="#checking-it-in-the-shipped-ui" aria-hidden="true">#</a>Checking it in the shipped UI</h2>
+<p><code>extract/verify_ui.py</code> drives the real <code>index.html</code> in headless Chrome and pastes the route in. Clicking Replay and then the candidate flag button shows Tick 51 / 112, Speed 4, Heat 3 / 6, Stamps 16 / 16, and the receipt.</p>
+<p>SHA-256 of the control string, first 32 hex:</p>
+<p><code>0xV01D{…}</code></p>
+<p>This is the same engine family as Ghost Floor and The Morrow Annex, but the rally variant really does its own thing: movement can cross several markers in one tick and the stamps are position-locked.</p>
 <h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-overclock-circuit-1.webp" alt="Overclock Circuit, game" width="1408" height="985" loading="lazy"></p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-overclock-circuit-2.webp" alt="Overclock Circuit, replay" width="1408" height="985" loading="lazy"></p>
@@ -136,6 +154,9 @@ flag=0xV01D{…}</code></pre>
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#rules-baked-into-enginejs">Rules baked into engine.js</a></li>
+            <li><a href="#bfs">BFS</a></li>
+            <li><a href="#checking-it-in-the-shipped-ui">Checking it in the shipped UI</a></li>
             <li><a href="#screenshots">Screenshots</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>

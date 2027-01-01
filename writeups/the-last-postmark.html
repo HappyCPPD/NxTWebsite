@@ -69,24 +69,34 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#authenticating" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Authenticating</span></a></li>
+          <li><a class="stop" href="#picking-receipt-fragments" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Picking receipt fragments</span></a></li>
+          <li><a class="stop" href="#screenshots" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Screenshots</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>390 packets, keys.json by epoch. payload hex, last 16 = gcm tag, ok. aad: i feed the json text, 0 open. try the nonce, 0. try str(epoch), 0. i start to think the keys are wrong</p>
-<p>then it is the packed header: struct.pack(&quot;&gt;HIH&quot;, epoch, serial, fragment). all 3 are right there in the packet dict, big endian. 235 open out of 390.</p>
-<figure class="wu-code wu-code-output" data-lines="4">
+<p>A satellite modem buffer from an expedition, 390 packets in <code>packets.json</code>, and keys in <code>keys.json</code> indexed by epoch. The receiver kept packets from several key rotations, so the first job is just to pick the key for the right epoch and try to open each one.</p>
+<h2 id="authenticating"><a class="wu-anchor" href="#authenticating" aria-hidden="true">#</a>Authenticating</h2>
+<p>The payload in the JSON is hex, with the 16-byte GCM tag included at the end. The nonce is also hex. The part that matters is the AAD: it is not the JSON any more, it is the packed wire header</p>
+<figure class="wu-code wu-code-output" data-lines="1">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">packets: 390 key epochs: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-authenticated packets: 235
-receipt fragments: 40 ambiguous: []
-payload bytes: 480 0d7cbdd171ad5d47ae09313df42014d1 ...</code></pre>
+      <pre id="code-1"><code class="language-text">struct.pack(&quot;&gt;HIH&quot;, epoch, serial, fragment)</code></pre>
       
-    </figure><p>155 no. wrong epoch and flipped bytes, maybe repairable but no. plaintext is json, only receipt rows count, modem repeat them so dict by fragment. 40 fragments 0-39 and no conflict. concat, sha256 first 32 hex.</p>
+    </figure><p>big-endian throughout. Feeding the JSON text as AAD opens nothing. With the packed header, 235 of the 390 packets authenticate. The other 155 are noise (wrong epoch, flipped bytes), and one thing to be careful about is not to &quot;helpfully&quot; repair them.</p>
+<h2 id="picking-receipt-fragments"><a class="wu-anchor" href="#picking-receipt-fragments" aria-hidden="true">#</a>Picking receipt fragments</h2>
+<p>Not every authenticated packet is useful. The plaintext is JSON with a <code>message</code> field and only <code>receipt</code> rows count. The modem repeats them, so multiple packets decrypt to the same (fragment, data) pair across different keys and serials.</p>
+<p>I collect receipt data into a dict keyed by fragment number, as a set, which both dedupes and lets me check for conflicts. There are 40 fragments (0 through 39) and none of them disagree, so the ambiguity list is empty. Concatenate the decoded bytes in fragment order, which comes to 480 bytes and starts <code>0d7cbdd171ad5d47ae09313df42014d1</code>.</p>
+<p>SHA-256 over those bytes, first 32 lowercase hex digits:</p>
 <p><code>0xV01D{…}</code></p>
+<p>The solver is <code>solve.py</code>.</p>
 <h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-last-postmark-1.webp" alt="The Last Postmark, handout" width="1600" height="948" loading="lazy"></p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-last-postmark-2.webp" alt="The Last Postmark, evidence" width="1600" height="948" loading="lazy"></p>
@@ -135,6 +145,8 @@ payload bytes: 480 0d7cbdd171ad5d47ae09313df42014d1 ...</code></pre>
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#authenticating">Authenticating</a></li>
+            <li><a href="#picking-receipt-fragments">Picking receipt fragments</a></li>
             <li><a href="#screenshots">Screenshots</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>

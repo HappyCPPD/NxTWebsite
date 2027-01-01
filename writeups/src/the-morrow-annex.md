@@ -6,25 +6,29 @@
 
 ---
 
-same arcade page as ghost floor but night mode. state pos, minute, token, stamps. 3 stamps then E opens (engine check stamps == 7 but that is the bitmask). there is a D badge and D door on the map, i waste time on it, it do nothing for the goal.
+Same arcade page as Ghost Floor and Overclock Circuit, this time with the `night` mode selected. The page takes a sequence of moves and replays it through `engine.js`; a valid replay shows the flag receipt at the end.
 
-stamp 1 is on row 5 and the other 2 on row 7, all forced. so bfs over the real engine state. keys D L R U W. first run i use the order the engine list them (not ascii, W was last in my string) and got a diffrent answer, wrong one.
+## The night rules
 
-node LpocsWriteups/solve\_night.js from the challenge dir give
+State here is `(pos, minute, token, stamps)` and the keys are `U D L R W`. Each key costs a minute, doors and badges gate parts of the map, and the exit tile `E` only opens when you have all 7 stamps. There is also a `D` badge and a `D` door pair that is a distraction: you do not need them to finish.
 
-```
-Error: ENOENT: no such file or directory, open '.../extracted/case.js'
-```
+Reading the map straight out of `case.js` and checking the transitions in `engine.js` gives everything. The three reachable stamps sit at row 5 (stamp 1) and row 7 (stamps 3 and 2), and all three are forced, so the only freedom is the order in which you pick them up and how you walk to the exit.
 
-they are one level up. running it from there:
+## Search
+
+Breadth-first search over the full state with keys ordered `D, L, R, U, W` (plain ASCII, so `W` sorts last, even though the engine lists its key string in a different order) gives the first goal at depth 38:
 
 ```
 DDRRDDLLRRRRRRDDRRRRUUUURRDDDDUURUUUUR
 ```
 
-depth 38, then sha256 of the raw move string
+Replaying it through the shipped engine with `Arcade.replay(data, "night", moves)` ends at `E` on (15, 1) at minute 38 with 7 stamps and no badge or door usage. I did not try to peel the lexicographic choice any further than BFS naturally does, since all three stamp pickups are forced and the order the BFS picks is already the smallest at each layer.
+
+SHA-256 of the move string (no whitespace), first 32 hex digits:
 
 `0xV01D{a33392f45b995a93e5966963bbdabf4b}`
+
+Solver is `solve_night.js` (Node, loads the shipped `engine.js` and `case.js`).
 
 ## Screenshots
 

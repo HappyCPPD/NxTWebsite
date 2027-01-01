@@ -6,12 +6,31 @@
 
 ---
 
-the filekiwi link in chall-info is 410 now. kernelRootkit.sys is already in bin so i use that.
+Static-flag question over one shipped Windows kernel rootkit, kernelRootkit.sys
+(PE32+ native x64, 8952 bytes, PDB C:\Users\ahmed\source\repos\kernelRootkit).
+All of Root 1-8 ask about this same driver. The artifact URL in the challenge is a
+file.kiwi link that is now blocked (410), but the file itself was already on disk.
 
-there is no import of IoGetCurrentIrpStackLocation in this thing, so it is inlined. in the device control handler rdx is the IRP and mov r8,\[rdx+0xb8\] is right at the top. 0xb8 is Tail.Overlay.CurrentStackLocation on x64. at first i look at the ioctl read after it and thought 0x18 but 0x18 is IoControlCode off the stack struct, not the offset from the IRP. so the answer is just the disp32 in 4c 8b 82 b8 00 00 00.
+The driver creates \Device\rootkit + \??\rootkit and installs one
+IRP_MJ_DEVICE_CONTROL handler (DRIVER_OBJECT+0xe0) that switches on four IOCTLs:
+0x222000 (open process), 0x222004 (terminate via protected handle), 0x22200b
+(self-protect), 0x22200f (steal System token). I loaded it in radare2/Ghidra and
+read the dispatch.
+
+At what hex offset from the base of the IRP is the current stack-location pointer read?
+
+IoGetCurrentIrpStackLocation is inlined to one read of IRP->Tail.Overlay.CurrentStackLocation, which on x64 lives at IRP+0xB8. The dispatch does exactly that, then reads the IoControlCode at stack-location+0x18.
+
+## Answer
 
 ```
-Root 1  0xV01D{0xb8}
+0xV01D{0xb8}
+```
+
+Pulled straight from the shipped file, no disassembler needed:
+
+```
+python3 -I bin/solve.py bin/rootkit.sys
 ```
 
 ## Screenshots

@@ -6,18 +6,27 @@
 
 ---
 
-320 ballot in ballots.json, keyring by desk:epoch, rsa-pss sha256 with 32 byte salt.
+Four desks vote on an observatory schedule and the radio log repeats itself: old votes, rejected messages and approvals that were sent twice. We get a key ring of RSA public keys pinned by desk and epoch, and 320 ballots in `ballots.json`. Each ballot carries a vote object and a signature.
 
-first problem is every signature fail. i check the sig against the vote bytes as they sit in the file and all False. i try again with dumps and still no. then i relised the file is pretty printed, so the signed thing is not the file bytes, it is canonical json. sort\_keys, separators=(',',':'), ensure\_ascii. with that 160 pass (good signature and epoch = round // 5). i read the README after that and it say the same thing, so that was my own fault for not read it first.
+## What counts as a valid vote
 
-then count per round, distinct desk for one option, need 3. 20 round 0..19, one winner in each, join with colon, sha256, first 32 hex.
+The rules come straight from the README:
 
-```
-valid votes: 160
-0 {'f194322ba8662177': ['D'], 'd1e9c18f8d7a690b': ['A', 'B', 'C']} winners: ['d1e9c18f8d7a690b']
-```
+- the epoch in the vote must equal `round // 5`
+- the signature must verify RSA-PSS with SHA-256, MGF1-SHA256 and a 32-byte salt
+- the signed message is the vote object as canonical JSON: sorted keys, compact separators, ASCII escapes
+
+The last point is the one that bites. The JSON as it sits in the file has spaces and a different key order, so verifying the raw bytes fails for everything. Re-serialising the `vote` sub-object with `sort_keys=True, separators=(',',':')` is what makes the signatures check out. The key lookup is by `desk:epoch`, so a desk signing with an epoch that does not exist in the key ring is simply dropped, which is also how the "rejected messages" in the log get discarded.
+
+## Counting
+
+After filtering, 160 of the 320 ballots verify. Votes are grouped by round and by option, counting distinct desks only, since the same desk appears more than once on the wire (the repeats in the description). An option wins a round only if at least three different desks signed it. There are 20 rounds (0 through 19) and each one ends with a single option at three or more desks, so the canonical answer is the 20 winning option IDs in round order joined with colons.
+
+Nothing subtle after that: SHA-256 of that string, first 32 lowercase hex, wrapped:
 
 `0xV01D{09377b3d6e71ac7a337932b19e2cd339}`
+
+The solver is `solve.py`.
 
 ## Screenshots
 

@@ -72,21 +72,163 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#the-bug-is-stated-out-loud" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">The bug is stated out loud</span></a></li>
+          <li><a class="stop" href="#the-lattice" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The lattice</span></a></li>
+          <li><a class="stop" href="#solve" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Solve</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>nonce_bits = 240 in the banner. p-256, n 256 bit -&gt; top 16 bits of k zero. description say the flaw is the nonce so skip ec.py</p>
-<p>HNP. k = s^-1 z + s^-1 r d, small. 60 sigs, random auths. 16 bit leak is thin, heuristic 20 tight 40 comfy, i take 60, dont trust tight. sign is free anyway</p>
-<p>lattcie x n. row with n*B give d*B next to it, /B. then the sign, d or n-d, check ec.mul(d,G)==Q. i wasnt sending a siganture to choice 2 on a guess</p>
-<figure class="wu-code wu-code-output" data-lines="3">
+<p>Instance-based service. The Royal Mint signs any authorization you bring it with the Mint Master&#39;s ECDSA key on P-256, except the one string that mints the crown jewel. Submit a valid signature of that forbidden string and the vault hands you the flag. The handout is the full service: <code>server.py</code> and a dependency-free <code>ec.py</code>. The description says outright that the flaw is in how the nonce is picked, and the banner prints <code>nonce_bits = 240</code>.</p>
+<h2 id="the-bug-is-stated-out-loud"><a class="wu-anchor" href="#the-bug-is-stated-out-loud" aria-hidden="true">#</a>The bug is stated out loud</h2>
+<p><code>server.py</code> draws every nonce as <code>secrets.randbits(240)</code> on a curve whose order <code>n</code> is 256 bits. So the top 16 bits of every <code>k</code> are zero. That is textbook biased-nonce ECDSA, i.e. a Hidden Number Problem: each signature <code>(r, s)</code> of hash <code>z</code> gives</p>
+<figure class="wu-code wu-code-output" data-lines="1">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">[+] d = 0x5c867679daee00b05bde9850013c03ded705e9b04915cd41f42a4f875d184f64
+      <pre id="code-1"><code class="language-text">k = s^-1*z + s^-1*r*d   (mod n),   with 0 &lt;= k &lt; 2^240</code></pre>
+      
+    </figure><p><code>z</code> and <code>s^-1*r</code>, <code>s^-1*z</code> are all known, <code>d</code> is the secret, and <code>k</code> is small. Collect enough of these and <code>d</code> falls out of one <button type="button" class="wu-gloss" data-def="Lenstra-Lenstra-Lovasz reduction: finds short, nearly orthogonal vectors of an integer lattice in polynomial time.">LLL</button> reduction. The server even lets you sign as many benign authorizations as you want, so signatures are free.</p>
+<p>Only 16 bits leak per signature, which is a thin bias. The determinant heuristic for the standard lattice is tight around 20 signatures and comfortable past 40, so I just grabbed 60. No brute force, exactly as the description promised.</p>
+<h2 id="the-lattice"><a class="wu-anchor" href="#the-lattice" aria-hidden="true">#</a>The lattice</h2>
+<p>I used the Nguyen-Shparlinski embedding. Write <code>k_i = a_i + b_i*d (mod n)</code> with <code>a_i = s_i^-1*z_i</code>, <code>b_i = s_i^-1*r_i</code>, and <code>B = 2^240</code>. The vector <code>(k_1, ..., k_m, d*B, n*B)</code> lives in the lattice whose rows are</p>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">n*n on the diagonal           (m rows)
+[ n*b_1 ... n*b_m,  B,  0  ]
+[ n*a_1 ... n*a_m,  0,  n*B ]</code></pre>
+      
+    </figure><p>Everything is multiplied through by <code>n</code> so the entries stay integer, and that also balances the three kinds of coordinate at roughly <code>2^496</code> each, which is what you want for LLL to pick the short vector out. After reduction the row with <code>+/- n*B</code> in the last slot carries <code>+/- d*B</code> next to it. Divide by <code>B</code>, fix the sign against the real public key, done.</p>
+<p>I reused the handout&#39;s <code>ec.py</code> for all the curve math and, importantly, for the final verify, so the thing deciding &quot;valid signature&quot; is the server&#39;s own code, not mine.</p>
+<h2 id="solve"><a class="wu-anchor" href="#solve" aria-hidden="true">#</a>Solve</h2>
+<p><code>solve.py</code> (talks to the live service, or <code>test</code> to self-check offline):</p>
+<figure class="wu-code is-collapsible" data-lines="91">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-keyword">import</span> socket, re, sys, os, secrets</span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc">sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), <span class="hljs-string">&quot;handout/short_changed&quot;</span>))</span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">import</span> ec</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">from</span> fpylll <span class="hljs-keyword">import</span> IntegerMatrix, LLL</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc">n = ec.n</span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">B = <span class="hljs-number">1</span> &lt;&lt; <span class="hljs-number">240</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">PRIV = <span class="hljs-string">b&quot;MINT crown-jewel-of-the-void -&gt; bearer&quot;</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">recover</span>(<span class="hljs-params">sigs, Q</span>):</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    m = <span class="hljs-built_in">len</span>(sigs)</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    M = IntegerMatrix(m + <span class="hljs-number">2</span>, m + <span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(m):</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">        M[i, i] = n * n</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i, (z, r, s) <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(sigs):</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">        si = <span class="hljs-built_in">pow</span>(s, -<span class="hljs-number">1</span>, n)</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">        M[m, i] = n * (r * si % n)</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">        M[m + <span class="hljs-number">1</span>, i] = n * (z * si % n)</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">    M[m, m] = B</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">    M[m + <span class="hljs-number">1</span>, m + <span class="hljs-number">1</span>] = n * B</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    L = LLL.reduction(M)</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">    <span class="hljs-keyword">for</span> row <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(m + <span class="hljs-number">2</span>):</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-built_in">abs</span>(L[row, m + <span class="hljs-number">1</span>]) == n * B <span class="hljs-keyword">and</span> L[row, m] % B == <span class="hljs-number">0</span>:</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">            d = (L[row, m] // B) % n</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">            <span class="hljs-keyword">for</span> cand <span class="hljs-keyword">in</span> (d, n - d):</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">                <span class="hljs-keyword">if</span> ec.mul(cand, ec.G) == Q:</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">                    <span class="hljs-keyword">return</span> cand</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">forge</span>(<span class="hljs-params">d, Q</span>):</span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">    z = ec.hti(PRIV)</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">    r, s = ec.sign(z, d, secrets.randbelow(n - <span class="hljs-number">1</span>) + <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> ec.verify(z, r, s, Q)</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">    <span class="hljs-keyword">return</span> r, s</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc"><span class="hljs-keyword">class</span> <span class="hljs-title class_">Tube</span>:</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">__init__</span>(<span class="hljs-params">self, host, port</span>):</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.s = socket.create_connection((host, port), timeout=<span class="hljs-number">120</span>)</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.buf = <span class="hljs-string">b&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">until</span>(<span class="hljs-params">self, tok</span>):</span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">        tok = tok.encode()</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc">        <span class="hljs-keyword">while</span> tok <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> <span class="hljs-variable language_">self</span>.buf:</span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc">            d = <span class="hljs-variable language_">self</span>.s.recv(<span class="hljs-number">4096</span>)</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">            <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> d:</span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">                <span class="hljs-keyword">raise</span> EOFError(<span class="hljs-variable language_">self</span>.buf.decode(<span class="hljs-string">&quot;latin1&quot;</span>))</span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">            <span class="hljs-variable language_">self</span>.buf += d</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">        i = <span class="hljs-variable language_">self</span>.buf.index(tok) + <span class="hljs-built_in">len</span>(tok)</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">        out, <span class="hljs-variable language_">self</span>.buf = <span class="hljs-variable language_">self</span>.buf[:i], <span class="hljs-variable language_">self</span>.buf[i:]</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">        <span class="hljs-keyword">return</span> out.decode(<span class="hljs-string">&quot;latin1&quot;</span>)</span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">line</span>(<span class="hljs-params">self, x</span>):</span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc">        <span class="hljs-variable language_">self</span>.s.sendall(x.encode() + <span class="hljs-string">b&quot;\n&quot;</span>)</span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">pwn</span>(<span class="hljs-params">host, port, m=<span class="hljs-number">60</span></span>):</span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc">    t = Tube(host, port)</span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc">    hdr = t.until(<span class="hljs-string">&quot;signature of &#x27;forbidden&#x27;)&quot;</span>)</span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc">    Q = (<span class="hljs-built_in">int</span>(re.search(<span class="hljs-string">r&quot;pubkey_x\s*=\s*([0-9a-f]+)&quot;</span>, hdr)[<span class="hljs-number">1</span>], <span class="hljs-number">16</span>),</span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc">         <span class="hljs-built_in">int</span>(re.search(<span class="hljs-string">r&quot;pubkey_y\s*=\s*([0-9a-f]+)&quot;</span>, hdr)[<span class="hljs-number">1</span>], <span class="hljs-number">16</span>))</span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc">    sigs = []</span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(m):</span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc">        t.until(<span class="hljs-string">&quot;&gt; &quot;</span>); t.line(<span class="hljs-string">&quot;1&quot;</span>)</span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc">        t.until(<span class="hljs-string">&quot;authorization (hex): &quot;</span>)</span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc">        msg = <span class="hljs-string">b&quot;a%d-%s&quot;</span> % (i, secrets.token_hex(<span class="hljs-number">8</span>).encode())</span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc">        t.line(msg.<span class="hljs-built_in">hex</span>())</span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc">        blk = <span class="hljs-string">&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc">        <span class="hljs-keyword">while</span> <span class="hljs-string">&quot;s = &quot;</span> <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> blk:</span></span>
+<span class="wu-line" data-line="70"><span class="wu-ln">70</span><span class="wu-lc">            blk += t.until(<span class="hljs-string">&quot;\n&quot;</span>)</span></span>
+<span class="wu-line" data-line="71"><span class="wu-ln">71</span><span class="wu-lc">        r = <span class="hljs-built_in">int</span>(re.search(<span class="hljs-string">r&quot;r = ([0-9a-f]+)&quot;</span>, blk)[<span class="hljs-number">1</span>], <span class="hljs-number">16</span>)</span></span>
+<span class="wu-line" data-line="72"><span class="wu-ln">72</span><span class="wu-lc">        s = <span class="hljs-built_in">int</span>(re.search(<span class="hljs-string">r&quot;s = ([0-9a-f]+)&quot;</span>, blk)[<span class="hljs-number">1</span>], <span class="hljs-number">16</span>)</span></span>
+<span class="wu-line" data-line="73"><span class="wu-ln">73</span><span class="wu-lc">        sigs.append((ec.hti(msg), r, s))</span></span>
+<span class="wu-line" data-line="74"><span class="wu-ln">74</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="75"><span class="wu-ln">75</span><span class="wu-lc">    d = recover(sigs, Q)</span></span>
+<span class="wu-line" data-line="76"><span class="wu-ln">76</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> d, <span class="hljs-string">&quot;no key&quot;</span></span></span>
+<span class="wu-line" data-line="77"><span class="wu-ln">77</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;[+] d =&quot;</span>, <span class="hljs-built_in">hex</span>(d))</span></span>
+<span class="wu-line" data-line="78"><span class="wu-ln">78</span><span class="wu-lc">    r, s = forge(d, Q)</span></span>
+<span class="wu-line" data-line="79"><span class="wu-ln">79</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="80"><span class="wu-ln">80</span><span class="wu-lc">    t.until(<span class="hljs-string">&quot;&gt; &quot;</span>); t.line(<span class="hljs-string">&quot;2&quot;</span>)</span></span>
+<span class="wu-line" data-line="81"><span class="wu-ln">81</span><span class="wu-lc">    t.until(<span class="hljs-string">&quot;r (hex): &quot;</span>); t.line(<span class="hljs-string">&quot;%064x&quot;</span> % r)</span></span>
+<span class="wu-line" data-line="82"><span class="wu-ln">82</span><span class="wu-lc">    t.until(<span class="hljs-string">&quot;s (hex): &quot;</span>); t.line(<span class="hljs-string">&quot;%064x&quot;</span> % s)</span></span>
+<span class="wu-line" data-line="83"><span class="wu-ln">83</span><span class="wu-lc">    out = t.until(<span class="hljs-string">&quot;\n&quot;</span>)</span></span>
+<span class="wu-line" data-line="84"><span class="wu-ln">84</span><span class="wu-lc">    <span class="hljs-keyword">try</span>:</span></span>
+<span class="wu-line" data-line="85"><span class="wu-ln">85</span><span class="wu-lc">        out += t.until(<span class="hljs-string">&quot;}&quot;</span>)</span></span>
+<span class="wu-line" data-line="86"><span class="wu-ln">86</span><span class="wu-lc">    <span class="hljs-keyword">except</span> EOFError:</span></span>
+<span class="wu-line" data-line="87"><span class="wu-ln">87</span><span class="wu-lc">        <span class="hljs-keyword">pass</span></span></span>
+<span class="wu-line" data-line="88"><span class="wu-ln">88</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(out.strip())</span></span>
+<span class="wu-line" data-line="89"><span class="wu-ln">89</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="90"><span class="wu-ln">90</span><span class="wu-lc"><span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">&quot;__main__&quot;</span>:</span></span>
+<span class="wu-line" data-line="91"><span class="wu-ln">91</span><span class="wu-lc">    pwn(sys.argv[<span class="hljs-number">1</span>], <span class="hljs-built_in">int</span>(sys.argv[<span class="hljs-number">2</span>]), <span class="hljs-built_in">int</span>(sys.argv[<span class="hljs-number">3</span>]) <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(sys.argv) &gt; <span class="hljs-number">3</span> <span class="hljs-keyword">else</span> <span class="hljs-number">60</span>)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+79 lines" data-less="show less">+79 lines</button>
+    </figure><p>Against the live instance:</p>
+<figure class="wu-code wu-code-output" data-lines="4">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">$ python3 solve.py 5.63.19.105 31107 60
+[+] d = 0x5c867679daee00b05bde9850013c03ded705e9b04915cd41f42a4f875d184f64
 The seal is genuine. The vault grinds open:
   0xV01D{…}</code></pre>
+      
+    </figure><p>The &quot;The seal is genuine&quot; line is the server&#39;s own <code>choice 2</code> branch, which only prints after <code>ec.verify(ec.hti(PRIV), r, s, Q)</code> returns true on a signature the Master never gave out. Before trusting it I ran the same recover-and-forge against the unmodified <code>server.py</code> locally with a flag I set in the environment and it came back with exactly that flag, and feeding a tampered <code>s</code> to the same <button type="button" class="wu-gloss" data-def="In an exploit, anything that answers a single yes/no question about hidden state, one query at a time.">oracle</button> gets &quot;The seal is a forgery. Guards!&quot; instead.</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">0xV01D{…}</code></pre>
       
     </figure>
       </div>
@@ -132,7 +274,9 @@ The seal is genuine. The vault grinds open:
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            
+            <li><a href="#the-bug-is-stated-out-loud">The bug is stated out loud</a></li>
+            <li><a href="#the-lattice">The lattice</a></li>
+            <li><a href="#solve">Solve</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

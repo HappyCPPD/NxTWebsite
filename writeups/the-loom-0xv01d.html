@@ -77,35 +77,178 @@ But the first row - the one that carried the message - has been torn away.</p>
       
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>180x320 six colour, first row gone. read row 0 straight as base-6 -&gt; garbage. then try rad-1 rule, to many conflict:</p>
-<figure class="wu-code wu-code-output" data-lines="4">
+<p>The handout is a single PNG, 180 by 320, six colours, no anti-aliasing. The story says it is a fragment of a loom&#39;s output, 320 rows of woven colour and 180 threads wide, and that the first row was torn away. That row carried the message. The rule was &quot;simple, local, and perfectly reversible&quot;, and &quot;every thread remembers where it came from&quot;.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-loom-0xv01d-1.webp" alt="the loom, loom" width="1400" height="1000" loading="lazy"></p>
+<p>&quot;Every thread remembers where it came from&quot; is the part that matters. If the rule is reversible then the first surviving row remembers the missing one, and running the rule backwards on it gives the missing row. So the job is to find the rule.</p>
+<p>The size and the palette come out first: 180x320 RGB with exactly six distinct values.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-loom-0xv01d-2.webp" alt="the loom, recon" width="1600" height="948" loading="lazy"></p>
+<p>Every pixel is one of six states. My first assumption was an ordinary radius-1 cellular automaton: next[i] = f(left, self, right). There are 216 possible inputs and 319 transitions in the image, so the table is heavily overdetermined. Fitting it produces conflicts everywhere:</p>
+<figure class="wu-code wu-code-output" data-lines="9">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">Try earlier:
+      <pre id="code-1"><code class="language-text">$ python3 try.py
+image 180x320, 216/216 radius-1 inputs seen
+conflicting cells: 24518 over 185/216 triples
   (1, 1, 1) -&gt; 142 conflicts
   (3, 3, 2) -&gt; 109 conflicts
-  (0, 5, 0) -&gt; 121 conflicts</code></pre>
+  (3, 2, 1) -&gt; 116 conflicts
+  (2, 1, 3) -&gt; 123 conflicts
+  (0, 5, 0) -&gt; 121 conflicts
+row 0, palette order as base-6 digits: b'{y\xa0\x9dz^\x1e\\\xb2\x97+\xbe}\x9du`\x17\x97tOuixf\x15`\x16^x\x9e-\x96ymsA'</code></pre>
       
-    </figure><p>then hint say threads remember where they came from, i try parity of row+i and it fit, 36 pair, invertible. invert row 0 -&gt; 180 label -&gt; base6 triple. palette order is not digit order, brute the perm, take some min.</p>
-<figure class="wu-code wu-code-output" data-lines="3">
+    </figure><p>That last line is the other naive reading: take image row 0, treat the palette index as a base-6 digit, and pack three digits per byte. Garbage as well.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-loom-0xv01d-3.webp" alt="the loom, stuck" width="1600" height="948" loading="lazy"></p>
+<p>What broke the tie was parity. Split the cells by the parity of (row + i) and two clean lookup tables fall out, each complete with 36 inputs and no conflicts:</p>
+<ul>
+<li>(r + i) even: next[i] = f0(old[i-1], old[i])</li>
+<li>(r + i) odd: next[i] = f1(old[i], old[i+1])</li>
+</ul>
+<p>The pair map (a, b) -&gt; (f1(a, b), f0(a, b)) is a bijection on all 36 pairs. That is a brickwork (Margolus) block automaton. Each step pairs adjacent threads and the offset alternates: (0,1),(2,3),... on one step, (1,2),(3,4),...,(179,0) on the next. Since the pair map is invertible, the whole row is invertible, and one row is enough to recover the previous one.</p>
+<p>Inverting image row 0 with the inverse pair map on the even pairing gives the 180 hue labels of the missing row. The check is simple: run that row forward with the same map and it reproduces image row 0 exactly.</p>
+<p>The 180 labels are 60 base-6 triples. Three base-6 digits give 0 to 215, which covers ASCII. The palette order is not the digit order, so I tried all 720 label permutations and the three triple offsets, looking for the advertised <code>0xV01D{</code> prefix. One combination hit:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
       </figcaption>
       <pre id="code-2"><code class="language-text">label -&gt; base-6 digit map: {0: 0, 1: 3, 2: 4, 3: 2, 4: 1, 5: 5}
-triple offset: 0
-hidden message: 0xV01D{…}</code></pre>
+triple offset: 0</code></pre>
       
-    </figure><p>first i send with the _9c2e2939 suffix and it refuse. terminal say static. so bare.</p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-loom-0xv01d-1.webp" alt="the loom, loom" width="1400" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-loom-0xv01d-2.webp" alt="the loom, recon" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-loom-0xv01d-3.webp" alt="the loom, stuck" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-loom-0xv01d-4.webp" alt="the loom, solve" width="1600" height="948" loading="lazy"></p>
+    </figure><p>After the closing brace there are 12 trailing triples of random values, padding.</p>
+<p>The full solver:</p>
+<figure class="wu-code is-collapsible" data-lines="104">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;the loom (0xV01D CTF 2026, misc)</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-string"></span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-string">The 180x320 image is a fragment of a 1-D reversible cellular automaton over</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-string">6 states, evolved row by row (each row is the generation after the one above).</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-string">The missing top row is recovered by inverting the local rule, then its 180</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-string">state values are read as 60 base-6 triples -&gt; ASCII.</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-keyword">import</span> itertools</span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"><span class="hljs-keyword">from</span> PIL <span class="hljs-keyword">import</span> Image</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">IMG = <span class="hljs-string">&quot;loom.png&quot;</span></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">W, H = <span class="hljs-number">180</span>, <span class="hljs-number">320</span></span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">im = np.array(Image.<span class="hljs-built_in">open</span>(IMG).convert(<span class="hljs-string">&quot;RGB&quot;</span>))</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"><span class="hljs-comment"># exact 6-hue palette (order is arbitrary here; digit values are recovered below)</span></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc">PALETTE = [(<span class="hljs-number">10</span>, <span class="hljs-number">10</span>, <span class="hljs-number">30</span>), (<span class="hljs-number">180</span>, <span class="hljs-number">60</span>, <span class="hljs-number">120</span>), (<span class="hljs-number">90</span>, <span class="hljs-number">220</span>, <span class="hljs-number">120</span>),</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">           (<span class="hljs-number">240</span>, <span class="hljs-number">200</span>, <span class="hljs-number">80</span>), (<span class="hljs-number">45</span>, <span class="hljs-number">180</span>, <span class="hljs-number">170</span>), (<span class="hljs-number">120</span>, <span class="hljs-number">120</span>, <span class="hljs-number">255</span>)]</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">idx = {c: i <span class="hljs-keyword">for</span> i, c <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(PALETTE)}</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">g = np.array([[idx[<span class="hljs-built_in">tuple</span>(p)] <span class="hljs-keyword">for</span> p <span class="hljs-keyword">in</span> row] <span class="hljs-keyword">for</span> row <span class="hljs-keyword">in</span> im], dtype=<span class="hljs-built_in">int</span>)</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">extract_rule</span>():</span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;Fit the local rule: a brickwork/block CA.</span></span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc"><span class="hljs-string"></span></span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc"><span class="hljs-string">    A plain radius-1 rule next[i] = f(left, self, right) has conflicts across</span></span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc"><span class="hljs-string">    the 319 transitions, and the conflicts split cleanly on the parity of</span></span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc"><span class="hljs-string">    (row + i): cells with (r+i) even obey new[i] = f0(old[i-1], old[i]),</span></span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc"><span class="hljs-string">    cells with (r+i) odd obey new[i] = f1(old[i], old[i+1]).  Both tables are</span></span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc"><span class="hljs-string">    complete (36 pairs), so the induced map on a pair (a, b) -&gt;</span></span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc"><span class="hljs-string">    (f1(a, b), f0(a, b)) is a bijection on all 36 pairs: reversible.</span></span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc"><span class="hljs-string">    &quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">    f0, f1 = {}, {}</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(H - <span class="hljs-number">1</span>):</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">        <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(W):</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">            <span class="hljs-keyword">if</span> (r + i) % <span class="hljs-number">2</span> == <span class="hljs-number">0</span>:</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">                f0[(g[r, (i - <span class="hljs-number">1</span>) % W], g[r, i])] = g[r + <span class="hljs-number">1</span>, i]</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">            <span class="hljs-keyword">else</span>:</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">                f1[(g[r, i], g[r, (i + <span class="hljs-number">1</span>) % W])] = g[r + <span class="hljs-number">1</span>, i]</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> <span class="hljs-built_in">len</span>(f0) == <span class="hljs-number">36</span> <span class="hljs-keyword">and</span> <span class="hljs-built_in">len</span>(f1) == <span class="hljs-number">36</span>, <span class="hljs-string">&quot;local rule not complete&quot;</span></span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">    block = {(a, b): (f1[(a, b)], f0[(a, b)]) <span class="hljs-keyword">for</span> a <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">6</span>) <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">6</span>)}</span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> <span class="hljs-built_in">len</span>(<span class="hljs-built_in">set</span>(block.values())) == <span class="hljs-number">36</span>, <span class="hljs-string">&quot;block map is not a bijection&quot;</span></span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">    <span class="hljs-keyword">return</span> block</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">invert_row</span>(<span class="hljs-params">block_map, row, block_first_even</span>):</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;Apply the inverse block map to a row (pairing depends on step parity).&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">    inv = {v: k <span class="hljs-keyword">for</span> k, v <span class="hljs-keyword">in</span> block_map.items()}</span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">    out = np.zeros(W, dtype=<span class="hljs-built_in">int</span>)</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">    <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(W // <span class="hljs-number">2</span>):</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">        <span class="hljs-keyword">if</span> block_first_even:</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">            a_idx, b_idx = <span class="hljs-number">2</span> * k, <span class="hljs-number">2</span> * k + <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc">        <span class="hljs-keyword">else</span>:  <span class="hljs-comment"># blocks (1,2),(3,4),...,(179,0)</span></span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">            a_idx, b_idx = <span class="hljs-number">2</span> * k + <span class="hljs-number">1</span>, (<span class="hljs-number">2</span> * k + <span class="hljs-number">2</span>) % W</span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc">        pair = inv[(<span class="hljs-built_in">int</span>(row[a_idx]), <span class="hljs-built_in">int</span>(row[b_idx]))]</span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc">        out[a_idx], out[b_idx] = pair</span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc">    <span class="hljs-keyword">return</span> out</span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">forward</span>(<span class="hljs-params">row, block_map, block_first_even</span>):</span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc">    out = np.zeros(W, dtype=<span class="hljs-built_in">int</span>)</span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc">    <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(W // <span class="hljs-number">2</span>):</span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc">        <span class="hljs-keyword">if</span> block_first_even:</span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc">            a_idx, b_idx = <span class="hljs-number">2</span> * k, <span class="hljs-number">2</span> * k + <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc">        <span class="hljs-keyword">else</span>:</span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc">            a_idx, b_idx = <span class="hljs-number">2</span> * k + <span class="hljs-number">1</span>, (<span class="hljs-number">2</span> * k + <span class="hljs-number">2</span>) % W</span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc">        out[a_idx], out[b_idx] = block_map[(<span class="hljs-built_in">int</span>(row[a_idx]), <span class="hljs-built_in">int</span>(row[b_idx]))]</span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc">    <span class="hljs-keyword">return</span> out</span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc">block = extract_rule()</span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="70"><span class="wu-ln">70</span><span class="wu-lc"><span class="hljs-comment"># Inverting the transition that produced image row 0 uses source index -1,</span></span></span>
+<span class="wu-line" data-line="71"><span class="wu-ln">71</span><span class="wu-lc"><span class="hljs-comment"># whose pairing is (0,1),(2,3),... (blocks that start on an even index).</span></span></span>
+<span class="wu-line" data-line="72"><span class="wu-ln">72</span><span class="wu-lc">missing = invert_row(block, g[<span class="hljs-number">0</span>], block_first_even=<span class="hljs-literal">True</span>)</span></span>
+<span class="wu-line" data-line="73"><span class="wu-ln">73</span><span class="wu-lc"><span class="hljs-keyword">assert</span> np.array_equal(forward(missing, block, <span class="hljs-literal">True</span>), g[<span class="hljs-number">0</span>]), <span class="hljs-string">&quot;row 0 round-trip failed&quot;</span></span></span>
+<span class="wu-line" data-line="74"><span class="wu-ln">74</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="75"><span class="wu-ln">75</span><span class="wu-lc"><span class="hljs-comment"># Recover the label-&gt;base-6-digit map from the known flag prefix.</span></span></span>
+<span class="wu-line" data-line="76"><span class="wu-ln">76</span><span class="wu-lc">needle = <span class="hljs-string">b&quot;0xV01D{&quot;</span></span></span>
+<span class="wu-line" data-line="77"><span class="wu-ln">77</span><span class="wu-lc">msg = <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="78"><span class="wu-ln">78</span><span class="wu-lc"><span class="hljs-keyword">for</span> perm <span class="hljs-keyword">in</span> itertools.permutations(<span class="hljs-built_in">range</span>(<span class="hljs-number">6</span>)):</span></span>
+<span class="wu-line" data-line="79"><span class="wu-ln">79</span><span class="wu-lc">    dd = [perm[<span class="hljs-built_in">int</span>(x)] <span class="hljs-keyword">for</span> x <span class="hljs-keyword">in</span> missing]</span></span>
+<span class="wu-line" data-line="80"><span class="wu-ln">80</span><span class="wu-lc">    <span class="hljs-keyword">for</span> off <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">3</span>):</span></span>
+<span class="wu-line" data-line="81"><span class="wu-ln">81</span><span class="wu-lc">        triples = [dd[i] * <span class="hljs-number">36</span> + dd[i + <span class="hljs-number">1</span>] * <span class="hljs-number">6</span> + dd[i + <span class="hljs-number">2</span>]</span></span>
+<span class="wu-line" data-line="82"><span class="wu-ln">82</span><span class="wu-lc">                   <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(off, W - <span class="hljs-number">2</span>, <span class="hljs-number">3</span>)]</span></span>
+<span class="wu-line" data-line="83"><span class="wu-ln">83</span><span class="wu-lc">        b = <span class="hljs-built_in">bytes</span>(t &amp; <span class="hljs-number">0xFF</span> <span class="hljs-keyword">for</span> t <span class="hljs-keyword">in</span> triples)</span></span>
+<span class="wu-line" data-line="84"><span class="wu-ln">84</span><span class="wu-lc">        <span class="hljs-keyword">if</span> needle <span class="hljs-keyword">in</span> b:</span></span>
+<span class="wu-line" data-line="85"><span class="wu-ln">85</span><span class="wu-lc">            msg = b</span></span>
+<span class="wu-line" data-line="86"><span class="wu-ln">86</span><span class="wu-lc">            <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;label -&gt; base-6 digit map:&quot;</span>, {k: perm[k] <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">6</span>)})</span></span>
+<span class="wu-line" data-line="87"><span class="wu-ln">87</span><span class="wu-lc">            <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;triple offset:&quot;</span>, off)</span></span>
+<span class="wu-line" data-line="88"><span class="wu-ln">88</span><span class="wu-lc">            <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="89"><span class="wu-ln">89</span><span class="wu-lc">    <span class="hljs-keyword">if</span> msg:</span></span>
+<span class="wu-line" data-line="90"><span class="wu-ln">90</span><span class="wu-lc">        <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="91"><span class="wu-ln">91</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="92"><span class="wu-ln">92</span><span class="wu-lc"><span class="hljs-keyword">assert</span> msg <span class="hljs-keyword">is</span> <span class="hljs-keyword">not</span> <span class="hljs-literal">None</span>, <span class="hljs-string">&quot;no decoding matched the flag prefix&quot;</span></span></span>
+<span class="wu-line" data-line="93"><span class="wu-ln">93</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;recovered first row (180 hues):&quot;</span>)</span></span>
+<span class="wu-line" data-line="94"><span class="wu-ln">94</span><span class="wu-lc"><span class="hljs-built_in">print</span>(missing.tolist())</span></span>
+<span class="wu-line" data-line="95"><span class="wu-ln">95</span><span class="wu-lc">text = msg.split(<span class="hljs-string">b&quot;}&quot;</span>, <span class="hljs-number">1</span>)[<span class="hljs-number">0</span>] + <span class="hljs-string">b&quot;}&quot;</span></span></span>
+<span class="wu-line" data-line="96"><span class="wu-ln">96</span><span class="wu-lc">text = text.decode()</span></span>
+<span class="wu-line" data-line="97"><span class="wu-ln">97</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;decoded bytes:&quot;</span>, msg)</span></span>
+<span class="wu-line" data-line="98"><span class="wu-ln">98</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;hidden message:&quot;</span>, text)</span></span>
+<span class="wu-line" data-line="99"><span class="wu-ln">99</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="100"><span class="wu-ln">100</span><span class="wu-lc">key = text[<span class="hljs-built_in">len</span>(<span class="hljs-string">&quot;0xV01D{&quot;</span>):-<span class="hljs-number">1</span>]</span></span>
+<span class="wu-line" data-line="101"><span class="wu-ln">101</span><span class="wu-lc">flag = <span class="hljs-string">&quot;0xV01D{&quot;</span> + key + <span class="hljs-string">&quot;}&quot;</span></span></span>
+<span class="wu-line" data-line="102"><span class="wu-ln">102</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;recovered key:&quot;</span>, key)</span></span>
+<span class="wu-line" data-line="103"><span class="wu-ln">103</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;flag:&quot;</span>, flag)</span></span>
+<span class="wu-line" data-line="104"><span class="wu-ln">104</span><span class="wu-lc"><span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;flag.txt&quot;</span>, <span class="hljs-string">&quot;w&quot;</span>).write(flag + <span class="hljs-string">&quot;\n&quot;</span>)</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+92 lines" data-less="show less">+92 lines</button>
+    </figure><figure class="wu-code wu-code-output" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-text">$ python3 solve.py
+label -&gt; base-6 digit map: {0: 0, 1: 3, 2: 4, 3: 2, 4: 1, 5: 5}
+triple offset: 0
+recovered first row (180 hues):
+[4, 3, 0, 1, 3, 0, 3, 3, 3, 4, 3, 0, 4, 3, 4, 4, 5, 3, 1, 3, 1, 1, 4, 3, 3, 5, 3, 4, 3, 1, ...]
+decoded bytes: b'0xV01D{…}\xa9\x05t\x81\xd4\xbd\xc8\xb6\r6A:\x7fD\x04Q\xbaT\x95\x01R\x19J\r'
+hidden message: 0xV01D{…}
+recovered key: th3_l00m_r3m3mb3rs_th1s_d4wn
+flag: 0xV01D{…}</code></pre>
+      
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-the-loom-0xv01d-4.webp" alt="the loom, solve" width="1600" height="948" loading="lazy"></p>
+<p>One board wrinkle. The challenge card came with a per-operative suffix block (<code>INSTANCE_KEY_SUFFIX: _9c2e2939</code>) and a submit format that appends it. Submitting that form returns &quot;Invalid cryptographic flag instance tag (_9c2e2939). Inspect the 3D terminal to obtain your authentic operative instance flag.&quot; Inspecting the challenge&#39;s 3D terminal (FIELD ROOM: MISC) reports the operative node with seal DD9D58D3A2CF and instanceTag STATIC, no suffix. The challenge is static, so the recovered message is the whole flag.</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-the-loom-0xv01d-5.webp" alt="the loom, terminal" width="1400" height="900" loading="lazy"></p>
 
       </div>
@@ -151,7 +294,7 @@ hidden message: 0xV01D{…}</code></pre>
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

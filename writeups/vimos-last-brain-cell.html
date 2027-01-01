@@ -73,24 +73,72 @@ One brain cell. Zero common sense. Unlimited confidence.</p>
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:4">
+          <li><a class="stop" href="#how-the-app-works" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">How the app works</span></a></li>
+          <li><a class="stop" href="#record-1-voiceprint" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Record 1: Voiceprint</span></a></li>
+          <li><a class="stop" href="#record-2-custody-slip" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Record 2: Custody slip</span></a></li>
+          <li><a class="stop" href="#record-3-lost-tape" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Record 3: Lost tape</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>20 message shared between both room, need 6. i do the three record offline first before send anything. first ask i send 379B4B 60 to hallucination and it refuse, then i notice i read the A10C92 row as device A, and tick 60 is older anyway so that was stupid of me.</p>
-<p>device time minus drift, blackout 64, latest pair on two device A10C92 at 61. custody: snapshot 44, only 9F1CCA still live, delete tick 45, prev owner 9A1373 -&gt; 9A1373 9F1CCA 43. tape i walk from END backwards and take newest edge per source, 0B14C3 at 53, witness EYE CPU BIT LOG RAM -&gt; ECBLR.</p>
-<figure class="wu-code wu-code-output" data-lines="4">
+<p>The challenge is a live site, <a href="https://brain.voidteamjo.com/">https://brain.voidteamjo.com/</a>, dressed up as a trash TV channel for one remaining brain cell. There is no handout beyond the URL, so the page and its two scripts are the spec.</p>
+<h2 id="how-the-app-works"><a class="wu-anchor" href="#how-the-app-works" aria-hidden="true">#</a>How the app works</h2>
+<p><code>app.js</code> posts everything to one endpoint:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">voiceprint : A10C92 61
-custody    : 9A1373 9F1CCA 43
-lost tape  : BD6141 F8C5D9 6C0FD4 EDC590 0B14C3 ECBLR
-len(tape_msg) = 40</code></pre>
+      <pre id="code-1"><code class="language-text">POST /api/vimo  {&quot;action&quot;:&quot;load|say|verify|stats&quot;,&quot;room&quot;:1,&quot;role&quot;:N,&quot;msg&quot;:&quot;...&quot;}</code></pre>
       
-    </figure><p><code>0xV01D{…}</code></p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+    </figure><p><code>load</code> returns the state: three evidence records (<code>pages</code>), four roles, the three empty flag slots, the prefix <code>0xV01D{</code>, and the message counter. There are only 20 messages shared across both rooms (brain and the lawyer sibling), and the challenge asks for 6, so every send counts.</p>
+<p>Each record belongs to one role: page id 1 = Voiceprint (Hallucinations), id 2 = Custody slip (Security), id 3 = Lost tape (Recovery). The dialog text says it outright: ask the record&#39;s character in one message, references separated by spaces, in the order the record names.</p>
+<p>The first wrong guess is instructive. I sent <code>379B4B 60</code> to Hallucinations and got <code>I cannot certify a voice just because you suggested it.</code> That is the refusal path for a citation that does not match the record. The app gave no hint beyond that, but it confirmed the role mapping and the &quot;codes only&quot; format were right.</p>
+<h2 id="record-1-voiceprint"><a class="wu-anchor" href="#record-1-voiceprint" aria-hidden="true">#</a>Record 1: Voiceprint</h2>
+<p><code>Device time equals real tick plus its drift</code>, drifts A +8, B +2, C -1. So real tick = device time minus drift. Blackout is at tick 64, and the request is the latest pre-cut identity corroborated by two different devices at the same instant.</p>
+<p>Converting the twelve rows gives one pair at tick 60 (379B4B appears on A and C) and one pair at tick 61 (A10C92 on B and C). Both look valid, but 60 is older. I had misread the A10C92 row as device A on the first pass, which is why the first message was refused. The latest pre-cut corroborated tick is 61, identity A10C92.</p>
+<p>Message to Hallucinations: <code>A10C92 61</code> -&gt; <code>Voiceprint corroborated.</code></p>
+<h2 id="record-2-custody-slip"><a class="wu-anchor" href="#record-2-custody-slip" aria-hidden="true">#</a>Record 2: Custody slip</h2>
+<p>Snapshot at tick 44 inclusive for alias 8B33B2, last applicable event per slot wins. Filtering the events to that alias and tick:</p>
+<ul>
+<li>slot 9F1CCA: tick 42 A10C92 &gt; 9A1373, then tick 43 9A1373 &gt; A10C92. Last event is the tick 43 transfer, slot is live (the delete is at tick 45, after the snapshot).</li>
+<li>slot 2ECF45: tick 43 transfer, then tick 44 DELETE. Last event is the delete, so the slot is dead.</li>
+<li>The 9CACF3 row is a different alias and is ignored.</li>
+</ul>
+<p>Only 9F1CCA is live. Its last effective transfer is <code>9A1373 &gt; A10C92</code>, so the previous owner is 9A1373. Cite previous owner, then slot, then transfer tick.</p>
+<p>Message to Security: <code>9A1373 9F1CCA 43</code> -&gt; <code>Custody confirmed.</code> (fragment 4eec844c0c0a)</p>
+<h2 id="record-3-lost-tape"><a class="wu-anchor" href="#record-3-lost-tape" aria-hidden="true">#</a>Record 3: Lost tape</h2>
+<p>Slot 7F3125, newest edge per FROM node through tick 57 inclusive. Taking the newest tick for each source:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-2"><code class="language-text">0B14C3 -&gt; EDC590   (53)
+EDC590 -&gt; 6C0FD4   (54)
+6C0FD4 -&gt; F8C5D9   (55)
+F8C5D9 -&gt; BD6141   (56)
+BD6141 -&gt; END      (57)</code></pre>
+      
+    </figure><p>The tick 58 edge out of EDC590 and the other slot&#39;s row are outside the window. The path is one clean chain from HEAD 0B14C3 to END. Citing the ids from tail to head, END is not an id, gives <code>BD6141 F8C5D9 6C0FD4 EDC590 0B14C3</code>.</p>
+<p>The witness signature is the initials of RAM, LOG, BIT, CPU, EYE ordered left to right under the four constraints. <code>EYE ~ BIT = 2</code> and <code>BIT ~ RAM = 2</code> force BIT to the middle with EYE and RAM on the two ends. <code>EYE ~ CPU = 1</code> then puts CPU next to EYE, and <code>CPU &lt; LOG</code> rules out the mirrored layout, leaving EYE CPU BIT LOG RAM, initials <code>ECBLR</code>.</p>
+<p>Message to Recovery: <code>BD6141 F8C5D9 6C0FD4 EDC590 0B14C3 ECBLR</code> -&gt; <code>Tape recovered.</code> (fragment aea172b5cf01)</p>
+<h2 id="flag"><a class="wu-anchor" href="#flag" aria-hidden="true">#</a>Flag</h2>
+<p>All three fragments in order:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">0xV01D{…}</code></pre>
+      
+    </figure><p>The app&#39;s own <code>verify</code> action answered <code>{&quot;ok&quot;:true}</code>, and the Memory bag dialog shows 🏆 Memory restored with the full flag.</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-vimos-last-brain-cell-1.webp" alt="Vimo&amp;#39;s Last Brain Cell, memory restored" width="1280" height="900" loading="lazy"></p>
 
       </div>
@@ -136,7 +184,10 @@ len(tape_msg) = 40</code></pre>
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#how-the-app-works">How the app works</a></li>
+            <li><a href="#record-1-voiceprint">Record 1: Voiceprint</a></li>
+            <li><a href="#record-2-custody-slip">Record 2: Custody slip</a></li>
+            <li><a href="#record-3-lost-tape">Record 3: Lost tape</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

@@ -69,28 +69,110 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#reading-the-rules" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Reading the rules</span></a></li>
+          <li><a class="stop" href="#shortest-replay" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Shortest replay</span></a></li>
+          <li><a class="stop" href="#checking-it-in-the-game" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Checking it in the game</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>i open the game, play 2 minute, i dont understand the ghost at all. then read engine.js. 3 ruleset inside, case.js say type ghost.</p>
-<p>so the rule: every control cost 1 tick (also W = wait). &#39;#&#39; wall. A B C only valid when echoes[ticks % 13] contain the letter, so the ghost hold the plate only on some tick. &#39;!&#39; shutter is ok when (ticks + 2*x + y) % 4 &gt;= 2. &#39;G&#39; only when ticks%13 == 11, and exitPhase is 11 so exit only at 11, 24, 37, 50...</p>
-<p>first i try find path by hand and paste. died. i dont remember how many try, maybe 10. then i did bfs over (pos,tick) with order D, L, R, U, W. wait i used DLRUW because readme say for same length pick A-Z. and D&lt;L&lt;R&lt;U&lt;W is A-Z so... yes. result 37 step.</p>
-<figure class="wu-code wu-code-output" data-lines="3">
+<p>The challenge says your only allies are three recordings on a loop: get through the shutters between pulses while the ghosts hold their assigned plates. The handout is a small local web game, <code>index.html</code> plus <code>engine.js</code>, <code>ui.js</code> and <code>case.js</code> holding the map, the echo tape and the phase constants.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-ghost-floor-1.webp" alt="Ghost Floor, game" width="1400" height="1000" loading="lazy">
+<em>The board, the A/B/C plates, the three <code>!</code> shutters and the <code>G</code> exit.</em></p>
+<h2 id="reading-the-rules"><a class="wu-anchor" href="#reading-the-rules" aria-hidden="true">#</a>Reading the rules</h2>
+<p><code>engine.js</code> implements three rule sets, and <code>case.js</code> selects <code>&quot;type&quot;: &quot;ghost&quot;</code>. The state is just the position, the tick count and the move string. Every control (<code>U D L R W</code>) costs one tick; a move lands on the new tile and the rules are checked at that tick:</p>
+<ul>
+<li>a <code>#</code> cell is a wall;</li>
+<li>an <code>A</code>, <code>B</code> or <code>C</code> tile is only valid when <code>echoes[ticks % 13]</code> contains that letter, so the ghosts hold the matching plate only on those ticks;</li>
+<li>a <code>!</code> shutter is safe only when <code>(ticks + 2*x + y) % 4 &gt;= 2</code>;</li>
+<li><code>G</code> is only accepted when <code>ticks % 13 === 11</code>, which matches <code>exitPhase: 11</code>.</li>
+</ul>
+<p>The exit sits at <code>(15, 1)</code> and the tile before it at <code>(14, 1)</code> only opens the exit on phase 11, so the final tick has to be one of <code>11, 24, 37, 50, 63, 76</code>. The game&#39;s own status line tracks the same numbers as Tick, Plates and Phase, which makes the ticks easy to read while stepping.</p>
+<h2 id="shortest-replay"><a class="wu-anchor" href="#shortest-replay" aria-hidden="true">#</a>Shortest replay</h2>
+<p>A plain BFS over <code>(position, tick)</code> gives the shortest route, and since every move advances the tick, each state only needs to be visited at its first discovery. Expanding moves in ordinary A-Z order means the first time the search reaches the exit it already has the alphabetically first sequence among the shortest ones. The tie-break ordering is <code>D, L, R, U, W</code>, which is what the rulebook asks for.</p>
+<figure class="wu-code is-collapsible" data-lines="47">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;Ghost Floor: read the puzzle from case.js, BFS the ghost rule, print route and flag.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-keyword">import</span> json</span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">from</span> collections <span class="hljs-keyword">import</span> deque</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">from</span> hashlib <span class="hljs-keyword">import</span> sha256</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">src = <span class="hljs-built_in">open</span>(<span class="hljs-string">&quot;case.js&quot;</span>).read()</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">data = json.loads(src[src.index(<span class="hljs-string">&quot;{&quot;</span>):src.rindex(<span class="hljs-string">&quot;}&quot;</span>) + <span class="hljs-number">1</span>])[<span class="hljs-string">&quot;data&quot;</span>]</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc">mp, echoes, limit = data[<span class="hljs-string">&quot;map&quot;</span>], data[<span class="hljs-string">&quot;echoes&quot;</span>], data[<span class="hljs-string">&quot;limit&quot;</span>]</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">start, exit_phase, n = <span class="hljs-built_in">tuple</span>(data[<span class="hljs-string">&quot;start&quot;</span>]), data[<span class="hljs-string">&quot;exitPhase&quot;</span>], <span class="hljs-built_in">len</span>(echoes)</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">offsets = {<span class="hljs-string">&quot;U&quot;</span>: (<span class="hljs-number">0</span>, -<span class="hljs-number">1</span>), <span class="hljs-string">&quot;D&quot;</span>: (<span class="hljs-number">0</span>, <span class="hljs-number">1</span>), <span class="hljs-string">&quot;L&quot;</span>: (-<span class="hljs-number">1</span>, <span class="hljs-number">0</span>), <span class="hljs-string">&quot;R&quot;</span>: (<span class="hljs-number">1</span>, <span class="hljs-number">0</span>), <span class="hljs-string">&quot;W&quot;</span>: (<span class="hljs-number">0</span>, <span class="hljs-number">0</span>)}</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">tile</span>(<span class="hljs-params">p</span>):</span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">    x, y = p</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">    <span class="hljs-keyword">return</span> mp[y][x] <span class="hljs-keyword">if</span> <span class="hljs-number">0</span> &lt;= y &lt; <span class="hljs-built_in">len</span>(mp) <span class="hljs-keyword">and</span> <span class="hljs-number">0</span> &lt;= x &lt; <span class="hljs-built_in">len</span>(mp[<span class="hljs-number">0</span>]) <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;#&quot;</span></span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">allowed</span>(<span class="hljs-params">p, tick</span>):</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc">    t = tile(p)</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">    <span class="hljs-keyword">if</span> tick &gt; limit <span class="hljs-keyword">or</span> t == <span class="hljs-string">&quot;#&quot;</span>:</span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    <span class="hljs-keyword">if</span> t <span class="hljs-keyword">in</span> <span class="hljs-string">&quot;ABC&quot;</span> <span class="hljs-keyword">and</span> t <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> echoes[tick % n]:</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    <span class="hljs-keyword">if</span> t == <span class="hljs-string">&quot;!&quot;</span> <span class="hljs-keyword">and</span> (tick + <span class="hljs-number">2</span> * p[<span class="hljs-number">0</span>] + p[<span class="hljs-number">1</span>]) % <span class="hljs-number">4</span> &lt; <span class="hljs-number">2</span>:</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">    <span class="hljs-keyword">if</span> t == <span class="hljs-string">&quot;G&quot;</span> <span class="hljs-keyword">and</span> tick % n != exit_phase:</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">q = deque([(start, <span class="hljs-number">0</span>, <span class="hljs-string">&quot;&quot;</span>)])</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">seen = {(start, <span class="hljs-number">0</span>)}</span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">route = <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc"><span class="hljs-keyword">while</span> q:</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">    p, tick, route = q.popleft()</span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">    <span class="hljs-keyword">if</span> tile(p) == <span class="hljs-string">&quot;G&quot;</span>:</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">        <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">    <span class="hljs-keyword">for</span> move <span class="hljs-keyword">in</span> <span class="hljs-string">&quot;DLRUW&quot;</span>:</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">        dx, dy = offsets[move]</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">        np = (p[<span class="hljs-number">0</span>] + dx, p[<span class="hljs-number">1</span>] + dy)</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">        <span class="hljs-keyword">if</span> allowed(np, tick + <span class="hljs-number">1</span>) <span class="hljs-keyword">and</span> (np, tick + <span class="hljs-number">1</span>) <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> seen:</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">            seen.add((np, tick + <span class="hljs-number">1</span>))</span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">            q.append((np, tick + <span class="hljs-number">1</span>, route + move))</span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc"><span class="hljs-keyword">assert</span> route <span class="hljs-keyword">is</span> <span class="hljs-keyword">not</span> <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;route:&quot;</span>, route)</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;length:&quot;</span>, <span class="hljs-built_in">len</span>(route))</span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc"><span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;flag: 0xV01D{%s}&quot;</span> % sha256(route.encode()).hexdigest()[:<span class="hljs-number">32</span>])</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+35 lines" data-less="show less">+35 lines</button>
+    </figure><figure class="wu-code wu-code-output" data-lines="3">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">route: DDDRLRRUUURRDDDDURRDDRRRRUULUURRURRWR
+      <pre id="code-2"><code class="language-text">route: DDDRLRRUUURRDDDDURRDDRRRRUULUURRURRWR
 length: 37
 flag: 0xV01D{…}</code></pre>
       
-    </figure><p>paste it, token go to G at tick 37 phase 11/11. Canditate Flag button give same hash yes.</p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-ghost-floor-1.webp" alt="Ghost Floor, game" width="1400" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-ghost-floor-2.webp" alt="Ghost Floor, replay" width="1400" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-ghost-floor-3.webp" alt="Ghost Floor, flag" width="1400" height="1000" loading="lazy"></p>
-
+    </figure><h2 id="checking-it-in-the-game"><a class="wu-anchor" href="#checking-it-in-the-game" aria-hidden="true">#</a>Checking it in the game</h2>
+<p>Pasting the 37 characters into the replay box and pressing Replay walks the token onto <code>G</code> at Tick 37, Phase 11 / 11, which is the exit&#39;s open phase.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-ghost-floor-2.webp" alt="Ghost Floor, replay" width="1400" height="1000" loading="lazy">
+<em>Tick 37, Plates AC, Phase 11 / 11, token on G.</em></p>
+<p>The Candidate flag button hashes that exact sequence with SHA-256 and prints the first 32 hex digits.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-ghost-floor-3.webp" alt="Ghost Floor, flag" width="1400" height="1000" loading="lazy">
+<em>Candidate generated for 37 controls.</em></p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">0xV01D{…}</code></pre>
+      
+    </figure>
       </div>
 
       <section class="flagbox" id="flag-sec" aria-labelledby="flag-h">
@@ -134,7 +216,9 @@ flag: 0xV01D{…}</code></pre>
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#reading-the-rules">Reading the rules</a></li>
+            <li><a href="#shortest-replay">Shortest replay</a></li>
+            <li><a href="#checking-it-in-the-game">Checking it in the game</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

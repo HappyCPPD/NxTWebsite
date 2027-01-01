@@ -72,35 +72,477 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:4">
+          <li><a class="stop" href="#reading-the-captures" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Reading the captures</span></a></li>
+          <li><a class="stop" href="#first-attempt-line-them-up-and-vote" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">First attempt: line them up and vote</span></a></li>
+          <li><a class="stop" href="#unmask-first-then-compare" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Unmask first, then compare</span></a></li>
+          <li><a class="stop" href="#solvepy" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">solve.py</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>v5 qr 37x37, 12px, 128 = lost. 6 png rotated/mirrored. format info gone</p>
-<p>vote per module first:</p>
-<figure class="wu-code wu-code-output" data-lines="1">
+<p>Six PNG captures of a QR code, all damaged. The note says five carry the same
+confidential message and one was forged, each was recorded under different
+display settings, and pieces of the original data are permanently gone.</p>
+<p>The files are 540x540, and the code inside is a 37x37 module grid (QR version 5)
+drawn at 12 px per module from (48, 48). There are only three pixel values:
+0 = black, 255 = white, 128 = grey. The finder patterns, separators, timing
+pattern and the alignment pattern at (30, 30) are always black or white, so the
+grid geometry is fully visible; the grey modules, about two thirds of each
+capture, are the lost data.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-impossible-barcode-1.webp" alt="The Impossible Barcode, fragment" width="1600" height="1000" loading="lazy"></p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-impossible-barcode-2.webp" alt="The Impossible Barcode, handout" width="1600" height="948" loading="lazy"></p>
+<h2 id="reading-the-captures"><a class="wu-anchor" href="#reading-the-captures" aria-hidden="true">#</a>Reading the captures</h2>
+<p>I cut each image into its 37x37 module grid and checked the fixed patterns to
+find the orientation. Each capture is rotated or mirrored (fragment_04 is
+mirrored, its finders sit top-left, top-right and bottom-right with the
+alignment pattern bottom-left), so I tried all eight symmetries of the square
+and kept the ones where every visible finder, timing and alignment module
+matches the spec.</p>
+<p>That leaves two orientations per capture (a version 5 code with a single
+alignment pattern on the diagonal is symmetric under transpose as far as the
+fixed patterns go). The format information is erased, so the error correction
+level and the mask have to be brute forced as well.</p>
+<h2 id="first-attempt-line-them-up-and-vote"><a class="wu-anchor" href="#first-attempt-line-them-up-and-vote" aria-hidden="true">#</a>First attempt: line them up and vote</h2>
+<p>My first script did the obvious thing: align all six captures, take a majority
+per module, treat the leftovers as erasures, let Reed-Solomon repair the rest.</p>
+<figure class="wu-code wu-code-output" data-lines="12">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">ReedSolomonError: Too many erasures to correct</code></pre>
+      <pre id="code-1"><code class="language-text">$ python3 try.py
+fragment_01.png: frame 3
+fragment_02.png: frame 2
+fragment_03.png: frame 2
+fragment_04.png: frame 1
+fragment_05.png: frame 0
+fragment_06.png: frame 1
+modules seen by at least one capture: 1016/1369
+modules where the captures disagree : 189
+modules nobody captured             : 353
+codewords with a missing bit: 124/134 (26 EC codewords at level L)
+ReedSolomonError: Too many erasures to correct</code></pre>
       
-    </figure><p>353 nobody, 189 disagree, 124/134 codeword with a hole, L only 26 EC. dead end. is it even v5? yes it is</p>
-<p>readme &quot;not every black square carries the same meaning&quot; -&gt; masks. each capture a different mask so voting raw is nonsense. 8 frame x 8 mask per capture, look for 5 agreeing. fragment_04 none</p>
-<p>merged 656/1072, level Q, 13 erasures a block, 18 EC</p>
-<figure class="wu-code wu-code-output" data-lines="1">
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-the-impossible-barcode-3.webp" alt="The Impossible Barcode, stuck" width="1600" height="948" loading="lazy"></p>
+<p>It cannot work, and the numbers say why: 353 modules are never visible in any
+capture, and another 189 are seen with both colours. 124 of the 134 codewords
+are missing at least one bit, while the most generous level (L) has 26 EC
+codewords. Voting module by module is the wrong model.</p>
+<p>The README line &quot;not every black square carries the same meaning&quot; is the hint.
+The captures do not share one module pattern: they were each masked with a
+different QR mask pattern. A black module in fragment_01 and a black module at
+the same spot in fragment_05 can be opposite bits. Comparing raw module values
+is meaningless, and the 189 &quot;disagreements&quot; are mostly real data, not damage.</p>
+<h2 id="unmask-first-then-compare"><a class="wu-anchor" href="#unmask-first-then-compare" aria-hidden="true">#</a>Unmask first, then compare</h2>
+<p>The mask pattern is a fixed checkerboard over the module coordinates, and there
+are only eight of them. For each capture there are 8 orientations x 8 masks = 64
+candidate readings (the fixed-pattern filter halves that). If the reading is
+right, the unmasked bit stream is the same for every authentic capture, and
+different masks no longer matter.</p>
+<p>So instead of voting modules, I searched for five captures and one (frame, mask)
+choice each such that every pair agrees bit for bit on all modules both of them
+have. The search is a small DFS over the six captures. Exactly one set of five
+survives:</p>
+<figure class="wu-code wu-code-output" data-lines="5">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-2"><code class="language-text">Q5/7C9E1A|0xV01D{…}</code></pre>
+      <pre id="code-2"><code class="language-text">fragment_01  frame 3  mask 2
+fragment_02  frame 7  mask 7
+fragment_03  frame 2  mask 0
+fragment_05  frame 0  mask 5
+fragment_06  frame 1  mask 3</code></pre>
       
-    </figure><h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-impossible-barcode-1.webp" alt="The Impossible Barcode, fragment" width="1600" height="1000" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-impossible-barcode-2.webp" alt="The Impossible Barcode, handout" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-impossible-barcode-3.webp" alt="The Impossible Barcode, stuck" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-the-impossible-barcode-4.webp" alt="The Impossible Barcode, solve" width="1600" height="948" loading="lazy"></p>
+    </figure><p>fragment_04 fits none of the 64 readings against that group, so the forgery is
+identified along with the mask assignment. Merging the five unmasked captures
+gives 656 of the 1072 data bits.</p>
+<p>Then the QR layer: 134 codewords, and at level Q the four Reed-Solomon blocks
+are 15, 15, 16 and 16 data codewords with 18 EC codewords each. The merged bits
+leave at most 13 erasures in a block, which is inside the 18-codeword capacity,
+so decoders fill the holes. The corrected blocks spell:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-3" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-3"><code class="language-text">Q5/7C9E1A|0xV01D{…}</code></pre>
+      
+    </figure><p>The level is confirmed by the padding: at level Q the unused data codewords are
+the usual <code>EC 11</code> filler, and no other level decodes.</p>
+<p>As an independent check the script draws the corrected codewords back into a
+37x37 QR image (<code>recovered_qr.png</code>, level Q, mask 0, with the format bits
+written in) and hands it to zxing-cpp, which reads the same string.</p>
+<h2 id="solvepy"><a class="wu-anchor" href="#solvepy" aria-hidden="true">#</a>solve.py</h2>
+<figure class="wu-code is-collapsible" data-lines="338">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-4" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-4"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;The Impossible Barcode.</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-string"></span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-string">Six damaged captures of a QR code (version 5, 37x37 modules).  Each capture is</span></span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-string">rotated/mirrored, a third of its data modules are greyed out, and every capture</span></span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"><span class="hljs-string">was masked with a different QR mask pattern.  Five of them carry the same</span></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc"><span class="hljs-string">message; the sixth was forged.</span></span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc"><span class="hljs-string"></span></span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"><span class="hljs-string">Idea: module values cannot be voted across captures (different masks), but once</span></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-string">you undo each capture&#x27;s own mask the underlying codeword stream is identical.</span></span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc"><span class="hljs-string">So: try every orientation and mask per capture, keep the assignment where five</span></span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc"><span class="hljs-string">captures agree bit for bit, merge their bits, and let Reed-Solomon fill the</span></span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc"><span class="hljs-string">holes (each block has &lt;= 13 erasures against 18 EC codewords).</span></span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc"><span class="hljs-keyword">import</span> itertools</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc"><span class="hljs-keyword">import</span> pathlib</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc"><span class="hljs-keyword">import</span> numpy <span class="hljs-keyword">as</span> np</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc"><span class="hljs-keyword">import</span> reedsolo</span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc"><span class="hljs-keyword">from</span> PIL <span class="hljs-keyword">import</span> Image</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">HERE = pathlib.Path(__file__).resolve().parent</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">N = <span class="hljs-number">37</span>            <span class="hljs-comment"># modules per side, QR version 5</span></span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc">V5_SPEC = {       <span class="hljs-comment"># data/ec codewords per RS block</span></span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    <span class="hljs-string">&#x27;L&#x27;</span>: [(<span class="hljs-number">108</span>, <span class="hljs-number">26</span>)],</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">    <span class="hljs-string">&#x27;M&#x27;</span>: [(<span class="hljs-number">43</span>, <span class="hljs-number">24</span>), (<span class="hljs-number">43</span>, <span class="hljs-number">24</span>)],</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">    <span class="hljs-string">&#x27;Q&#x27;</span>: [(<span class="hljs-number">15</span>, <span class="hljs-number">18</span>), (<span class="hljs-number">15</span>, <span class="hljs-number">18</span>), (<span class="hljs-number">16</span>, <span class="hljs-number">18</span>), (<span class="hljs-number">16</span>, <span class="hljs-number">18</span>)],</span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">    <span class="hljs-string">&#x27;H&#x27;</span>: [(<span class="hljs-number">11</span>, <span class="hljs-number">22</span>), (<span class="hljs-number">11</span>, <span class="hljs-number">22</span>), (<span class="hljs-number">12</span>, <span class="hljs-number">22</span>), (<span class="hljs-number">12</span>, <span class="hljs-number">22</span>)],</span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">}</span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">load_grid</span>(<span class="hljs-params">path</span>):</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;PNG -&gt; 37x37 grid of 0 (dark), 255 (light), 128 (lost).&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">    a = np.asarray(Image.<span class="hljs-built_in">open</span>(path).convert(<span class="hljs-string">&#x27;L&#x27;</span>))</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">    ys, xs = np.where(a != <span class="hljs-number">255</span>)</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">    y0, y1, x0, x1 = ys.<span class="hljs-built_in">min</span>(), ys.<span class="hljs-built_in">max</span>() + <span class="hljs-number">1</span>, xs.<span class="hljs-built_in">min</span>(), xs.<span class="hljs-built_in">max</span>() + <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">    step = (y1 - y0) / N</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">    g = np.full((N, N), <span class="hljs-number">128</span>, np.uint8)</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N):</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">        <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N):</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">            y = <span class="hljs-built_in">int</span>(y0 + (r + <span class="hljs-number">0.5</span>) * step)</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">            x = <span class="hljs-built_in">int</span>(x0 + (c + <span class="hljs-number">0.5</span>) * step)</span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">            v = <span class="hljs-built_in">int</span>(a[y, x])</span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">            g[r, c] = <span class="hljs-number">0</span> <span class="hljs-keyword">if</span> v &lt; <span class="hljs-number">64</span> <span class="hljs-keyword">else</span> (<span class="hljs-number">255</span> <span class="hljs-keyword">if</span> v &gt; <span class="hljs-number">192</span> <span class="hljs-keyword">else</span> <span class="hljs-number">128</span>)</span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">    <span class="hljs-keyword">return</span> g</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">tf</span>(<span class="hljs-params">g, k</span>):</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;The eight symmetries of a square (4 rotations, 4 mirrors).&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">    <span class="hljs-keyword">return</span> np.rot90(g, k) <span class="hljs-keyword">if</span> k &lt; <span class="hljs-number">4</span> <span class="hljs-keyword">else</span> np.rot90(np.fliplr(g), k - <span class="hljs-number">4</span>)</span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">function_modules</span>():</span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">    f = np.zeros((N, N), <span class="hljs-built_in">bool</span>)</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r0, c0 <span class="hljs-keyword">in</span> ((<span class="hljs-number">0</span>, <span class="hljs-number">0</span>), (<span class="hljs-number">0</span>, N - <span class="hljs-number">8</span>), (N - <span class="hljs-number">8</span>, <span class="hljs-number">0</span>)):</span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc">        f[r0:r0 + <span class="hljs-number">8</span>, c0:c0 + <span class="hljs-number">8</span>] = <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">    f[<span class="hljs-number">6</span>, :] = f[:, <span class="hljs-number">6</span>] = <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc">    f[<span class="hljs-number">28</span>:<span class="hljs-number">33</span>, <span class="hljs-number">28</span>:<span class="hljs-number">33</span>] = <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc">    f[<span class="hljs-number">8</span>, <span class="hljs-number">0</span>:<span class="hljs-number">9</span>] = f[<span class="hljs-number">0</span>:<span class="hljs-number">9</span>, <span class="hljs-number">8</span>] = <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc">    f[<span class="hljs-number">8</span>, N - <span class="hljs-number">8</span>:] = f[N - <span class="hljs-number">8</span>:, <span class="hljs-number">8</span>] = <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc">    f[<span class="hljs-number">29</span>, <span class="hljs-number">8</span>] = <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc">    <span class="hljs-keyword">return</span> f</span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc">FUNC = function_modules()</span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">zigzag</span>():</span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;Data-module order: two-column strips, right to left, alternating up/down.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc">    order, col, up = [], N - <span class="hljs-number">1</span>, <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc">    <span class="hljs-keyword">while</span> col &gt; <span class="hljs-number">0</span>:</span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc">        <span class="hljs-keyword">if</span> col == <span class="hljs-number">6</span>:</span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc">            col -= <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc">        rows = <span class="hljs-built_in">range</span>(N - <span class="hljs-number">1</span>, -<span class="hljs-number">1</span>, -<span class="hljs-number">1</span>) <span class="hljs-keyword">if</span> up <span class="hljs-keyword">else</span> <span class="hljs-built_in">range</span>(N)</span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc">        <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> rows:</span></span>
+<span class="wu-line" data-line="70"><span class="wu-ln">70</span><span class="wu-lc">            <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> (col, col - <span class="hljs-number">1</span>):</span></span>
+<span class="wu-line" data-line="71"><span class="wu-ln">71</span><span class="wu-lc">                <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> FUNC[r, c]:</span></span>
+<span class="wu-line" data-line="72"><span class="wu-ln">72</span><span class="wu-lc">                    order.append((r, c))</span></span>
+<span class="wu-line" data-line="73"><span class="wu-ln">73</span><span class="wu-lc">        col -= <span class="hljs-number">2</span></span></span>
+<span class="wu-line" data-line="74"><span class="wu-ln">74</span><span class="wu-lc">        up = <span class="hljs-keyword">not</span> up</span></span>
+<span class="wu-line" data-line="75"><span class="wu-ln">75</span><span class="wu-lc">    <span class="hljs-keyword">return</span> order[:<span class="hljs-number">134</span> * <span class="hljs-number">8</span>]</span></span>
+<span class="wu-line" data-line="76"><span class="wu-ln">76</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="77"><span class="wu-ln">77</span><span class="wu-lc">ORDER = zigzag()</span></span>
+<span class="wu-line" data-line="78"><span class="wu-ln">78</span><span class="wu-lc">MASKS = [</span></span>
+<span class="wu-line" data-line="79"><span class="wu-ln">79</span><span class="wu-lc">    <span class="hljs-keyword">lambda</span> i, j: (i + j) % <span class="hljs-number">2</span> == <span class="hljs-number">0</span>,</span></span>
+<span class="wu-line" data-line="80"><span class="wu-ln">80</span><span class="wu-lc">    <span class="hljs-keyword">lambda</span> i, j: i % <span class="hljs-number">2</span> == <span class="hljs-number">0</span>,</span></span>
+<span class="wu-line" data-line="81"><span class="wu-ln">81</span><span class="wu-lc">    <span class="hljs-keyword">lambda</span> i, j: j % <span class="hljs-number">3</span> == <span class="hljs-number">0</span>,</span></span>
+<span class="wu-line" data-line="82"><span class="wu-ln">82</span><span class="wu-lc">    <span class="hljs-keyword">lambda</span> i, j: (i + j) % <span class="hljs-number">3</span> == <span class="hljs-number">0</span>,</span></span>
+<span class="wu-line" data-line="83"><span class="wu-ln">83</span><span class="wu-lc">    <span class="hljs-keyword">lambda</span> i, j: (i // <span class="hljs-number">2</span> + j // <span class="hljs-number">3</span>) % <span class="hljs-number">2</span> == <span class="hljs-number">0</span>,</span></span>
+<span class="wu-line" data-line="84"><span class="wu-ln">84</span><span class="wu-lc">    <span class="hljs-keyword">lambda</span> i, j: (i * j) % <span class="hljs-number">2</span> + (i * j) % <span class="hljs-number">3</span> == <span class="hljs-number">0</span>,</span></span>
+<span class="wu-line" data-line="85"><span class="wu-ln">85</span><span class="wu-lc">    <span class="hljs-keyword">lambda</span> i, j: ((i * j) % <span class="hljs-number">2</span> + (i * j) % <span class="hljs-number">3</span>) % <span class="hljs-number">2</span> == <span class="hljs-number">0</span>,</span></span>
+<span class="wu-line" data-line="86"><span class="wu-ln">86</span><span class="wu-lc">    <span class="hljs-keyword">lambda</span> i, j: ((i * j) % <span class="hljs-number">3</span> + (i + j) % <span class="hljs-number">2</span>) % <span class="hljs-number">2</span> == <span class="hljs-number">0</span>,</span></span>
+<span class="wu-line" data-line="87"><span class="wu-ln">87</span><span class="wu-lc">]</span></span>
+<span class="wu-line" data-line="88"><span class="wu-ln">88</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="89"><span class="wu-ln">89</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">fixed_ok</span>(<span class="hljs-params">g</span>):</span></span>
+<span class="wu-line" data-line="90"><span class="wu-ln">90</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;How many function-pattern modules this orientation gets right.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="91"><span class="wu-ln">91</span><span class="wu-lc">    ok = tot = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="92"><span class="wu-ln">92</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r0, c0 <span class="hljs-keyword">in</span> ((<span class="hljs-number">0</span>, <span class="hljs-number">0</span>), (<span class="hljs-number">0</span>, <span class="hljs-number">30</span>), (<span class="hljs-number">30</span>, <span class="hljs-number">0</span>)):</span></span>
+<span class="wu-line" data-line="93"><span class="wu-ln">93</span><span class="wu-lc">        <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">7</span>):</span></span>
+<span class="wu-line" data-line="94"><span class="wu-ln">94</span><span class="wu-lc">            <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">7</span>):</span></span>
+<span class="wu-line" data-line="95"><span class="wu-ln">95</span><span class="wu-lc">                dark = r <span class="hljs-keyword">in</span> (<span class="hljs-number">0</span>, <span class="hljs-number">6</span>) <span class="hljs-keyword">or</span> c <span class="hljs-keyword">in</span> (<span class="hljs-number">0</span>, <span class="hljs-number">6</span>) <span class="hljs-keyword">or</span> (<span class="hljs-number">2</span> &lt;= r &lt;= <span class="hljs-number">4</span> <span class="hljs-keyword">and</span> <span class="hljs-number">2</span> &lt;= c &lt;= <span class="hljs-number">4</span>)</span></span>
+<span class="wu-line" data-line="96"><span class="wu-ln">96</span><span class="wu-lc">                v = g[r0 + r, c0 + c]</span></span>
+<span class="wu-line" data-line="97"><span class="wu-ln">97</span><span class="wu-lc">                <span class="hljs-keyword">if</span> v != <span class="hljs-number">128</span>:</span></span>
+<span class="wu-line" data-line="98"><span class="wu-ln">98</span><span class="wu-lc">                    tot += <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="99"><span class="wu-ln">99</span><span class="wu-lc">                    ok += (v == <span class="hljs-number">0</span>) == dark</span></span>
+<span class="wu-line" data-line="100"><span class="wu-ln">100</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">8</span>, <span class="hljs-number">29</span>):</span></span>
+<span class="wu-line" data-line="101"><span class="wu-ln">101</span><span class="wu-lc">        <span class="hljs-keyword">for</span> (r, c) <span class="hljs-keyword">in</span> ((<span class="hljs-number">6</span>, i), (i, <span class="hljs-number">6</span>)):</span></span>
+<span class="wu-line" data-line="102"><span class="wu-ln">102</span><span class="wu-lc">            v = g[r, c]</span></span>
+<span class="wu-line" data-line="103"><span class="wu-ln">103</span><span class="wu-lc">            <span class="hljs-keyword">if</span> v != <span class="hljs-number">128</span>:</span></span>
+<span class="wu-line" data-line="104"><span class="wu-ln">104</span><span class="wu-lc">                tot += <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="105"><span class="wu-ln">105</span><span class="wu-lc">                ok += (v == <span class="hljs-number">0</span>) == (i % <span class="hljs-number">2</span> == <span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="106"><span class="wu-ln">106</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">5</span>):</span></span>
+<span class="wu-line" data-line="107"><span class="wu-ln">107</span><span class="wu-lc">        <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">5</span>):</span></span>
+<span class="wu-line" data-line="108"><span class="wu-ln">108</span><span class="wu-lc">            dark = r <span class="hljs-keyword">in</span> (<span class="hljs-number">0</span>, <span class="hljs-number">4</span>) <span class="hljs-keyword">or</span> c <span class="hljs-keyword">in</span> (<span class="hljs-number">0</span>, <span class="hljs-number">4</span>) <span class="hljs-keyword">or</span> (r == <span class="hljs-number">2</span> <span class="hljs-keyword">and</span> c == <span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="109"><span class="wu-ln">109</span><span class="wu-lc">            v = g[<span class="hljs-number">28</span> + r, <span class="hljs-number">28</span> + c]</span></span>
+<span class="wu-line" data-line="110"><span class="wu-ln">110</span><span class="wu-lc">            <span class="hljs-keyword">if</span> v != <span class="hljs-number">128</span>:</span></span>
+<span class="wu-line" data-line="111"><span class="wu-ln">111</span><span class="wu-lc">                tot += <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="112"><span class="wu-ln">112</span><span class="wu-lc">                ok += (v == <span class="hljs-number">0</span>) == dark</span></span>
+<span class="wu-line" data-line="113"><span class="wu-ln">113</span><span class="wu-lc">    <span class="hljs-keyword">return</span> ok, tot</span></span>
+<span class="wu-line" data-line="114"><span class="wu-ln">114</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="115"><span class="wu-ln">115</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">options</span>(<span class="hljs-params">g</span>):</span></span>
+<span class="wu-line" data-line="116"><span class="wu-ln">116</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;(frame, mask) -&gt; 1072 bytes, 0 = lost, 1/2 = unmasked bit 0/1.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="117"><span class="wu-ln">117</span><span class="wu-lc">    out = []</span></span>
+<span class="wu-line" data-line="118"><span class="wu-ln">118</span><span class="wu-lc">    <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">8</span>):</span></span>
+<span class="wu-line" data-line="119"><span class="wu-ln">119</span><span class="wu-lc">        t = tf(g, k)</span></span>
+<span class="wu-line" data-line="120"><span class="wu-ln">120</span><span class="wu-lc">        ok, tot = fixed_ok(t)</span></span>
+<span class="wu-line" data-line="121"><span class="wu-ln">121</span><span class="wu-lc">        <span class="hljs-keyword">if</span> tot == <span class="hljs-number">0</span> <span class="hljs-keyword">or</span> ok != tot:</span></span>
+<span class="wu-line" data-line="122"><span class="wu-ln">122</span><span class="wu-lc">            <span class="hljs-keyword">continue</span>                      <span class="hljs-comment"># finders/timing/alignment must line up</span></span></span>
+<span class="wu-line" data-line="123"><span class="wu-ln">123</span><span class="wu-lc">        <span class="hljs-keyword">for</span> mi <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">8</span>):</span></span>
+<span class="wu-line" data-line="124"><span class="wu-ln">124</span><span class="wu-lc">            buf = <span class="hljs-built_in">bytearray</span>(<span class="hljs-built_in">len</span>(ORDER))</span></span>
+<span class="wu-line" data-line="125"><span class="wu-ln">125</span><span class="wu-lc">            <span class="hljs-keyword">for</span> idx, (r, c) <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(ORDER):</span></span>
+<span class="wu-line" data-line="126"><span class="wu-ln">126</span><span class="wu-lc">                v = t[r, c]</span></span>
+<span class="wu-line" data-line="127"><span class="wu-ln">127</span><span class="wu-lc">                <span class="hljs-keyword">if</span> v == <span class="hljs-number">128</span>:</span></span>
+<span class="wu-line" data-line="128"><span class="wu-ln">128</span><span class="wu-lc">                    <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="129"><span class="wu-ln">129</span><span class="wu-lc">                b = <span class="hljs-number">1</span> <span class="hljs-keyword">if</span> v == <span class="hljs-number">0</span> <span class="hljs-keyword">else</span> <span class="hljs-number">0</span>    <span class="hljs-comment"># dark module = bit 1</span></span></span>
+<span class="wu-line" data-line="130"><span class="wu-ln">130</span><span class="wu-lc">                <span class="hljs-keyword">if</span> MASKS[mi](r, c):</span></span>
+<span class="wu-line" data-line="131"><span class="wu-ln">131</span><span class="wu-lc">                    b ^= <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="132"><span class="wu-ln">132</span><span class="wu-lc">                buf[idx] = b + <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="133"><span class="wu-ln">133</span><span class="wu-lc">            out.append((k, mi, <span class="hljs-built_in">bytes</span>(buf)))</span></span>
+<span class="wu-line" data-line="134"><span class="wu-ln">134</span><span class="wu-lc">    <span class="hljs-keyword">return</span> out</span></span>
+<span class="wu-line" data-line="135"><span class="wu-ln">135</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="136"><span class="wu-ln">136</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">agree</span>(<span class="hljs-params">a, b</span>):</span></span>
+<span class="wu-line" data-line="137"><span class="wu-ln">137</span><span class="wu-lc">    n = m = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="138"><span class="wu-ln">138</span><span class="wu-lc">    <span class="hljs-keyword">for</span> x, y <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(a, b):</span></span>
+<span class="wu-line" data-line="139"><span class="wu-ln">139</span><span class="wu-lc">        <span class="hljs-keyword">if</span> x <span class="hljs-keyword">and</span> y:</span></span>
+<span class="wu-line" data-line="140"><span class="wu-ln">140</span><span class="wu-lc">            n += <span class="hljs-number">1</span></span></span>
+<span class="wu-line" data-line="141"><span class="wu-ln">141</span><span class="wu-lc">            m += (x == y)</span></span>
+<span class="wu-line" data-line="142"><span class="wu-ln">142</span><span class="wu-lc">    <span class="hljs-keyword">return</span> m, n</span></span>
+<span class="wu-line" data-line="143"><span class="wu-ln">143</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="144"><span class="wu-ln">144</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">merges</span>(<span class="hljs-params">bits, lvl</span>):</span></span>
+<span class="wu-line" data-line="145"><span class="wu-ln">145</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;Reed-Solomon decode with lost codewords as erasures.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="146"><span class="wu-ln">146</span><span class="wu-lc">    spec = V5_SPEC[lvl]</span></span>
+<span class="wu-line" data-line="147"><span class="wu-ln">147</span><span class="wu-lc">    nb = <span class="hljs-built_in">len</span>(spec)</span></span>
+<span class="wu-line" data-line="148"><span class="wu-ln">148</span><span class="wu-lc">    maxd = <span class="hljs-built_in">max</span>(d <span class="hljs-keyword">for</span> d, _ <span class="hljs-keyword">in</span> spec)</span></span>
+<span class="wu-line" data-line="149"><span class="wu-ln">149</span><span class="wu-lc">    stream = []                                  <span class="hljs-comment"># interleaved codeword order</span></span></span>
+<span class="wu-line" data-line="150"><span class="wu-ln">150</span><span class="wu-lc">    <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(maxd):</span></span>
+<span class="wu-line" data-line="151"><span class="wu-ln">151</span><span class="wu-lc">        <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(nb):</span></span>
+<span class="wu-line" data-line="152"><span class="wu-ln">152</span><span class="wu-lc">            <span class="hljs-keyword">if</span> j &lt; spec[b][<span class="hljs-number">0</span>]:</span></span>
+<span class="wu-line" data-line="153"><span class="wu-ln">153</span><span class="wu-lc">                stream.append((b, j))</span></span>
+<span class="wu-line" data-line="154"><span class="wu-ln">154</span><span class="wu-lc">    maxe = <span class="hljs-built_in">max</span>(e <span class="hljs-keyword">for</span> _, e <span class="hljs-keyword">in</span> spec)</span></span>
+<span class="wu-line" data-line="155"><span class="wu-ln">155</span><span class="wu-lc">    <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(maxe):</span></span>
+<span class="wu-line" data-line="156"><span class="wu-ln">156</span><span class="wu-lc">        <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(nb):</span></span>
+<span class="wu-line" data-line="157"><span class="wu-ln">157</span><span class="wu-lc">            stream.append((b, spec[b][<span class="hljs-number">0</span>] + j))</span></span>
+<span class="wu-line" data-line="158"><span class="wu-ln">158</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="159"><span class="wu-ln">159</span><span class="wu-lc">    blocks = [[<span class="hljs-number">0</span>] * (spec[b][<span class="hljs-number">0</span>] + spec[b][<span class="hljs-number">1</span>]) <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(nb)]</span></span>
+<span class="wu-line" data-line="160"><span class="wu-ln">160</span><span class="wu-lc">    erase = [[] <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(nb)]</span></span>
+<span class="wu-line" data-line="161"><span class="wu-ln">161</span><span class="wu-lc">    <span class="hljs-keyword">for</span> idx, (b, off) <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(stream):</span></span>
+<span class="wu-line" data-line="162"><span class="wu-ln">162</span><span class="wu-lc">        chunk = bits[idx * <span class="hljs-number">8</span>:(idx + <span class="hljs-number">1</span>) * <span class="hljs-number">8</span>]</span></span>
+<span class="wu-line" data-line="163"><span class="wu-ln">163</span><span class="wu-lc">        <span class="hljs-keyword">if</span> -<span class="hljs-number">1</span> <span class="hljs-keyword">in</span> chunk:</span></span>
+<span class="wu-line" data-line="164"><span class="wu-ln">164</span><span class="wu-lc">            blocks[b][off] = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="165"><span class="wu-ln">165</span><span class="wu-lc">            erase[b].append(off)</span></span>
+<span class="wu-line" data-line="166"><span class="wu-ln">166</span><span class="wu-lc">        <span class="hljs-keyword">else</span>:</span></span>
+<span class="wu-line" data-line="167"><span class="wu-ln">167</span><span class="wu-lc">            blocks[b][off] = <span class="hljs-built_in">int</span>(<span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-built_in">map</span>(<span class="hljs-built_in">str</span>, chunk)), <span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="168"><span class="wu-ln">168</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="169"><span class="wu-ln">169</span><span class="wu-lc">    data = []</span></span>
+<span class="wu-line" data-line="170"><span class="wu-ln">170</span><span class="wu-lc">    full = []</span></span>
+<span class="wu-line" data-line="171"><span class="wu-ln">171</span><span class="wu-lc">    <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(nb):</span></span>
+<span class="wu-line" data-line="172"><span class="wu-ln">172</span><span class="wu-lc">        rs = reedsolo.RSCodec(spec[b][<span class="hljs-number">1</span>])</span></span>
+<span class="wu-line" data-line="173"><span class="wu-ln">173</span><span class="wu-lc">        <span class="hljs-keyword">try</span>:</span></span>
+<span class="wu-line" data-line="174"><span class="wu-ln">174</span><span class="wu-lc">            dec, _, _ = rs.decode(<span class="hljs-built_in">bytearray</span>(blocks[b]), erase_pos=erase[b])</span></span>
+<span class="wu-line" data-line="175"><span class="wu-ln">175</span><span class="wu-lc">        <span class="hljs-keyword">except</span> reedsolo.ReedSolomonError:</span></span>
+<span class="wu-line" data-line="176"><span class="wu-ln">176</span><span class="wu-lc">            <span class="hljs-keyword">return</span> <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="177"><span class="wu-ln">177</span><span class="wu-lc">        data.extend(dec[:spec[b][<span class="hljs-number">0</span>]])</span></span>
+<span class="wu-line" data-line="178"><span class="wu-ln">178</span><span class="wu-lc">        full.append(<span class="hljs-built_in">bytes</span>(rs.encode(<span class="hljs-built_in">bytearray</span>(dec[:spec[b][<span class="hljs-number">0</span>]]))))</span></span>
+<span class="wu-line" data-line="179"><span class="wu-ln">179</span><span class="wu-lc">    <span class="hljs-keyword">return</span> <span class="hljs-built_in">bytes</span>(data), [<span class="hljs-built_in">len</span>(e) <span class="hljs-keyword">for</span> e <span class="hljs-keyword">in</span> erase], full</span></span>
+<span class="wu-line" data-line="180"><span class="wu-ln">180</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="181"><span class="wu-ln">181</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">segments</span>(<span class="hljs-params">data</span>):</span></span>
+<span class="wu-line" data-line="182"><span class="wu-ln">182</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;Parse the QR bit stream into text.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="183"><span class="wu-ln">183</span><span class="wu-lc">    bits = [(b &gt;&gt; k) &amp; <span class="hljs-number">1</span> <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> data <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">7</span>, -<span class="hljs-number">1</span>, -<span class="hljs-number">1</span>)]</span></span>
+<span class="wu-line" data-line="184"><span class="wu-ln">184</span><span class="wu-lc">    ALNUM = <span class="hljs-string">&#x27;0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:&#x27;</span></span></span>
+<span class="wu-line" data-line="185"><span class="wu-ln">185</span><span class="wu-lc">    p, out = <span class="hljs-number">0</span>, <span class="hljs-string">&#x27;&#x27;</span></span></span>
+<span class="wu-line" data-line="186"><span class="wu-ln">186</span><span class="wu-lc">    <span class="hljs-keyword">while</span> p + <span class="hljs-number">4</span> &lt;= <span class="hljs-built_in">len</span>(bits):</span></span>
+<span class="wu-line" data-line="187"><span class="wu-ln">187</span><span class="wu-lc">        mode = <span class="hljs-built_in">int</span>(<span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-built_in">map</span>(<span class="hljs-built_in">str</span>, bits[p:p + <span class="hljs-number">4</span>])), <span class="hljs-number">2</span>); p += <span class="hljs-number">4</span></span></span>
+<span class="wu-line" data-line="188"><span class="wu-ln">188</span><span class="wu-lc">        <span class="hljs-keyword">if</span> mode == <span class="hljs-number">0</span>:</span></span>
+<span class="wu-line" data-line="189"><span class="wu-ln">189</span><span class="wu-lc">            <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="190"><span class="wu-ln">190</span><span class="wu-lc">        <span class="hljs-keyword">if</span> mode == <span class="hljs-number">4</span>:                              <span class="hljs-comment"># byte</span></span></span>
+<span class="wu-line" data-line="191"><span class="wu-ln">191</span><span class="wu-lc">            cnt = <span class="hljs-built_in">int</span>(<span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-built_in">map</span>(<span class="hljs-built_in">str</span>, bits[p:p + <span class="hljs-number">8</span>])), <span class="hljs-number">2</span>); p += <span class="hljs-number">8</span></span></span>
+<span class="wu-line" data-line="192"><span class="wu-ln">192</span><span class="wu-lc">            out += <span class="hljs-built_in">bytes</span>(<span class="hljs-built_in">int</span>(<span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-built_in">map</span>(<span class="hljs-built_in">str</span>, bits[p + <span class="hljs-number">8</span> * i:p + <span class="hljs-number">8</span> * i + <span class="hljs-number">8</span>])), <span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="193"><span class="wu-ln">193</span><span class="wu-lc">                         <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(cnt)).decode(<span class="hljs-string">&#x27;latin1&#x27;</span>); p += <span class="hljs-number">8</span> * cnt</span></span>
+<span class="wu-line" data-line="194"><span class="wu-ln">194</span><span class="wu-lc">        <span class="hljs-keyword">elif</span> mode == <span class="hljs-number">2</span>:                            <span class="hljs-comment"># alphanumeric</span></span></span>
+<span class="wu-line" data-line="195"><span class="wu-ln">195</span><span class="wu-lc">            cnt = <span class="hljs-built_in">int</span>(<span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-built_in">map</span>(<span class="hljs-built_in">str</span>, bits[p:p + <span class="hljs-number">9</span>])), <span class="hljs-number">2</span>); p += <span class="hljs-number">9</span></span></span>
+<span class="wu-line" data-line="196"><span class="wu-ln">196</span><span class="wu-lc">            <span class="hljs-keyword">while</span> cnt &gt;= <span class="hljs-number">2</span>:</span></span>
+<span class="wu-line" data-line="197"><span class="wu-ln">197</span><span class="wu-lc">                v = <span class="hljs-built_in">int</span>(<span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-built_in">map</span>(<span class="hljs-built_in">str</span>, bits[p:p + <span class="hljs-number">11</span>])), <span class="hljs-number">2</span>); p += <span class="hljs-number">11</span></span></span>
+<span class="wu-line" data-line="198"><span class="wu-ln">198</span><span class="wu-lc">                out += ALNUM[v // <span class="hljs-number">45</span>] + ALNUM[v % <span class="hljs-number">45</span>]; cnt -= <span class="hljs-number">2</span></span></span>
+<span class="wu-line" data-line="199"><span class="wu-ln">199</span><span class="wu-lc">            <span class="hljs-keyword">if</span> cnt:</span></span>
+<span class="wu-line" data-line="200"><span class="wu-ln">200</span><span class="wu-lc">                out += ALNUM[<span class="hljs-built_in">int</span>(<span class="hljs-string">&#x27;&#x27;</span>.join(<span class="hljs-built_in">map</span>(<span class="hljs-built_in">str</span>, bits[p:p + <span class="hljs-number">6</span>])), <span class="hljs-number">2</span>)]; p += <span class="hljs-number">6</span></span></span>
+<span class="wu-line" data-line="201"><span class="wu-ln">201</span><span class="wu-lc">        <span class="hljs-keyword">else</span>:</span></span>
+<span class="wu-line" data-line="202"><span class="wu-ln">202</span><span class="wu-lc">            <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="203"><span class="wu-ln">203</span><span class="wu-lc">    <span class="hljs-keyword">return</span> out</span></span>
+<span class="wu-line" data-line="204"><span class="wu-ln">204</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="205"><span class="wu-ln">205</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">rebuild</span>(<span class="hljs-params">blocks, lvl, mask_idx</span>):</span></span>
+<span class="wu-line" data-line="206"><span class="wu-ln">206</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;Turn the corrected codeword blocks back into a QR image.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="207"><span class="wu-ln">207</span><span class="wu-lc">    spec = V5_SPEC[lvl]</span></span>
+<span class="wu-line" data-line="208"><span class="wu-ln">208</span><span class="wu-lc">    nb = <span class="hljs-built_in">len</span>(spec)</span></span>
+<span class="wu-line" data-line="209"><span class="wu-ln">209</span><span class="wu-lc">    M = np.full((N, N), <span class="hljs-number">255</span>, np.uint8)</span></span>
+<span class="wu-line" data-line="210"><span class="wu-ln">210</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="211"><span class="wu-ln">211</span><span class="wu-lc">    maxd = <span class="hljs-built_in">max</span>(d <span class="hljs-keyword">for</span> d, _ <span class="hljs-keyword">in</span> spec)</span></span>
+<span class="wu-line" data-line="212"><span class="wu-ln">212</span><span class="wu-lc">    stream = [(b, j) <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(maxd) <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(nb) <span class="hljs-keyword">if</span> j &lt; spec[b][<span class="hljs-number">0</span>]]</span></span>
+<span class="wu-line" data-line="213"><span class="wu-ln">213</span><span class="wu-lc">    maxe = <span class="hljs-built_in">max</span>(e <span class="hljs-keyword">for</span> _, e <span class="hljs-keyword">in</span> spec)</span></span>
+<span class="wu-line" data-line="214"><span class="wu-ln">214</span><span class="wu-lc">    stream += [(b, spec[b][<span class="hljs-number">0</span>] + j) <span class="hljs-keyword">for</span> j <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(maxe) <span class="hljs-keyword">for</span> b <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(nb)]</span></span>
+<span class="wu-line" data-line="215"><span class="wu-ln">215</span><span class="wu-lc">    bits = [(blocks[b][off] &gt;&gt; k) &amp; <span class="hljs-number">1</span> <span class="hljs-keyword">for</span> b, off <span class="hljs-keyword">in</span> stream</span></span>
+<span class="wu-line" data-line="216"><span class="wu-ln">216</span><span class="wu-lc">            <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">7</span>, -<span class="hljs-number">1</span>, -<span class="hljs-number">1</span>)]</span></span>
+<span class="wu-line" data-line="217"><span class="wu-ln">217</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i, (r, c) <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(ORDER):</span></span>
+<span class="wu-line" data-line="218"><span class="wu-ln">218</span><span class="wu-lc">        b = bits[i] ^ (<span class="hljs-number">1</span> <span class="hljs-keyword">if</span> MASKS[mask_idx](r, c) <span class="hljs-keyword">else</span> <span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="219"><span class="wu-ln">219</span><span class="wu-lc">        M[r, c] = <span class="hljs-number">0</span> <span class="hljs-keyword">if</span> b <span class="hljs-keyword">else</span> <span class="hljs-number">255</span></span></span>
+<span class="wu-line" data-line="220"><span class="wu-ln">220</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="221"><span class="wu-ln">221</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r0, c0 <span class="hljs-keyword">in</span> ((<span class="hljs-number">0</span>, <span class="hljs-number">0</span>), (<span class="hljs-number">0</span>, <span class="hljs-number">30</span>), (<span class="hljs-number">30</span>, <span class="hljs-number">0</span>)):           <span class="hljs-comment"># finders</span></span></span>
+<span class="wu-line" data-line="222"><span class="wu-ln">222</span><span class="wu-lc">        <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">7</span>):</span></span>
+<span class="wu-line" data-line="223"><span class="wu-ln">223</span><span class="wu-lc">            <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">7</span>):</span></span>
+<span class="wu-line" data-line="224"><span class="wu-ln">224</span><span class="wu-lc">                dark = r <span class="hljs-keyword">in</span> (<span class="hljs-number">0</span>, <span class="hljs-number">6</span>) <span class="hljs-keyword">or</span> c <span class="hljs-keyword">in</span> (<span class="hljs-number">0</span>, <span class="hljs-number">6</span>) <span class="hljs-keyword">or</span> (<span class="hljs-number">2</span> &lt;= r &lt;= <span class="hljs-number">4</span> <span class="hljs-keyword">and</span> <span class="hljs-number">2</span> &lt;= c &lt;= <span class="hljs-number">4</span>)</span></span>
+<span class="wu-line" data-line="225"><span class="wu-ln">225</span><span class="wu-lc">                M[r0 + r, c0 + c] = <span class="hljs-number">0</span> <span class="hljs-keyword">if</span> dark <span class="hljs-keyword">else</span> <span class="hljs-number">255</span></span></span>
+<span class="wu-line" data-line="226"><span class="wu-ln">226</span><span class="wu-lc">    M[<span class="hljs-number">7</span>, <span class="hljs-number">0</span>:<span class="hljs-number">8</span>] = M[<span class="hljs-number">0</span>:<span class="hljs-number">8</span>, <span class="hljs-number">7</span>] = <span class="hljs-number">255</span>                         <span class="hljs-comment"># separators</span></span></span>
+<span class="wu-line" data-line="227"><span class="wu-ln">227</span><span class="wu-lc">    M[<span class="hljs-number">7</span>, <span class="hljs-number">29</span>:<span class="hljs-number">37</span>] = M[<span class="hljs-number">0</span>:<span class="hljs-number">7</span>, <span class="hljs-number">29</span>] = <span class="hljs-number">255</span></span></span>
+<span class="wu-line" data-line="228"><span class="wu-ln">228</span><span class="wu-lc">    M[<span class="hljs-number">29</span>, <span class="hljs-number">0</span>:<span class="hljs-number">8</span>] = M[<span class="hljs-number">30</span>:<span class="hljs-number">37</span>, <span class="hljs-number">7</span>] = <span class="hljs-number">255</span></span></span>
+<span class="wu-line" data-line="229"><span class="wu-ln">229</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">8</span>, <span class="hljs-number">29</span>):                              <span class="hljs-comment"># timing</span></span></span>
+<span class="wu-line" data-line="230"><span class="wu-ln">230</span><span class="wu-lc">        M[<span class="hljs-number">6</span>, i] = <span class="hljs-number">0</span> <span class="hljs-keyword">if</span> i % <span class="hljs-number">2</span> == <span class="hljs-number">0</span> <span class="hljs-keyword">else</span> <span class="hljs-number">255</span></span></span>
+<span class="wu-line" data-line="231"><span class="wu-ln">231</span><span class="wu-lc">        M[i, <span class="hljs-number">6</span>] = <span class="hljs-number">0</span> <span class="hljs-keyword">if</span> i % <span class="hljs-number">2</span> == <span class="hljs-number">0</span> <span class="hljs-keyword">else</span> <span class="hljs-number">255</span></span></span>
+<span class="wu-line" data-line="232"><span class="wu-ln">232</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">5</span>):                                  <span class="hljs-comment"># alignment</span></span></span>
+<span class="wu-line" data-line="233"><span class="wu-ln">233</span><span class="wu-lc">        <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">5</span>):</span></span>
+<span class="wu-line" data-line="234"><span class="wu-ln">234</span><span class="wu-lc">            dark = r <span class="hljs-keyword">in</span> (<span class="hljs-number">0</span>, <span class="hljs-number">4</span>) <span class="hljs-keyword">or</span> c <span class="hljs-keyword">in</span> (<span class="hljs-number">0</span>, <span class="hljs-number">4</span>) <span class="hljs-keyword">or</span> (r == <span class="hljs-number">2</span> <span class="hljs-keyword">and</span> c == <span class="hljs-number">2</span>)</span></span>
+<span class="wu-line" data-line="235"><span class="wu-ln">235</span><span class="wu-lc">            M[<span class="hljs-number">28</span> + r, <span class="hljs-number">28</span> + c] = <span class="hljs-number">0</span> <span class="hljs-keyword">if</span> dark <span class="hljs-keyword">else</span> <span class="hljs-number">255</span></span></span>
+<span class="wu-line" data-line="236"><span class="wu-ln">236</span><span class="wu-lc">    M[<span class="hljs-number">29</span>, <span class="hljs-number">8</span>] = <span class="hljs-number">0</span>                                        <span class="hljs-comment"># dark module</span></span></span>
+<span class="wu-line" data-line="237"><span class="wu-ln">237</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="238"><span class="wu-ln">238</span><span class="wu-lc">    data = (<span class="hljs-number">0b11</span> &lt;&lt; <span class="hljs-number">3</span>) | mask_idx            <span class="hljs-comment"># 0b11 = level Q, then mask id</span></span></span>
+<span class="wu-line" data-line="239"><span class="wu-ln">239</span><span class="wu-lc">    val = data &lt;&lt; <span class="hljs-number">10</span></span></span>
+<span class="wu-line" data-line="240"><span class="wu-ln">240</span><span class="wu-lc">    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">14</span>, <span class="hljs-number">9</span>, -<span class="hljs-number">1</span>):</span></span>
+<span class="wu-line" data-line="241"><span class="wu-ln">241</span><span class="wu-lc">        <span class="hljs-keyword">if</span> val &gt;&gt; i &amp; <span class="hljs-number">1</span>:</span></span>
+<span class="wu-line" data-line="242"><span class="wu-ln">242</span><span class="wu-lc">            val ^= <span class="hljs-number">0b10100110111</span> &lt;&lt; (i - <span class="hljs-number">10</span>)</span></span>
+<span class="wu-line" data-line="243"><span class="wu-ln">243</span><span class="wu-lc">    fmt = ((data &lt;&lt; <span class="hljs-number">10</span>) | val) ^ <span class="hljs-number">0b101010000010010</span></span></span>
+<span class="wu-line" data-line="244"><span class="wu-ln">244</span><span class="wu-lc">    fbits = [(fmt &gt;&gt; i) &amp; <span class="hljs-number">1</span> <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">14</span>, -<span class="hljs-number">1</span>, -<span class="hljs-number">1</span>)]</span></span>
+<span class="wu-line" data-line="245"><span class="wu-ln">245</span><span class="wu-lc">    pos1 = [(<span class="hljs-number">8</span>, <span class="hljs-number">0</span>), (<span class="hljs-number">8</span>, <span class="hljs-number">1</span>), (<span class="hljs-number">8</span>, <span class="hljs-number">2</span>), (<span class="hljs-number">8</span>, <span class="hljs-number">3</span>), (<span class="hljs-number">8</span>, <span class="hljs-number">4</span>), (<span class="hljs-number">8</span>, <span class="hljs-number">5</span>), (<span class="hljs-number">8</span>, <span class="hljs-number">7</span>), (<span class="hljs-number">8</span>, <span class="hljs-number">8</span>),</span></span>
+<span class="wu-line" data-line="246"><span class="wu-ln">246</span><span class="wu-lc">            (<span class="hljs-number">7</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">5</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">4</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">3</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">2</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">1</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">0</span>, <span class="hljs-number">8</span>)]</span></span>
+<span class="wu-line" data-line="247"><span class="wu-ln">247</span><span class="wu-lc">    pos2 = [(<span class="hljs-number">36</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">35</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">34</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">33</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">32</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">31</span>, <span class="hljs-number">8</span>), (<span class="hljs-number">30</span>, <span class="hljs-number">8</span>)] + \</span></span>
+<span class="wu-line" data-line="248"><span class="wu-ln">248</span><span class="wu-lc">           [(<span class="hljs-number">8</span>, <span class="hljs-number">29</span> + i) <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">8</span>)]</span></span>
+<span class="wu-line" data-line="249"><span class="wu-ln">249</span><span class="wu-lc">    <span class="hljs-keyword">for</span> p, bit <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(pos1, fbits):</span></span>
+<span class="wu-line" data-line="250"><span class="wu-ln">250</span><span class="wu-lc">        M[p] = <span class="hljs-number">0</span> <span class="hljs-keyword">if</span> bit <span class="hljs-keyword">else</span> <span class="hljs-number">255</span></span></span>
+<span class="wu-line" data-line="251"><span class="wu-ln">251</span><span class="wu-lc">    <span class="hljs-keyword">for</span> p, bit <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(pos2, fbits):</span></span>
+<span class="wu-line" data-line="252"><span class="wu-ln">252</span><span class="wu-lc">        M[p] = <span class="hljs-number">0</span> <span class="hljs-keyword">if</span> bit <span class="hljs-keyword">else</span> <span class="hljs-number">255</span></span></span>
+<span class="wu-line" data-line="253"><span class="wu-ln">253</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="254"><span class="wu-ln">254</span><span class="wu-lc">    scale, quiet = <span class="hljs-number">12</span>, <span class="hljs-number">4</span></span></span>
+<span class="wu-line" data-line="255"><span class="wu-ln">255</span><span class="wu-lc">    side = (N + <span class="hljs-number">2</span> * quiet) * scale</span></span>
+<span class="wu-line" data-line="256"><span class="wu-ln">256</span><span class="wu-lc">    img = np.full((side, side), <span class="hljs-number">255</span>, np.uint8)</span></span>
+<span class="wu-line" data-line="257"><span class="wu-ln">257</span><span class="wu-lc">    <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N):</span></span>
+<span class="wu-line" data-line="258"><span class="wu-ln">258</span><span class="wu-lc">        <span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(N):</span></span>
+<span class="wu-line" data-line="259"><span class="wu-ln">259</span><span class="wu-lc">            <span class="hljs-keyword">if</span> M[r, c] == <span class="hljs-number">0</span>:</span></span>
+<span class="wu-line" data-line="260"><span class="wu-ln">260</span><span class="wu-lc">                img[(quiet + r) * scale:(quiet + r + <span class="hljs-number">1</span>) * scale,</span></span>
+<span class="wu-line" data-line="261"><span class="wu-ln">261</span><span class="wu-lc">                    (quiet + c) * scale:(quiet + c + <span class="hljs-number">1</span>) * scale] = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="262"><span class="wu-ln">262</span><span class="wu-lc">    <span class="hljs-keyword">return</span> img</span></span>
+<span class="wu-line" data-line="263"><span class="wu-ln">263</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="264"><span class="wu-ln">264</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">main</span>():</span></span>
+<span class="wu-line" data-line="265"><span class="wu-ln">265</span><span class="wu-lc">    names = <span class="hljs-built_in">sorted</span>(HERE.glob(<span class="hljs-string">&#x27;fragment_*.png&#x27;</span>))</span></span>
+<span class="wu-line" data-line="266"><span class="wu-ln">266</span><span class="wu-lc">    grids = [load_grid(p) <span class="hljs-keyword">for</span> p <span class="hljs-keyword">in</span> names]</span></span>
+<span class="wu-line" data-line="267"><span class="wu-ln">267</span><span class="wu-lc">    opts = [options(g) <span class="hljs-keyword">for</span> g <span class="hljs-keyword">in</span> grids]</span></span>
+<span class="wu-line" data-line="268"><span class="wu-ln">268</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="269"><span class="wu-ln">269</span><span class="wu-lc">    <span class="hljs-comment"># A capture&#x27;s (frame, mask) choice is only valid if it agrees bit for bit</span></span></span>
+<span class="wu-line" data-line="270"><span class="wu-ln">270</span><span class="wu-lc">    <span class="hljs-comment"># with every other capture in the group.  Search for the 5-clique.</span></span></span>
+<span class="wu-line" data-line="271"><span class="wu-ln">271</span><span class="wu-lc">    cache = {}</span></span>
+<span class="wu-line" data-line="272"><span class="wu-ln">272</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="273"><span class="wu-ln">273</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">compatible</span>(<span class="hljs-params">i, oi, j, oj</span>):</span></span>
+<span class="wu-line" data-line="274"><span class="wu-ln">274</span><span class="wu-lc">        key = (i, oi, j, oj)</span></span>
+<span class="wu-line" data-line="275"><span class="wu-ln">275</span><span class="wu-lc">        <span class="hljs-keyword">if</span> key <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> cache:</span></span>
+<span class="wu-line" data-line="276"><span class="wu-ln">276</span><span class="wu-lc">            m, n = agree(opts[i][oi][<span class="hljs-number">2</span>], opts[j][oj][<span class="hljs-number">2</span>])</span></span>
+<span class="wu-line" data-line="277"><span class="wu-ln">277</span><span class="wu-lc">            cache[key] = (n == <span class="hljs-number">0</span> <span class="hljs-keyword">or</span> m == n)</span></span>
+<span class="wu-line" data-line="278"><span class="wu-ln">278</span><span class="wu-lc">        <span class="hljs-keyword">return</span> cache[key]</span></span>
+<span class="wu-line" data-line="279"><span class="wu-ln">279</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="280"><span class="wu-ln">280</span><span class="wu-lc">    best = <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="281"><span class="wu-ln">281</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="282"><span class="wu-ln">282</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">dfs</span>(<span class="hljs-params">i, chosen</span>):</span></span>
+<span class="wu-line" data-line="283"><span class="wu-ln">283</span><span class="wu-lc">        <span class="hljs-keyword">nonlocal</span> best</span></span>
+<span class="wu-line" data-line="284"><span class="wu-ln">284</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(chosen) == <span class="hljs-number">5</span>:</span></span>
+<span class="wu-line" data-line="285"><span class="wu-ln">285</span><span class="wu-lc">            known = <span class="hljs-built_in">sum</span>(<span class="hljs-number">1</span> <span class="hljs-keyword">for</span> k <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-built_in">len</span>(ORDER))</span></span>
+<span class="wu-line" data-line="286"><span class="wu-ln">286</span><span class="wu-lc">                        <span class="hljs-keyword">if</span> <span class="hljs-built_in">any</span>(opts[f][o][<span class="hljs-number">2</span>][k] <span class="hljs-keyword">for</span> f, o <span class="hljs-keyword">in</span> chosen))</span></span>
+<span class="wu-line" data-line="287"><span class="wu-ln">287</span><span class="wu-lc">            <span class="hljs-keyword">if</span> best <span class="hljs-keyword">is</span> <span class="hljs-literal">None</span> <span class="hljs-keyword">or</span> known &gt; best[<span class="hljs-number">0</span>]:</span></span>
+<span class="wu-line" data-line="288"><span class="wu-ln">288</span><span class="wu-lc">                best = (known, <span class="hljs-built_in">list</span>(chosen))</span></span>
+<span class="wu-line" data-line="289"><span class="wu-ln">289</span><span class="wu-lc">            <span class="hljs-keyword">return</span></span></span>
+<span class="wu-line" data-line="290"><span class="wu-ln">290</span><span class="wu-lc">        <span class="hljs-keyword">if</span> i == <span class="hljs-built_in">len</span>(opts) <span class="hljs-keyword">or</span> <span class="hljs-built_in">len</span>(chosen) + <span class="hljs-built_in">len</span>(opts) - i &lt; <span class="hljs-number">5</span>:</span></span>
+<span class="wu-line" data-line="291"><span class="wu-ln">291</span><span class="wu-lc">            <span class="hljs-keyword">return</span></span></span>
+<span class="wu-line" data-line="292"><span class="wu-ln">292</span><span class="wu-lc">        dfs(i + <span class="hljs-number">1</span>, chosen)                              <span class="hljs-comment"># drop this capture</span></span></span>
+<span class="wu-line" data-line="293"><span class="wu-ln">293</span><span class="wu-lc">        <span class="hljs-keyword">for</span> o <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-built_in">len</span>(opts[i])):                   <span class="hljs-comment"># or use it</span></span></span>
+<span class="wu-line" data-line="294"><span class="wu-ln">294</span><span class="wu-lc">            <span class="hljs-keyword">if</span> <span class="hljs-built_in">all</span>(compatible(f, of, i, o) <span class="hljs-keyword">for</span> f, of <span class="hljs-keyword">in</span> chosen):</span></span>
+<span class="wu-line" data-line="295"><span class="wu-ln">295</span><span class="wu-lc">                chosen.append((i, o))</span></span>
+<span class="wu-line" data-line="296"><span class="wu-ln">296</span><span class="wu-lc">                dfs(i + <span class="hljs-number">1</span>, chosen)</span></span>
+<span class="wu-line" data-line="297"><span class="wu-ln">297</span><span class="wu-lc">                chosen.pop()</span></span>
+<span class="wu-line" data-line="298"><span class="wu-ln">298</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="299"><span class="wu-ln">299</span><span class="wu-lc">    dfs(<span class="hljs-number">0</span>, [])</span></span>
+<span class="wu-line" data-line="300"><span class="wu-ln">300</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> best, <span class="hljs-string">&#x27;no five captures agree&#x27;</span></span></span>
+<span class="wu-line" data-line="301"><span class="wu-ln">301</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="302"><span class="wu-ln">302</span><span class="wu-lc">    known, chosen = best</span></span>
+<span class="wu-line" data-line="303"><span class="wu-ln">303</span><span class="wu-lc">    merged = [<span class="hljs-number">0</span>] * <span class="hljs-built_in">len</span>(ORDER)</span></span>
+<span class="wu-line" data-line="304"><span class="wu-ln">304</span><span class="wu-lc">    <span class="hljs-keyword">for</span> f, o <span class="hljs-keyword">in</span> chosen:</span></span>
+<span class="wu-line" data-line="305"><span class="wu-ln">305</span><span class="wu-lc">        <span class="hljs-keyword">for</span> i, v <span class="hljs-keyword">in</span> <span class="hljs-built_in">enumerate</span>(opts[f][o][<span class="hljs-number">2</span>]):</span></span>
+<span class="wu-line" data-line="306"><span class="wu-ln">306</span><span class="wu-lc">            <span class="hljs-keyword">if</span> v:</span></span>
+<span class="wu-line" data-line="307"><span class="wu-ln">307</span><span class="wu-lc">                merged[i] = v</span></span>
+<span class="wu-line" data-line="308"><span class="wu-ln">308</span><span class="wu-lc">    bits = [(-<span class="hljs-number">1</span> <span class="hljs-keyword">if</span> v == <span class="hljs-number">0</span> <span class="hljs-keyword">else</span> v - <span class="hljs-number">1</span>) <span class="hljs-keyword">for</span> v <span class="hljs-keyword">in</span> merged]</span></span>
+<span class="wu-line" data-line="309"><span class="wu-ln">309</span><span class="wu-lc">    keep = [f <span class="hljs-keyword">for</span> f, _ <span class="hljs-keyword">in</span> chosen]</span></span>
+<span class="wu-line" data-line="310"><span class="wu-ln">310</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;captures:&#x27;</span>, <span class="hljs-string">&#x27;, &#x27;</span>.join(names[i].name <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> keep))</span></span>
+<span class="wu-line" data-line="311"><span class="wu-ln">311</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;forged  :&#x27;</span>, <span class="hljs-string">&#x27;, &#x27;</span>.join(names[i].name <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">6</span>) <span class="hljs-keyword">if</span> i <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> keep))</span></span>
+<span class="wu-line" data-line="312"><span class="wu-ln">312</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;frames/masks:&#x27;</span>, [(names[f].stem, opts[f][o][<span class="hljs-number">0</span>], opts[f][o][<span class="hljs-number">1</span>]) <span class="hljs-keyword">for</span> f, o <span class="hljs-keyword">in</span> chosen])</span></span>
+<span class="wu-line" data-line="313"><span class="wu-ln">313</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">f&#x27;known data bits: <span class="hljs-subst">{known}</span>/<span class="hljs-subst">{<span class="hljs-built_in">len</span>(ORDER)}</span>&#x27;</span>)</span></span>
+<span class="wu-line" data-line="314"><span class="wu-ln">314</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="315"><span class="wu-ln">315</span><span class="wu-lc">    <span class="hljs-keyword">for</span> lvl <span class="hljs-keyword">in</span> <span class="hljs-string">&#x27;LMQH&#x27;</span>:</span></span>
+<span class="wu-line" data-line="316"><span class="wu-ln">316</span><span class="wu-lc">        got = merges(bits, lvl)</span></span>
+<span class="wu-line" data-line="317"><span class="wu-ln">317</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> got:</span></span>
+<span class="wu-line" data-line="318"><span class="wu-ln">318</span><span class="wu-lc">            <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="319"><span class="wu-ln">319</span><span class="wu-lc">        payload, erased, blocks = got</span></span>
+<span class="wu-line" data-line="320"><span class="wu-ln">320</span><span class="wu-lc">        text = segments(payload)</span></span>
+<span class="wu-line" data-line="321"><span class="wu-ln">321</span><span class="wu-lc">        <span class="hljs-built_in">print</span>(<span class="hljs-string">f&#x27;level <span class="hljs-subst">{lvl}</span>: erasures per block <span class="hljs-subst">{erased}</span>&#x27;</span>)</span></span>
+<span class="wu-line" data-line="322"><span class="wu-ln">322</span><span class="wu-lc">        <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;payload:&#x27;</span>, text)</span></span>
+<span class="wu-line" data-line="323"><span class="wu-ln">323</span><span class="wu-lc">        <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;flag:&#x27;</span>, text.split(<span class="hljs-string">&#x27;|&#x27;</span>)[-<span class="hljs-number">1</span>])</span></span>
+<span class="wu-line" data-line="324"><span class="wu-ln">324</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="325"><span class="wu-ln">325</span><span class="wu-lc">        <span class="hljs-comment"># draw the reconstructed QR and let an independent scanner read it back</span></span></span>
+<span class="wu-line" data-line="326"><span class="wu-ln">326</span><span class="wu-lc">        img = rebuild(blocks, lvl, <span class="hljs-number">0</span>)</span></span>
+<span class="wu-line" data-line="327"><span class="wu-ln">327</span><span class="wu-lc">        Image.fromarray(img).save(HERE / <span class="hljs-string">&#x27;recovered_qr.png&#x27;</span>)</span></span>
+<span class="wu-line" data-line="328"><span class="wu-ln">328</span><span class="wu-lc">        <span class="hljs-keyword">try</span>:</span></span>
+<span class="wu-line" data-line="329"><span class="wu-ln">329</span><span class="wu-lc">            <span class="hljs-keyword">import</span> zxingcpp</span></span>
+<span class="wu-line" data-line="330"><span class="wu-ln">330</span><span class="wu-lc">            res = zxingcpp.read_barcodes(Image.fromarray(img))</span></span>
+<span class="wu-line" data-line="331"><span class="wu-ln">331</span><span class="wu-lc">            <span class="hljs-built_in">print</span>(<span class="hljs-string">&#x27;rebuilt recovered_qr.png -&gt;&#x27;</span>, [r.text <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> res])</span></span>
+<span class="wu-line" data-line="332"><span class="wu-ln">332</span><span class="wu-lc">        <span class="hljs-keyword">except</span> ImportError:</span></span>
+<span class="wu-line" data-line="333"><span class="wu-ln">333</span><span class="wu-lc">            <span class="hljs-keyword">pass</span></span></span>
+<span class="wu-line" data-line="334"><span class="wu-ln">334</span><span class="wu-lc">        <span class="hljs-keyword">return</span> text</span></span>
+<span class="wu-line" data-line="335"><span class="wu-ln">335</span><span class="wu-lc">    <span class="hljs-keyword">raise</span> SystemExit(<span class="hljs-string">&#x27;no level decoded&#x27;</span>)</span></span>
+<span class="wu-line" data-line="336"><span class="wu-ln">336</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="337"><span class="wu-ln">337</span><span class="wu-lc"><span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">&#x27;__main__&#x27;</span>:</span></span>
+<span class="wu-line" data-line="338"><span class="wu-ln">338</span><span class="wu-lc">    main()</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+326 lines" data-less="show less">+326 lines</button>
+    </figure><p>Running it:</p>
+<figure class="wu-code wu-code-output" data-lines="9">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-5" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-5"><code class="language-text">$ python3 solve.py
+captures: fragment_01.png, fragment_02.png, fragment_03.png, fragment_05.png, fragment_06.png
+forged  : fragment_04.png
+frames/masks: [('fragment_01', 3, 2), ('fragment_02', 7, 7), ('fragment_03', 2, 0), ('fragment_05', 0, 5), ('fragment_06', 1, 3)]
+known data bits: 656/1072
+level Q: erasures per block [13, 13, 13, 13]
+payload: Q5/7C9E1A|0xV01D{…}
+flag: 0xV01D{…}
+rebuilt recovered_qr.png -&gt; ['Q5/7C9E1A|0xV01D{…}']</code></pre>
+      
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-the-impossible-barcode-4.webp" alt="The Impossible Barcode, solve" width="1600" height="948" loading="lazy"></p>
 
       </div>
 
@@ -145,7 +587,10 @@
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#reading-the-captures">Reading the captures</a></li>
+            <li><a href="#first-attempt-line-them-up-and-vote">First attempt: line them up and vote</a></li>
+            <li><a href="#unmask-first-then-compare">Unmask first, then compare</a></li>
+            <li><a href="#solvepy">solve.py</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

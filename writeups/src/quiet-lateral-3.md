@@ -6,17 +6,13 @@
 
 ---
 
-mutex. i run strings on triage.raw \| grep -i -A1 mutex and get two name, Global\\V01D-7F3A2C and Global\\DECOY-1A2B3C. the raw string cant tell me which one the implant use.
+Part 3 of Quiet Lateral, asking for the mutex name. Same evidence file and same solver as the other parts; the background is in the main Quiet Lateral writeup.
 
-i go wrong way first: DCY blob open at decoy.ddns.net:8443 and its type 4 is the DECOY mutex, so it match that one. oops.
+The mutex is field type 4 of the `CFG` blob in `dropper.img`, after the RC4-then-XOR unwrap with the key from the C2 host string. The `DCY` blob carries a matching planted answer (`Global\DECOY-1A2B3C`) under the decoy key, and `triage.raw` has both strings sitting in plain text, so the only way to decide between them is the key that actually validates the `CFG` magic and CRC.
 
-real one from CFG: seed xor 0xa5 give 0xV01D.ddns.net:5552, key = sha256(host:port)\[:16\], KCRC 8e756aaf check. rc4 then xor with same key, this one pass the V01D magic and the crc on the tail. type 4 of that blob.
+`solve.py` prints `part 3`.
 
-```
-seed      0xV01D.ddns.net:5552
-KCRC      8e756aaf match
-part 3  0xV01D{Global\V01D-7F3A2C}
-```
+`0xV01D{Global\V01D-7F3A2C}`
 
 ## Screenshots
 

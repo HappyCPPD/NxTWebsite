@@ -71,25 +71,85 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:6">
+          <li><a class="stop" href="#stage-01-contact-sheet" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Stage 01 - contact sheet</span></a></li>
+          <li><a class="stop" href="#stage-02-torn-save-file" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Stage 02 - torn save file</span></a></li>
+          <li><a class="stop" href="#stage-03-midnight-service" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Stage 03 - midnight service</span></a></li>
+          <li><a class="stop" href="#stage-04-seven-inspectors" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">4</text></svg><span class="lbl">Stage 04 - seven inspectors</span></a></li>
+          <li><a class="stop" href="#stage-05-the-punch-that-was-never-made" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">5</text></svg><span class="lbl">Stage 05 - the punch that was never made</span></a></li>
+          <li><a class="stop" href="#screenshots" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">6</text></svg><span class="lbl">Screenshots</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>5 stages. each stage the output bytes is the input for vault.py to open the next one.</p>
-<p>stage 1 is 48 plate on a 6x8 sheet. pin 45008 is the top left corner. mating edge must sum to 0, zero border only on the street side, no mirror. collector walk it boustrophedon. i brute force the placement and rotation 0..3 clockwise and stop on the first that fit. after that output 2 byte serial + 1 byte rotation per plate in the walk order, 144 bytes. i run it</p>
-<figure class="wu-code wu-code-output" data-lines="4">
+<p>Five sealed stages, each unlocked with a raw binary answer fed to <code>vault.py</code>.</p>
+<h2 id="stage-01-contact-sheet"><a class="wu-anchor" href="#stage-01-contact-sheet" aria-hidden="true">#</a>Stage 01 - contact sheet</h2>
+<p><code>01/negatives.json</code> gives 48 plates (6x8 grid, pin = serial 45008 = NW corner),
+each with four edge values <code>[N,E,S,W]</code> in storage orientation. Rules from
+FIELD.md: zero borders only on the street edge, mating edges sum to zero, no
+mirroring, and the collector walks the installed grid boustrophedon from the
+pin.</p>
+<p>Backtracking over placements (piece + clockwise rotation 0..3, new[i] =
+old[(i-k) mod 4]) produced one solution. Output for each plate in serpentine
+order: 2-byte big-endian serial + 1 byte rotation count (144 bytes). This
+opens <code>02/</code>.</p>
+<h2 id="stage-02-torn-save-file"><a class="wu-anchor" href="#stage-02-torn-save-file" aria-hidden="true">#</a>Stage 02 - torn save file</h2>
+<p><code>02/checkpoint.json</code> holds 48 strips of 13 cells (<button type="button" class="wu-gloss" data-def="The standard Mersenne Twister PRNG: a 624-word state and a fixed output transform, fully predictable once enough output is seen.">MT19937</button> state = 624 words),
+with 217 null cells and 245 XOR receipts <code>[positions, total]</code>.</p>
+<p>Strips are keyed by serial; use the stage-01 rotation: reverse the strip if the
+installed turn count is odd, order strips in the stage-01 collector order, then
+read cell i of every strip for i = 0..12. Gaussian elimination over GF(2) on
+the 217 null positions (32-bit words as the RHS vector) gave rank 217 = unique
+solution; all 245 receipts verify. Output: 624 <button type="button" class="wu-gloss" data-def="A byte order where the least-significant byte is stored first.">little-endian</button> words + the
+16-bit head (592), 2498 bytes. Opens <code>03/</code>.</p>
+<h2 id="stage-03-midnight-service"><a class="wu-anchor" href="#stage-03-midnight-service" aria-hidden="true">#</a>Stage 03 - midnight service</h2>
+<p><code>03/engine.json</code>: 89 stations (test vector: first record
+<code>3f010a15021496889cc31ff6f9</code>).</p>
+<p>Restore <code>random.Random().setstate((3, tuple(words) + (head,), None))</code>, then for
+each station u ascending build the ascending bag of all 89 stations except u
+and draw 6 slots with a single continuous simulator:</p>
+<ol>
+<li>element = bag.pop(D(len(bag)))</li>
+<li>duration = 1 + D(9)</li>
+<li>gate = B(12) until nonzero</li>
+<li>tone = D(4)</li>
+<li>ticket = B(64)</li>
+</ol>
+<p><code>D(n)</code> = rejection-sample <code>B(n.bit_length())</code> until &lt; n. First record matched
+the engine card exactly (<code>3f 01 0a15 02 1496889cc31ff6f9</code>). Output: 534 records
+packed <code>&gt;BBHBQ</code> (6942 bytes). Opens <code>04/</code>.</p>
+<h2 id="stage-04-seven-inspectors"><a class="wu-anchor" href="#stage-04-seven-inspectors" aria-hidden="true">#</a>Stage 04 - seven inspectors</h2>
+<p><code>04/warrant.json</code>: depot 0, exit 88, 7 inspectors (station, ink). Records from
+stage 03 are 6 departure edges per station. At minute t slot a is boardable if
+bit (t mod 12) of its mask is set; action 6 waits one minute. Stamps persist and
+are applied on train arrival when (tone + arrival minute) mod 4 == ink.</p>
+<p>Dijkstra over (station, stamp mask, t mod 12) with key (absolute minute, action
+count, action-string bytes) found the optimum: exit at minute 85 in 35 actions:</p>
+<figure class="wu-code wu-code-output" data-lines="2">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">True 1
-45008/2  5990/3 24155/1 59920/0 37396/0 60213/1 34194/2 32586/0
-43930/3 21028/3 18590/0 15435/2 53253/3 24904/1 23780/0 17997/3
-len 144 afd0021766035e5b fa9d019f8f00</code></pre>
+      <pre id="code-1"><code class="language-text">00 06 02 06 06 01 02 06 02 01 06 03 04 05 06 02 00 06 06 03 00 06 05 01 06
+06 02 06 04 00 01 00 02 06 05</code></pre>
       
-    </figure><p>stage 2 is where i lose lot of time. 48 strip of 13, 217 cell is null, 245 xor receipt. first i read along the strip, no receipt match at all, i think my gf(2) is wrong. no. the strip must be reverse if the rotation from stage 1 is odd, and then read cell i down all 48 strips instead of along. after that gaussian give rank 217 unique, all 245 receipt pass. out 624 word + 592 head, 2498 bytes.</p>
-<p>stage 3. setstate((3, tuple(w)+(592,), None)). the 592 must be inside the tuple, outside setstate just give ValueError. record 3f010a15021496889cc31ff6f9 match after that. then 89 station, bag of 89 minus u, 6 slot each.<br>stage 4 dijkstra 85 min 35 action. stage 5 sha256 tree 112 hash.</p>
-<p><code>0xV01D{…}</code></p>
+    </figure><p>Opens <code>05/</code>.</p>
+<h2 id="stage-05-the-punch-that-was-never-made"><a class="wu-anchor" href="#stage-05-the-punch-that-was-never-made" aria-hidden="true">#</a>Stage 05 - the punch that was never made</h2>
+<p><code>05/punch.bin</code> (16 bytes) is the commitment salt. For each of the 35 trip
+actions build 7 leaves (all slots, closed gates included); the wait leaf is
+(current station, 1, 4095, 4, 0). Raw = <code>&gt;HI</code> action number + minute, then
+1-byte station, slot, destination, duration, <code>&gt;H</code> mask, 1-byte tone, <code>&gt;Q</code>
+ticket (21 bytes). Leaf = SHA256(00 || punch || raw); internal node =
+SHA256(01 || left || right); split a range of n &gt; 1 after the largest power of
+two strictly below n.</p>
+<p>Revealed leaves: the taken slot, plus (taken + 3) mod 7 whenever waiting or
+acting from an inspector station (regardless of stamp) - 55 leaves out of 245.
+Walking the tree and emitting the hash of every maximal subtree with no
+revealed leaf, left to right, gives 112 hashes (3584 bytes). That opens
+<code>finish/flag.txt</code>.</p>
 <h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-passenger-625-1.webp" alt="Passenger 625, handout" width="1600" height="948" loading="lazy"></p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-passenger-625-2.webp" alt="Passenger 625, field" width="1600" height="948" loading="lazy"></p>
@@ -139,6 +199,11 @@ len 144 afd0021766035e5b fa9d019f8f00</code></pre>
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#stage-01-contact-sheet">Stage 01 - contact sheet</a></li>
+            <li><a href="#stage-02-torn-save-file">Stage 02 - torn save file</a></li>
+            <li><a href="#stage-03-midnight-service">Stage 03 - midnight service</a></li>
+            <li><a href="#stage-04-seven-inspectors">Stage 04 - seven inspectors</a></li>
+            <li><a href="#stage-05-the-punch-that-was-never-made">Stage 05 - the punch that was never made</a></li>
             <li><a href="#screenshots">Screenshots</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>

@@ -74,22 +74,54 @@
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#what-the-binary-prints" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">What the binary prints</span></a></li>
+          <li><a class="stop" href="#inside-the-checker" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">Inside the checker</span></a></li>
+          <li><a class="stop" href="#finding-the-route" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Finding the route</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>meter, stripped. F/L/R x26, L/R turn 90 then move, 16x16</p>
-<p>ghidra all undefined* on the loop, objdump was easyer. 256 dword table at 0x1022a4, idx from prev/30, x, y, turn, heading. end compare: x=9 y=10 heading 1, 0x11ed4, 0x8f0, 0x64e6, those is the 3 meter numbers</p>
-<p>FFFF -&gt; DISPUTE DENIED</p>
-<p>dfs python dead, c with dead state hash dead, forward dp 4.8m states layer 15. split 13: 719727 fwd, 677832 back (idx depend on prev idle so all predecessor in the 188 window) -&gt; 1</p>
-<p>rfflflrrffffrrlflflflrffff</p>
-<p><code>0xV01D{…}</code></p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+<p>The story is a taxi ride from Sweileh to Abdoun. The meter claims 73,428 JOD, the driver offers to knock off the 28, and the task is to reconstruct the 26-move route and replay it. The handout is <code>meter</code>, a stripped 64-bit ELF, plus a README that says the input is one uppercase string with no spaces, <code>F</code> keeps the heading, <code>L</code> and <code>R</code> turn 90 degrees before moving, and each move advances one block.</p>
+<h2 id="what-the-binary-prints"><a class="wu-anchor" href="#what-the-binary-prints" aria-hidden="true">#</a>What the binary prints</h2>
+<p><code>file</code> says stripped PIE. Strings carries the whole receipt, including the line the program prints on success:</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-tale3-yal3arees-1.webp" alt="Tale3 Yal3arees, recon" width="1600" height="948" loading="lazy"></p>
+<p>That gives me the shape of the target: <code>FARE CORRECTED: 3.50 JOD</code> then <code>0xV01D{%s}</code>. The <code>%s</code> is the route string itself, so the flag is the 26 characters I feed in. The three numbers on the fake receipt (2,288 s idle, 25,830 wheel pulses, 73,428 JOD total) look like they are the values the checker wants the replayed ride to reproduce.</p>
+<h2 id="inside-the-checker"><a class="wu-anchor" href="#inside-the-checker" aria-hidden="true">#</a>Inside the checker</h2>
+<p>Ghidra opens it without symbols. <code>main</code> is <code>FUN_00101080</code> and it is one loop with three branches, one per move letter:</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-tale3-yal3arees-2.webp" alt="Tale3 Yal3arees, ghidra loop" width="1590" height="1170" loading="lazy"></p>
+<p>The decompiler types are all <code>undefined*</code> because the binary is stripped, so the arithmetic is easier to follow in <code>objdump</code>. Reading it line by line:</p>
+<ul>
+<li>Two small tables at <code>0x102280</code> and <code>0x102270</code> are the heading deltas. Indexed by a heading of 0..3 they walk the grid, and the turn letters only change the heading before the move. <code>R</code> adds 1 to the heading, <code>L</code> adds 3, <code>F</code> leaves it, all mod 4.</li>
+<li>After each move the position is bounds checked against <code>0x0f</code> on both axes, so the ride happens on a 16x16 block grid.</li>
+<li>A 256-entry dword table sits at <code>0x1022a4</code>. The index mixes the new position, the step number, the heading and a value derived from the previous table word:</li>
+</ul>
+<figure class="wu-code wu-code-output" data-lines="3">
+      <figcaption>
+        
+        <span class="wu-code-lang">output</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-text">mod = ((prev / 30) + x + 2*turn + 3*y) % 7      # turn: F=1, R=2, L=0
+idx = (y*16 + x + 0x11*i + 43*heading + 29*mod) &amp; 0xff
+w   = table[idx]</code></pre>
+      
+    </figure><p>Each step then updates three accumulators from that word <code>w</code>: the fare adds <code>w &amp; 0x1fff</code> (plus another <code>(w &amp; 0x1fff) / 5</code> once the fare is already over <code>0x8c9f</code>), the idle counter adds <code>((w &gt;&gt; 13) &amp; 0xff) + B[mod]</code> with <code>B = [22,8,0,0,4,15,39]</code>, and the pulse counter adds <code>w &gt;&gt; 21</code>.</p>
+<p>At the end of the loop the accepts are six comparisons and then the print:</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-tale3-yal3arees-3.webp" alt="Tale3 Yal3arees, ghidra checks" width="1590" height="1170" loading="lazy"></p>
+<p><code>objdump</code> shows the constants plainly:</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-tale3-yal3arees-4.webp" alt="Tale3 Yal3arees, objdump targets" width="1600" height="948" loading="lazy"></p>
+<p>So the route is valid when position is <code>(9, 10)</code>, the heading is back to 1, fare is <code>0x11ed4</code> = 73,428, idle is <code>0x8f0</code> = 2,288 and pulses is <code>0x64e6</code> = 25,830. That is exactly the three numbers printed on the meter at startup.</p>
+<h2 id="finding-the-route"><a class="wu-anchor" href="#finding-the-route" aria-hidden="true">#</a>Finding the route</h2>
+<p>Trying a guess like <code>FFFF</code> first just prints <code>DISPUTE DENIED</code>. Three choices per step over 26 steps is 2.5e12 strings, so the sums have to do the pruning.</p>
+<p>My first attempt was a plain depth first search over the loop with the position bound, the Manhattan distance to <code>(9,10)</code> and the accumulator limits as cutoffs. In Python it was far too slow, and a C version with a dead-state hash also ran out of time, because the middle of the ride has no constraint on it yet. Next I tried a layer by layer forward DP. That was honest about the problem size: the frontier grew about 2.7x per step and reached 4.8 million distinct states by layer 15, heading for hundreds of millions by layer 26.</p>
+<p>The way through is to split at step 13. The forward half is easy, 719,727 states. Backwards is less obvious because the index depends on the previous idle counter, so a backward step has to try every predecessor <code>prev</code> in the 188 wide window of possible increments and keep the one where the table word reproduces the difference. That still branches about 3 ways per state and lands on 677,832 states for the last 13 moves. Intersecting the two frontiers gives exactly one route.</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-tale3-yal3arees-5.webp" alt="Tale3 Yal3arees, solver" width="1600" height="948" loading="lazy"></p>
+<p><code>RFFLFLRRFFFFRRLFLFLFLRFFFF</code>. Feeding it back into the binary:</p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-tale3-yal3arees-6.webp" alt="Tale3 Yal3arees, meter flag" width="1600" height="948" loading="lazy"></p>
+<p>The receipt line flips to <code>FARE CORRECTED: 3.50 JOD</code> and the program prints the flag.</p>
 
       </div>
 
@@ -134,7 +166,9 @@
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#what-the-binary-prints">What the binary prints</a></li>
+            <li><a href="#inside-the-checker">Inside the checker</a></li>
+            <li><a href="#finding-the-route">Finding the route</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>

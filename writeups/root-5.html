@@ -72,29 +72,36 @@
       
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>ok this one is just a question, no binary to pwn. hex offset in the IRP where the pointer of the dual purpose buffer is read, open-process handler (ioctl 0x222000, i had it already).</p>
-<p>i was look at the IRP layout first and count wrong, there is Flags at 0x10 so i try 0x10, no. then disasm in objdump, only one load from rdx:</p>
+<p>Static-flag question over one shipped Windows kernel rootkit, kernelRootkit.sys
+(PE32+ native x64, 8952 bytes, PDB C:\Users\ahmed\source\repos\kernelRootkit).
+All of Root 1-8 ask about this same driver. The artifact URL in the challenge is a
+file.kiwi link that is now blocked (410), but the file itself was already on disk.</p>
+<p>The driver creates \Device\rootkit + ??\rootkit and installs one
+IRP_MJ_DEVICE_CONTROL handler (DRIVER_OBJECT+0xe0) that switches on four IOCTLs:
+0x222000 (open process), 0x222004 (terminate via protected handle), 0x22200b
+(self-protect), 0x22200f (steal System token). I loaded it in radare2/Ghidra and
+read the dispatch.</p>
+<p>In the open-process handler, at what hex IRP offset is the dual-purpose (input PID / output handle) buffer pointer read?</p>
+<p>IOCTL 0x222000 reads the pointer at IRP+0x18 (AssociatedIrp.SystemBuffer, METHOD_BUFFERED). The input PID is read from [buffer]; the same buffer pointer is passed as ZwOpenProcess&#39;s PHANDLE output, so input PID and output handle share one buffer. The pointer is read at IRP+0x18.</p>
+<h2 id="answer"><a class="wu-anchor" href="#answer" aria-hidden="true">#</a>Answer</h2>
 <figure class="wu-code wu-code-output" data-lines="1">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">  1400011ed: 48 8b 4a 18          mov    0x18(%rdx),%rcx</code></pre>
+      <pre id="code-1"><code class="language-text">0xV01D{…}</code></pre>
       
-    </figure><p>r2 print the same like mov rcx, qword [rdx+0x18], that where i copy the line from. rdx is the IRP so 0x18.</p>
-<p>and i check what is at 0x18, AssociatedIrp.SystemBuffer yes, method buffered (low 2 bits of 0x222000 are 0). so the input PID is read from the buffer, ZwOpenProcess write the handle back to the same address after, one buffer both. so just the offset.</p>
-<figure class="wu-code wu-code-output" data-lines="2">
+    </figure><p>Pulled straight from the shipped file, no disassembler needed:</p>
+<figure class="wu-code wu-code-output" data-lines="1">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
         <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-2"><code class="language-text">python3 bin/solve.py bin/rootkit.sys
-Root 5  0xV01D{…}</code></pre>
+      <pre id="code-2"><code class="language-text">python3 -I bin/solve.py bin/rootkit.sys</code></pre>
       
-    </figure><p>card static, no suffix here</p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
+    </figure><h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-root-5-1.webp" alt="root - 5, question" width="1600" height="948" loading="lazy"></p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-root-5-2.webp" alt="root - 5, disasm" width="1600" height="948" loading="lazy"></p>
 <p><img src="../images/writeups/0xv01d-final-exploit-2026-root-5-3.webp" alt="root - 5, solve" width="1600" height="948" loading="lazy"></p>
@@ -142,6 +149,7 @@ Root 5  0xV01D{…}</code></pre>
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
+            <li><a href="#answer">Answer</a></li>
             <li><a href="#screenshots">Screenshots</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>

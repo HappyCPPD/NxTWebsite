@@ -6,24 +6,51 @@
 
 ---
 
-same same as II, one lyric only:
+Same idea as Part II: one lyric, "Mi son svegliato e non c'eri", and the format `0xV01D{song_name}`. No handout.
 
-Mi son svegliato e non c'eri
-
-italian this time so of the 3 from part I it have to be baby gang (part II was elgrandetoto already).
-
-paste the line in genius search. top result Seranata Gangster, Baby Gang + Rocco Hunt. i open the genius page and ctrl-f:
-
-Mi son svegliato e non c'eri, ma
-
-second verse. ok that never end good, my line stop at "c'eri" and this have ", ma" after. fine it is still the same words.
-
-but i was close to send a Fares song first, it have almost the same words, the diffrence is his version run on to "non c'eri piu". so no. i dont remember how i spotted it, one of the two search tabs.
-
-flag take it, serenata\_gangster lowercased and with the space as \_
-
-`0xV01D{serenata_gangster}`
-
-## Screenshots
+Part I gave three favorite artists, Samara, ElGrandeToto and Baby Gang, and Part II was an ElGrandeToto song. This line is Italian, and Baby Gang is the one of the three who raps in Italian. Searching the line on Genius puts his Serenata Gangster, with Rocco Hunt, at the top.
 
 ![0x4sh - Part III, genius serenata gangster](../images/writeups/0xv01d-final-exploit-2026-0x4sh-part-3-1.webp "780x968")
+*"Mi son svegliato e non c'eri, ma" in Baby Gang's second verse.*
+
+A song by Fares has almost the same words, but there the line runs on to "non c'eri più". The Baby Gang one was accepted.
+
+The script does the lookup through Genius' lyric search:
+
+```python
+#!/usr/bin/env python3
+"""0x4sh - Part III: look the lyric up on Genius and print the song name."""
+import json
+import unicodedata
+import urllib.parse
+import urllib.request
+
+LYRIC = "Mi son svegliato e non c'eri"
+UA = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/143.0.0.0 Safari/537.36")
+
+url = "https://genius.com/api/search/lyric?q=" + urllib.parse.quote(LYRIC)
+req = urllib.request.Request(url, headers={"User-Agent": UA})
+hits = json.load(urllib.request.urlopen(req, timeout=20))["response"]["sections"][0]["hits"]
+for h in hits:
+    if any(LYRIC.lower() in x["value"].lower() for x in h["highlights"]):
+        song = h["result"]
+        break
+else:
+    raise SystemExit("no song contains that line")
+print(song["primary_artist"]["name"], "-", song["title"])
+print(song["url"])
+name = unicodedata.normalize("NFKD", song["title"]).encode("ascii", "ignore").decode()
+print("0xV01D{" + name.lower().replace(" ", "_") + "}")
+```
+
+```
+$ python3 solve.py
+Baby Gang - Serenata Gangster
+https://genius.com/Baby-gang-serenata-gangster-lyrics
+0xV01D{serenata_gangster}
+```
+
+```
+0xV01D{serenata_gangster}
+```

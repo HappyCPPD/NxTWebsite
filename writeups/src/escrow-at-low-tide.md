@@ -6,11 +6,28 @@
 
 ---
 
-custodians.json: 9 shares of (x, 32 values), 5 marked current and 4 retired, README say only the current count. 5 point per position so degree 4, lagrange at 0 mod 257, 32 position in column order -&gt; the AES-256-GCM key.
+The harbor controller's maintenance kit was split across nine safes and the challenge gives us the custodian's kit: nine shares with an x value and 32 field elements each, plus a status field. Five of them are marked `current`, four are retired. README is explicit that only the five current shares count.
 
-the envelopes part is the annoying one. hex nonce, payload with the 16 byte tag at the end, AAD is the envelope id in utf8. 85 decrypt, 84 inventory, 1 crate-manifest. sort the crate ids, colon join, sha256, first 32 hex.
+## Recovering the key
+
+The share format suggested Shamir over a small field, and the modulus is another hint: it says modulo 257, which fits a byte per value plus one. Points are `(x, values[position])` and there are five of them, so a degree-4 polynomial per position. For every one of the 32 positions I interpolate at x = 0 with plain Lagrange:
+
+```
+num = prod(-xj), den = prod(xi - xj)
+share = yi * num * den^-1  (mod 257)
+```
+
+The 32 results, taken in column order, are the AES-256-GCM key. The README says "in column order" and that is just the natural order here: take the position index as the outer loop, one byte per position.
+
+## Reading the envelopes
+
+Envelopes are read in log order, each with a hex nonce and a payload with the 16-byte tag glued on the end. The AAD is the envelope ID as UTF-8 bytes, which is a bit unusual (the field is usually packed binary) but the README is direct about it. Decrypting with the recovered key, 85 records authenticate and the rest throw. 84 of those are `inventory` snapshots; exactly one is `kind: crate-manifest`, and its `crates` array is the authorized manifest.
+
+The answer is the crate IDs sorted lexicographically and joined with colons. That gives 12 crates, and SHA-256 of the joined string, first 32 hex, is the flag:
 
 `0xV01D{fa1191130c44cb1d01b27298b2b0555d}`
+
+`solve.py` does the whole thing and writes `flag.txt`.
 
 ## Screenshots
 

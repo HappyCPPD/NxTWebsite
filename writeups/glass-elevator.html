@@ -90,27 +90,218 @@ format is <code>0xV01D{...}</code>.</p>
 
       <div class="locked" id="wuLock" hidden><span>The walkthrough is hidden in challenge mode.</span><button class="btn btn-ghost btn-sm" type="button">Show the walkthrough</button></div>
 
-      
+      <section id="path" data-spoil="solution">
+        <div class="path-h"><h2 class="sech">Attack path</h2><p class="muted small">Follow the route from first look to the flag. Select a stop to jump to that section.</p></div>
+        <ol class="route route-h" style="--n:3">
+          <li><a class="stop" href="#rebuilding-the-torus" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">1</text></svg><span class="lbl">Rebuilding the torus</span></a></li>
+          <li><a class="stop" href="#the-wrong-invariant" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">2</text></svg><span class="lbl">The wrong invariant</span></a></li>
+          <li><a class="stop" href="#winding-numbers" data-state="next"><svg class="hx" viewBox="0 0 58 58" aria-hidden="true"><polygon class="bg" points="29,3 52,16 52,42 29,55 6,42 6,16"/><polygon class="lo" points="29,3 6,16 6,42 29,55"/><polygon class="hi" points="29,3 52,16 52,42 29,55"/><polygon class="edge" points="29,3 52,16 52,42 29,55 6,42 6,16"/><text x="29" y="36" text-anchor="middle">3</text></svg><span class="lbl">Winding numbers</span></a></li>
+        </ol>
+      </section>
 
       <div class="prose" id="wuBody" data-spoil="solution">
-<p>B_graph = 81 room degree 4. so 9x9 torus but names changed. A_rides = 24 word over F B L R, each ride also face other way / start other place. legend 22 cycle with letter.</p>
-<p>i spend 40 min matching ride string to legend cycle string. rebuild torus first: R00 at (0,0), BFS out, edge = 1 unit step. compare each ride with each legend walk... 0. then ok maybe start offset, rotate the ride all 169 shift... still 0. i close laptop.</p>
-<p>next day read plaque again (should do this earlier): notebook turn changes arrows, room rename changes address, but the building remember the journey. so not the walk. windign. sum the unit step -&gt; (sx,sy), divide 9. pair change under rotate/mirror, try the 8 until equal a label windign. got letter.</p>
-<figure class="wu-code wu-code-output" data-lines="3">
+<p>The handout describes a 9x9 building where corridors wrap around the outer walls, so the plan is a torus. The ride log lists 24 closed rides as words over F, B, L, R, each recorded from an unknown facing and an unknown starting point on the loop. The archive room has an adjacency list for the same 81 rooms under the clerk&#39;s names, plus 22 marked cycles labelled with single characters. The plaque says the journey itself survives both the notebook being turned and the rooms being renamed.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-glass-elevator-1.webp" alt="Glass Elevator, handout" width="1600" height="948" loading="lazy"></p>
+<h2 id="rebuilding-the-torus"><a class="wu-anchor" href="#rebuilding-the-torus" aria-hidden="true">#</a>Rebuilding the torus</h2>
+<p><code>B_graph.txt</code> is 4-regular on 81 rooms. I put R00 at (0,0) and grew the layout outward, only allowing a neighbour to land on one of the four unit offsets of a 9x9 torus. The search places all 81 rooms without trouble, and every edge comes out as a unit step. The coordinates are only fixed up to translation and the eight symmetries of the square, because an adjacency list does not name directions.</p>
+<h2 id="the-wrong-invariant"><a class="wu-anchor" href="#the-wrong-invariant" aria-hidden="true">#</a>The wrong invariant</h2>
+<p>My first idea was that a ride and a marked cycle are the same walk. I turned each legend cycle into its sequence of unit steps, did the same for the rides, and looked for a match after rotating the letters and shifting the loop. Nothing matched: 0 out of 24. <code>try_match.py</code> is that attempt and prints the zeros.</p>
+<p><img src="../images/writeups/0xv01d-final-exploit-2026-glass-elevator-2.webp" alt="Glass Elevator, dead end" width="1600" height="948" loading="lazy"></p>
+<p>The plaque says as much: the record is not the route. Rotating the notebook rotates the arrows and renaming rooms moves the addresses, so the exact sequence is the wrong thing to compare. What a closed walk on a torus does remember is its winding numbers. Sum the unit steps and divide by 9 to get how many times the ride wound around each of the two torus directions. Translating the loop or picking a different starting point changes nothing, and turning the notebook rotates the pair.</p>
+<h2 id="winding-numbers"><a class="wu-anchor" href="#winding-numbers" aria-hidden="true">#</a>Winding numbers</h2>
+<p>For a legend cycle the room list already gives the steps once the torus is rebuilt. For a ride word, F, B, L and R are the four moves in the writer&#39;s frame, with forward opposite back and left opposite right; the unknown facing is just a rotation. Every one of the 24 rides closes on the nose (net displacement 0 mod 9), which is a good sign that this reading of the moves is right. Its winding vector is the total displacement divided by 9.</p>
+<p>The embedding of the graph has an arbitrary handedness, so each ride&#39;s vector is compared against the eight rotations and reflections of it. Every ride hits exactly one of the 22 legend winding vectors. The three repeated labels (V, j, p) sit on cycles whose vectors are related by the same symmetries, so the duplicates agree. Reading the matched characters in ride order gives the message.</p>
+<figure class="wu-code is-collapsible" data-lines="147">
+      <figcaption>
+        
+        <span class="wu-code-lang">python</span>
+        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+      </figcaption>
+      <pre id="code-1"><code class="language-python"><span class="wu-line" data-line="1"><span class="wu-ln">1</span><span class="wu-lc"><span class="hljs-comment">#!/usr/bin/env python3</span></span></span>
+<span class="wu-line" data-line="2"><span class="wu-ln">2</span><span class="wu-lc"><span class="hljs-string">&quot;&quot;&quot;Glass Elevator: rebuild the 9x9 torus, then match each ride to a marked</span></span></span>
+<span class="wu-line" data-line="3"><span class="wu-ln">3</span><span class="wu-lc"><span class="hljs-string">cycle by its winding numbers (the homotopy class of the closed walk).&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="4"><span class="wu-ln">4</span><span class="wu-lc"><span class="hljs-keyword">import</span> re</span></span>
+<span class="wu-line" data-line="5"><span class="wu-ln">5</span><span class="wu-lc"><span class="hljs-keyword">from</span> pathlib <span class="hljs-keyword">import</span> Path</span></span>
+<span class="wu-line" data-line="6"><span class="wu-ln">6</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="7"><span class="wu-ln">7</span><span class="wu-lc">HERE = Path(__file__).resolve().parent</span></span>
+<span class="wu-line" data-line="8"><span class="wu-ln">8</span><span class="wu-lc">DIRS = [(<span class="hljs-number">1</span>, <span class="hljs-number">0</span>), (-<span class="hljs-number">1</span>, <span class="hljs-number">0</span>), (<span class="hljs-number">0</span>, <span class="hljs-number">1</span>), (<span class="hljs-number">0</span>, -<span class="hljs-number">1</span>)]</span></span>
+<span class="wu-line" data-line="9"><span class="wu-ln">9</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="10"><span class="wu-ln">10</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">parse_graph</span>(<span class="hljs-params">path</span>):</span></span>
+<span class="wu-line" data-line="11"><span class="wu-ln">11</span><span class="wu-lc">    g = {}</span></span>
+<span class="wu-line" data-line="12"><span class="wu-ln">12</span><span class="wu-lc">    <span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> path.read_text().splitlines():</span></span>
+<span class="wu-line" data-line="13"><span class="wu-ln">13</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> line.strip():</span></span>
+<span class="wu-line" data-line="14"><span class="wu-ln">14</span><span class="wu-lc">            <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="15"><span class="wu-ln">15</span><span class="wu-lc">        name, rest = line.split(<span class="hljs-string">&quot;:&quot;</span>, <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="16"><span class="wu-ln">16</span><span class="wu-lc">        g[name.strip()] = rest.split()</span></span>
+<span class="wu-line" data-line="17"><span class="wu-ln">17</span><span class="wu-lc">    <span class="hljs-keyword">return</span> g</span></span>
+<span class="wu-line" data-line="18"><span class="wu-ln">18</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="19"><span class="wu-ln">19</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">embed</span>(<span class="hljs-params">g</span>):</span></span>
+<span class="wu-line" data-line="20"><span class="wu-ln">20</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;Find coordinates on Z9 x Z9 so every edge is a unit torus step.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="21"><span class="wu-ln">21</span><span class="wu-lc">    coords = {<span class="hljs-string">&quot;R00&quot;</span>: (<span class="hljs-number">0</span>, <span class="hljs-number">0</span>)}</span></span>
+<span class="wu-line" data-line="22"><span class="wu-ln">22</span><span class="wu-lc">    used = {(<span class="hljs-number">0</span>, <span class="hljs-number">0</span>): <span class="hljs-string">&quot;R00&quot;</span>}</span></span>
+<span class="wu-line" data-line="23"><span class="wu-ln">23</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="24"><span class="wu-ln">24</span><span class="wu-lc">    <span class="hljs-keyword">def</span> <span class="hljs-title function_">place</span>():</span></span>
+<span class="wu-line" data-line="25"><span class="wu-ln">25</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-built_in">len</span>(coords) == <span class="hljs-number">81</span>:</span></span>
+<span class="wu-line" data-line="26"><span class="wu-ln">26</span><span class="wu-lc">            <span class="hljs-keyword">return</span> <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="27"><span class="wu-ln">27</span><span class="wu-lc">        <span class="hljs-comment"># pick the assigned room with the fewest unplaced neighbours</span></span></span>
+<span class="wu-line" data-line="28"><span class="wu-ln">28</span><span class="wu-lc">        best = <span class="hljs-literal">None</span></span></span>
+<span class="wu-line" data-line="29"><span class="wu-ln">29</span><span class="wu-lc">        <span class="hljs-keyword">for</span> v, c <span class="hljs-keyword">in</span> coords.items():</span></span>
+<span class="wu-line" data-line="30"><span class="wu-ln">30</span><span class="wu-lc">            todo = [u <span class="hljs-keyword">for</span> u <span class="hljs-keyword">in</span> g[v] <span class="hljs-keyword">if</span> u <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> coords]</span></span>
+<span class="wu-line" data-line="31"><span class="wu-ln">31</span><span class="wu-lc">            <span class="hljs-keyword">if</span> todo <span class="hljs-keyword">and</span> (best <span class="hljs-keyword">is</span> <span class="hljs-literal">None</span> <span class="hljs-keyword">or</span> <span class="hljs-built_in">len</span>(todo) &lt; <span class="hljs-built_in">len</span>(best[<span class="hljs-number">2</span>])):</span></span>
+<span class="wu-line" data-line="32"><span class="wu-ln">32</span><span class="wu-lc">                best = (v, c, todo)</span></span>
+<span class="wu-line" data-line="33"><span class="wu-ln">33</span><span class="wu-lc">        <span class="hljs-keyword">if</span> best <span class="hljs-keyword">is</span> <span class="hljs-literal">None</span>:</span></span>
+<span class="wu-line" data-line="34"><span class="wu-ln">34</span><span class="wu-lc">            <span class="hljs-keyword">return</span> <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="35"><span class="wu-ln">35</span><span class="wu-lc">        v, c, todo = best</span></span>
+<span class="wu-line" data-line="36"><span class="wu-ln">36</span><span class="wu-lc">        <span class="hljs-keyword">for</span> u <span class="hljs-keyword">in</span> todo:</span></span>
+<span class="wu-line" data-line="37"><span class="wu-ln">37</span><span class="wu-lc">            <span class="hljs-keyword">for</span> dx, dy <span class="hljs-keyword">in</span> DIRS:</span></span>
+<span class="wu-line" data-line="38"><span class="wu-ln">38</span><span class="wu-lc">                nc = ((c[<span class="hljs-number">0</span>] + dx) % <span class="hljs-number">9</span>, (c[<span class="hljs-number">1</span>] + dy) % <span class="hljs-number">9</span>)</span></span>
+<span class="wu-line" data-line="39"><span class="wu-ln">39</span><span class="wu-lc">                <span class="hljs-keyword">if</span> nc <span class="hljs-keyword">in</span> used:</span></span>
+<span class="wu-line" data-line="40"><span class="wu-ln">40</span><span class="wu-lc">                    <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="41"><span class="wu-ln">41</span><span class="wu-lc">                ok = <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="42"><span class="wu-ln">42</span><span class="wu-lc">                <span class="hljs-keyword">for</span> w <span class="hljs-keyword">in</span> g[u]:</span></span>
+<span class="wu-line" data-line="43"><span class="wu-ln">43</span><span class="wu-lc">                    <span class="hljs-keyword">if</span> w <span class="hljs-keyword">in</span> coords:</span></span>
+<span class="wu-line" data-line="44"><span class="wu-ln">44</span><span class="wu-lc">                        d = ((coords[w][<span class="hljs-number">0</span>] - nc[<span class="hljs-number">0</span>]) % <span class="hljs-number">9</span>, (coords[w][<span class="hljs-number">1</span>] - nc[<span class="hljs-number">1</span>]) % <span class="hljs-number">9</span>)</span></span>
+<span class="wu-line" data-line="45"><span class="wu-ln">45</span><span class="wu-lc">                        <span class="hljs-keyword">if</span> d <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> [(a % <span class="hljs-number">9</span>, b % <span class="hljs-number">9</span>) <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> DIRS]:</span></span>
+<span class="wu-line" data-line="46"><span class="wu-ln">46</span><span class="wu-lc">                            ok = <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="47"><span class="wu-ln">47</span><span class="wu-lc">                            <span class="hljs-keyword">break</span></span></span>
+<span class="wu-line" data-line="48"><span class="wu-ln">48</span><span class="wu-lc">                <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> ok:</span></span>
+<span class="wu-line" data-line="49"><span class="wu-ln">49</span><span class="wu-lc">                    <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="50"><span class="wu-ln">50</span><span class="wu-lc">                coords[u] = nc</span></span>
+<span class="wu-line" data-line="51"><span class="wu-ln">51</span><span class="wu-lc">                used[nc] = u</span></span>
+<span class="wu-line" data-line="52"><span class="wu-ln">52</span><span class="wu-lc">                <span class="hljs-keyword">if</span> place():</span></span>
+<span class="wu-line" data-line="53"><span class="wu-ln">53</span><span class="wu-lc">                    <span class="hljs-keyword">return</span> <span class="hljs-literal">True</span></span></span>
+<span class="wu-line" data-line="54"><span class="wu-ln">54</span><span class="wu-lc">                <span class="hljs-keyword">del</span> coords[u]</span></span>
+<span class="wu-line" data-line="55"><span class="wu-ln">55</span><span class="wu-lc">                <span class="hljs-keyword">del</span> used[nc]</span></span>
+<span class="wu-line" data-line="56"><span class="wu-ln">56</span><span class="wu-lc">        <span class="hljs-keyword">return</span> <span class="hljs-literal">False</span></span></span>
+<span class="wu-line" data-line="57"><span class="wu-ln">57</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="58"><span class="wu-ln">58</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> place(), <span class="hljs-string">&quot;failed to embed the graph on the torus&quot;</span></span></span>
+<span class="wu-line" data-line="59"><span class="wu-ln">59</span><span class="wu-lc">    <span class="hljs-keyword">return</span> coords</span></span>
+<span class="wu-line" data-line="60"><span class="wu-ln">60</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="61"><span class="wu-ln">61</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">step</span>(<span class="hljs-params">a, b</span>):</span></span>
+<span class="wu-line" data-line="62"><span class="wu-ln">62</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;Unit torus displacement from room a&#x27;s coord to room b&#x27;s coord.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="63"><span class="wu-ln">63</span><span class="wu-lc">    dx = (b[<span class="hljs-number">0</span>] - a[<span class="hljs-number">0</span>]) % <span class="hljs-number">9</span></span></span>
+<span class="wu-line" data-line="64"><span class="wu-ln">64</span><span class="wu-lc">    dy = (b[<span class="hljs-number">1</span>] - a[<span class="hljs-number">1</span>]) % <span class="hljs-number">9</span></span></span>
+<span class="wu-line" data-line="65"><span class="wu-ln">65</span><span class="wu-lc">    dx = dx - <span class="hljs-number">9</span> <span class="hljs-keyword">if</span> dx &gt; <span class="hljs-number">4</span> <span class="hljs-keyword">else</span> dx</span></span>
+<span class="wu-line" data-line="66"><span class="wu-ln">66</span><span class="wu-lc">    dy = dy - <span class="hljs-number">9</span> <span class="hljs-keyword">if</span> dy &gt; <span class="hljs-number">4</span> <span class="hljs-keyword">else</span> dy</span></span>
+<span class="wu-line" data-line="67"><span class="wu-ln">67</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> (dx, dy) <span class="hljs-keyword">in</span> DIRS, (a, b, dx, dy)</span></span>
+<span class="wu-line" data-line="68"><span class="wu-ln">68</span><span class="wu-lc">    <span class="hljs-keyword">return</span> dx, dy</span></span>
+<span class="wu-line" data-line="69"><span class="wu-ln">69</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="70"><span class="wu-ln">70</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">cycle_winding</span>(<span class="hljs-params">coords, rooms</span>):</span></span>
+<span class="wu-line" data-line="71"><span class="wu-ln">71</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;Net wraps around the two torus directions of a closed room sequence.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="72"><span class="wu-ln">72</span><span class="wu-lc">    sx = sy = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="73"><span class="wu-ln">73</span><span class="wu-lc">    <span class="hljs-keyword">for</span> a, b <span class="hljs-keyword">in</span> <span class="hljs-built_in">zip</span>(rooms, rooms[<span class="hljs-number">1</span>:]):</span></span>
+<span class="wu-line" data-line="74"><span class="wu-ln">74</span><span class="wu-lc">        dx, dy = step(coords[a], coords[b])</span></span>
+<span class="wu-line" data-line="75"><span class="wu-ln">75</span><span class="wu-lc">        sx += dx</span></span>
+<span class="wu-line" data-line="76"><span class="wu-ln">76</span><span class="wu-lc">        sy += dy</span></span>
+<span class="wu-line" data-line="77"><span class="wu-ln">77</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> sx % <span class="hljs-number">9</span> == <span class="hljs-number">0</span> <span class="hljs-keyword">and</span> sy % <span class="hljs-number">9</span> == <span class="hljs-number">0</span>, (sx, sy)</span></span>
+<span class="wu-line" data-line="78"><span class="wu-ln">78</span><span class="wu-lc">    <span class="hljs-keyword">return</span> sx // <span class="hljs-number">9</span>, sy // <span class="hljs-number">9</span></span></span>
+<span class="wu-line" data-line="79"><span class="wu-ln">79</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="80"><span class="wu-ln">80</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">d4_orbit</span>(<span class="hljs-params">w</span>):</span></span>
+<span class="wu-line" data-line="81"><span class="wu-ln">81</span><span class="wu-lc">    <span class="hljs-string">&quot;&quot;&quot;Recovered torus axes are only fixed up to the 8 symmetries of the square.&quot;&quot;&quot;</span></span></span>
+<span class="wu-line" data-line="82"><span class="wu-ln">82</span><span class="wu-lc">    x, y = w</span></span>
+<span class="wu-line" data-line="83"><span class="wu-ln">83</span><span class="wu-lc">    orbit = <span class="hljs-built_in">set</span>()</span></span>
+<span class="wu-line" data-line="84"><span class="wu-ln">84</span><span class="wu-lc">    <span class="hljs-keyword">for</span> _ <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">4</span>):</span></span>
+<span class="wu-line" data-line="85"><span class="wu-ln">85</span><span class="wu-lc">        orbit.add((x, y))</span></span>
+<span class="wu-line" data-line="86"><span class="wu-ln">86</span><span class="wu-lc">        orbit.add((-x, y))</span></span>
+<span class="wu-line" data-line="87"><span class="wu-ln">87</span><span class="wu-lc">        x, y = -y, x</span></span>
+<span class="wu-line" data-line="88"><span class="wu-ln">88</span><span class="wu-lc">    <span class="hljs-keyword">return</span> orbit</span></span>
+<span class="wu-line" data-line="89"><span class="wu-ln">89</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="90"><span class="wu-ln">90</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">ride_winding</span>(<span class="hljs-params">word</span>):</span></span>
+<span class="wu-line" data-line="91"><span class="wu-ln">91</span><span class="wu-lc">    <span class="hljs-comment"># F/B/L/R are the four moves in the writer&#x27;s frame: forward is opposite</span></span></span>
+<span class="wu-line" data-line="92"><span class="wu-ln">92</span><span class="wu-lc">    <span class="hljs-comment"># back and left is opposite right. The frame is an unknown rotation.</span></span></span>
+<span class="wu-line" data-line="93"><span class="wu-ln">93</span><span class="wu-lc">    base = {<span class="hljs-string">&quot;F&quot;</span>: (<span class="hljs-number">0</span>, <span class="hljs-number">1</span>), <span class="hljs-string">&quot;B&quot;</span>: (<span class="hljs-number">0</span>, -<span class="hljs-number">1</span>), <span class="hljs-string">&quot;L&quot;</span>: (-<span class="hljs-number">1</span>, <span class="hljs-number">0</span>), <span class="hljs-string">&quot;R&quot;</span>: (<span class="hljs-number">1</span>, <span class="hljs-number">0</span>)}</span></span>
+<span class="wu-line" data-line="94"><span class="wu-ln">94</span><span class="wu-lc">    sx = sy = <span class="hljs-number">0</span></span></span>
+<span class="wu-line" data-line="95"><span class="wu-ln">95</span><span class="wu-lc">    <span class="hljs-keyword">for</span> ch <span class="hljs-keyword">in</span> word:</span></span>
+<span class="wu-line" data-line="96"><span class="wu-ln">96</span><span class="wu-lc">        dx, dy = base[ch]</span></span>
+<span class="wu-line" data-line="97"><span class="wu-ln">97</span><span class="wu-lc">        sx += dx</span></span>
+<span class="wu-line" data-line="98"><span class="wu-ln">98</span><span class="wu-lc">        sy += dy</span></span>
+<span class="wu-line" data-line="99"><span class="wu-ln">99</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> sx % <span class="hljs-number">9</span> == <span class="hljs-number">0</span> <span class="hljs-keyword">and</span> sy % <span class="hljs-number">9</span> == <span class="hljs-number">0</span>, (sx, sy)</span></span>
+<span class="wu-line" data-line="100"><span class="wu-ln">100</span><span class="wu-lc">    <span class="hljs-keyword">return</span> sx // <span class="hljs-number">9</span>, sy // <span class="hljs-number">9</span></span></span>
+<span class="wu-line" data-line="101"><span class="wu-ln">101</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="102"><span class="wu-ln">102</span><span class="wu-lc"><span class="hljs-keyword">def</span> <span class="hljs-title function_">main</span>():</span></span>
+<span class="wu-line" data-line="103"><span class="wu-ln">103</span><span class="wu-lc">    g = parse_graph(HERE / <span class="hljs-string">&quot;panes&quot;</span> / <span class="hljs-string">&quot;B_graph.txt&quot;</span>)</span></span>
+<span class="wu-line" data-line="104"><span class="wu-ln">104</span><span class="wu-lc">    coords = embed(g)</span></span>
+<span class="wu-line" data-line="105"><span class="wu-ln">105</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> <span class="hljs-built_in">all</span>(<span class="hljs-built_in">len</span>(g[v]) == <span class="hljs-number">4</span> <span class="hljs-keyword">for</span> v <span class="hljs-keyword">in</span> g) <span class="hljs-keyword">and</span> <span class="hljs-built_in">len</span>(<span class="hljs-built_in">set</span>(coords.values())) == <span class="hljs-number">81</span></span></span>
+<span class="wu-line" data-line="106"><span class="wu-ln">106</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="107"><span class="wu-ln">107</span><span class="wu-lc">    legend = []</span></span>
+<span class="wu-line" data-line="108"><span class="wu-ln">108</span><span class="wu-lc">    <span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> (HERE / <span class="hljs-string">&quot;panes&quot;</span> / <span class="hljs-string">&quot;B_legend.txt&quot;</span>).read_text().splitlines():</span></span>
+<span class="wu-line" data-line="109"><span class="wu-ln">109</span><span class="wu-lc">        <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> line.strip():</span></span>
+<span class="wu-line" data-line="110"><span class="wu-ln">110</span><span class="wu-lc">            <span class="hljs-keyword">continue</span></span></span>
+<span class="wu-line" data-line="111"><span class="wu-ln">111</span><span class="wu-lc">        head, seq = line.split(<span class="hljs-string">&quot;:&quot;</span>, <span class="hljs-number">1</span>)</span></span>
+<span class="wu-line" data-line="112"><span class="wu-ln">112</span><span class="wu-lc">        legend.append((head.strip()[<span class="hljs-built_in">len</span>(<span class="hljs-string">&quot;cycle&quot;</span>):].strip(), seq.split()))</span></span>
+<span class="wu-line" data-line="113"><span class="wu-ln">113</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="114"><span class="wu-ln">114</span><span class="wu-lc">    by_winding = {}</span></span>
+<span class="wu-line" data-line="115"><span class="wu-ln">115</span><span class="wu-lc">    <span class="hljs-keyword">for</span> label, rooms <span class="hljs-keyword">in</span> legend:</span></span>
+<span class="wu-line" data-line="116"><span class="wu-ln">116</span><span class="wu-lc">        w = cycle_winding(coords, rooms)</span></span>
+<span class="wu-line" data-line="117"><span class="wu-ln">117</span><span class="wu-lc">        by_winding.setdefault(w, []).append(label)</span></span>
+<span class="wu-line" data-line="118"><span class="wu-ln">118</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;legend cycles:&quot;</span>, <span class="hljs-built_in">len</span>(legend),</span></span>
+<span class="wu-line" data-line="119"><span class="wu-ln">119</span><span class="wu-lc">          <span class="hljs-string">&quot;distinct winding vectors:&quot;</span>, <span class="hljs-built_in">len</span>(by_winding))</span></span>
+<span class="wu-line" data-line="120"><span class="wu-ln">120</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="121"><span class="wu-ln">121</span><span class="wu-lc">    rides = {}</span></span>
+<span class="wu-line" data-line="122"><span class="wu-ln">122</span><span class="wu-lc">    <span class="hljs-keyword">for</span> line <span class="hljs-keyword">in</span> (HERE / <span class="hljs-string">&quot;panes&quot;</span> / <span class="hljs-string">&quot;A_rides.txt&quot;</span>).read_text().splitlines():</span></span>
+<span class="wu-line" data-line="123"><span class="wu-ln">123</span><span class="wu-lc">        m = re.<span class="hljs-keyword">match</span>(<span class="hljs-string">r&quot;ride (\d+): (\w+)&quot;</span>, line.strip())</span></span>
+<span class="wu-line" data-line="124"><span class="wu-ln">124</span><span class="wu-lc">        <span class="hljs-keyword">if</span> m:</span></span>
+<span class="wu-line" data-line="125"><span class="wu-ln">125</span><span class="wu-lc">            rides[<span class="hljs-built_in">int</span>(m[<span class="hljs-number">1</span>])] = m[<span class="hljs-number">2</span>]</span></span>
+<span class="wu-line" data-line="126"><span class="wu-ln">126</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> <span class="hljs-built_in">sorted</span>(rides) == <span class="hljs-built_in">list</span>(<span class="hljs-built_in">range</span>(<span class="hljs-number">1</span>, <span class="hljs-number">25</span>))</span></span>
+<span class="wu-line" data-line="127"><span class="wu-ln">127</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="128"><span class="wu-ln">128</span><span class="wu-lc">    message = []</span></span>
+<span class="wu-line" data-line="129"><span class="wu-ln">129</span><span class="wu-lc">    <span class="hljs-keyword">for</span> n <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">1</span>, <span class="hljs-number">25</span>):</span></span>
+<span class="wu-line" data-line="130"><span class="wu-ln">130</span><span class="wu-lc">        w = ride_winding(rides[n])</span></span>
+<span class="wu-line" data-line="131"><span class="wu-ln">131</span><span class="wu-lc">        hits = []</span></span>
+<span class="wu-line" data-line="132"><span class="wu-ln">132</span><span class="wu-lc">        <span class="hljs-keyword">for</span> ow <span class="hljs-keyword">in</span> d4_orbit(w):</span></span>
+<span class="wu-line" data-line="133"><span class="wu-ln">133</span><span class="wu-lc">            hits += by_winding.get(ow, [])</span></span>
+<span class="wu-line" data-line="134"><span class="wu-ln">134</span><span class="wu-lc">        chars = <span class="hljs-built_in">sorted</span>(<span class="hljs-built_in">set</span>(hits))</span></span>
+<span class="wu-line" data-line="135"><span class="wu-ln">135</span><span class="wu-lc">        <span class="hljs-keyword">assert</span> <span class="hljs-built_in">len</span>(chars) == <span class="hljs-number">1</span>, (n, w, hits)</span></span>
+<span class="wu-line" data-line="136"><span class="wu-ln">136</span><span class="wu-lc">        message.append(chars[<span class="hljs-number">0</span>])</span></span>
+<span class="wu-line" data-line="137"><span class="wu-ln">137</span><span class="wu-lc">        <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;ride %02d  len %d  wind %-8s -&gt; %r&quot;</span> %</span></span>
+<span class="wu-line" data-line="138"><span class="wu-ln">138</span><span class="wu-lc">              (n, <span class="hljs-built_in">len</span>(rides[n]), <span class="hljs-built_in">str</span>(w), chars[<span class="hljs-number">0</span>]))</span></span>
+<span class="wu-line" data-line="139"><span class="wu-ln">139</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="140"><span class="wu-ln">140</span><span class="wu-lc">    flag = <span class="hljs-string">&quot;&quot;</span>.join(message)</span></span>
+<span class="wu-line" data-line="141"><span class="wu-ln">141</span><span class="wu-lc">    <span class="hljs-built_in">print</span>(<span class="hljs-string">&quot;flag:&quot;</span>, flag)</span></span>
+<span class="wu-line" data-line="142"><span class="wu-ln">142</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> re.fullmatch(<span class="hljs-string">r&quot;0xV01D\{[A-Za-z0-9_]{16}\}&quot;</span>, flag)</span></span>
+<span class="wu-line" data-line="143"><span class="wu-ln">143</span><span class="wu-lc">    <span class="hljs-comment"># every distinct character in the message is one of the legend labels</span></span></span>
+<span class="wu-line" data-line="144"><span class="wu-ln">144</span><span class="wu-lc">    <span class="hljs-keyword">assert</span> <span class="hljs-built_in">set</span>(flag) &lt;= {label <span class="hljs-keyword">for</span> label, _ <span class="hljs-keyword">in</span> legend}</span></span>
+<span class="wu-line" data-line="145"><span class="wu-ln">145</span><span class="wu-lc"></span></span>
+<span class="wu-line" data-line="146"><span class="wu-ln">146</span><span class="wu-lc"><span class="hljs-keyword">if</span> __name__ == <span class="hljs-string">&quot;__main__&quot;</span>:</span></span>
+<span class="wu-line" data-line="147"><span class="wu-ln">147</span><span class="wu-lc">    main()</span></span></code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+135 lines" data-less="show less">+135 lines</button>
+    </figure><p>Running it:</p>
+<figure class="wu-code wu-code-output is-collapsible" data-lines="27">
       <figcaption>
         
         <span class="wu-code-lang">output</span>
-        <button type="button" class="wu-copy" data-copy="#code-1" aria-label="Copy code">Copy</button>
+        <button type="button" class="wu-copy" data-copy="#code-2" aria-label="Copy code">Copy</button>
       </figcaption>
-      <pre id="code-1"><code class="language-text">ride 09  len 168  wind (0, 6)    -&gt; '6'
+      <pre id="code-2"><code class="language-text">$ python3 solve.py
+legend cycles: 22 distinct winding vectors: 22
+ride 01  len 169  wind (-2, 1)   -&gt; '0'
+ride 02  len 168  wind (-2, -4)  -&gt; 'x'
+ride 03  len 168  wind (-3, -5)  -&gt; 'V'
+ride 04  len 169  wind (2, 1)    -&gt; '0'
+ride 05  len 168  wind (6, -4)   -&gt; '1'
+ride 06  len 168  wind (-8, 4)   -&gt; 'D'
+ride 07  len 169  wind (3, 6)    -&gt; '{'
+ride 08  len 169  wind (8, -1)   -&gt; 'z'
+ride 09  len 168  wind (0, 6)    -&gt; '6'
+ride 10  len 169  wind (2, 3)    -&gt; 'k'
+ride 11  len 169  wind (0, -5)   -&gt; 's'
+ride 12  len 168  wind (3, -1)   -&gt; '8'
+ride 13  len 168  wind (6, 6)    -&gt; 'm'
+ride 14  len 168  wind (-4, 4)   -&gt; 'p'
+ride 15  len 168  wind (7, -1)   -&gt; 'q'
+ride 16  len 169  wind (-1, 0)   -&gt; '2'
+ride 17  len 169  wind (8, -3)   -&gt; 'j'
+ride 18  len 169  wind (-2, -3)  -&gt; 'k'
+ride 19  len 168  wind (2, -4)   -&gt; 'x'
+ride 20  len 169  wind (-4, -7)  -&gt; '5'
+ride 21  len 169  wind (0, -5)   -&gt; 's'
+ride 22  len 168  wind (6, 6)    -&gt; 'm'
+ride 23  len 169  wind (2, 5)    -&gt; 'a'
 ride 24  len 169  wind (-4, 5)   -&gt; '}'
-0xV01D{…}</code></pre>
-      
-    </figure><p>i still dont know why legend have 22 cycle when we only use 24 ride, but message read fine in ride order.</p>
-<h2 id="screenshots"><a class="wu-anchor" href="#screenshots" aria-hidden="true">#</a>Screenshots</h2>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-glass-elevator-1.webp" alt="Glass Elevator, handout" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-glass-elevator-2.webp" alt="Glass Elevator, dead end" width="1600" height="948" loading="lazy"></p>
-<p><img src="../images/writeups/0xv01d-final-exploit-2026-glass-elevator-3.webp" alt="Glass Elevator, solve" width="1600" height="948" loading="lazy"></p>
+flag: 0xV01D{…}</code></pre>
+      <button type="button" class="wu-code-more" aria-expanded="false" data-more="+15 lines" data-less="show less">+15 lines</button>
+    </figure><p><img src="../images/writeups/0xv01d-final-exploit-2026-glass-elevator-3.webp" alt="Glass Elevator, solve" width="1600" height="948" loading="lazy"></p>
+<p>The flag uses exactly the 19 distinct labels that appear in the legend, including both braces, and the repeated labels land on the positions where the message repeats a character.</p>
 
       </div>
 
@@ -155,7 +346,9 @@ ride 24  len 169  wind (-4, 5)   -&gt; '}'
         <h2 id="toc-h">On this page</h2>
         <ul class="toc">
             <li><a href="#tldr">TL;DR</a></li>
-            <li><a href="#screenshots">Screenshots</a></li>
+            <li><a href="#rebuilding-the-torus">Rebuilding the torus</a></li>
+            <li><a href="#the-wrong-invariant">The wrong invariant</a></li>
+            <li><a href="#winding-numbers">Winding numbers</a></li>
             <li><a href="#flag-sec">Flag</a></li>
           </ul>
       </nav>
